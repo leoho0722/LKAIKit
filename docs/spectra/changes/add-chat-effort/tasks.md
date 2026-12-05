@@ -41,8 +41,12 @@
 
 ## 5. 文件
 
-- [ ] 5.1 [after: 2.1, 2.2, 2.3, 3.1] `docs/adding-a-provider.md` 依本 change 更新，讓下一家供應商知道要處理 effort：第 3 章「架構與命名」中「不提供思考深度、推理設定與取樣參數」那一條改寫成 effort 由 `LKAIChatRequest.effort` 指定、各家以窮舉的 `switch` 對應、不支援的等級照原樣送出，取樣參數仍用 API 的預設值；新增供應商要動的檔案與測試清單補上 effort 的對應與七列的請求測試；第 4 章對照表新增「effort」一列（四欄的欄位、可用的值、預設值、查證日期與方式，取自 design 的 Context），「取樣參數」一列 Codex 欄「也不送 `reasoning`」的文字改成有 effort 時送 `reasoning.effort`。驗證：主對話逐段對照 design 做內容審查；`grep -n '不提供思考深度' docs/adding-a-provider.md` 沒有結果。
-- [ ] 5.2 [after: 3.1] `README.md`：library 的範例加上 `effort:` 參數並說明七個等級、沒給時用模型的預設值、不支援時收到 `.invalidRequest`；`lkai` 的選項表新增 `--effort <level>`。驗證：主對話內容審查；README 列出的值與 `LKAIEffort` 的 raw value 一致。
+- [x] 5.1 [after: 2.1, 2.2, 2.3, 3.1] `docs/adding-a-provider.md` 依本 change 更新，讓下一家供應商知道要處理 effort：第 3 章「架構與命名」中「不提供思考深度、推理設定與取樣參數」那一條改寫成 effort 由 `LKAIChatRequest.effort` 指定、各家以窮舉的 `switch` 對應、不支援的等級照原樣送出，取樣參數仍用 API 的預設值；新增供應商要動的檔案與測試清單補上 effort 的對應與七列的請求測試；第 4 章對照表新增「effort」一列（四欄的欄位、可用的值、預設值、查證日期與方式，取自 design 的 Context），「取樣參數」一列 Codex 欄「也不送 `reasoning`」的文字改成有 effort 時送 `reasoning.effort`。驗證：主對話逐段對照 design 做內容審查；`grep -n '不提供思考深度' docs/adding-a-provider.md` 沒有結果。
+
+  驗證紀錄（2026-12-05）：主對話逐段對照 design 審查 `git diff docs/adding-a-provider.md`：第 3 章「架構與命名」拆成端點、取樣參數與 effort 三條，Gemini 參考實作的檔案角色與「測試」補上 effort；第 4 章新增「effort」一列，「取樣參數」的 Codex 欄改成有 effort 時送 `reasoning.effort`；第 5 章新增五列被本 change 改寫的封存 design 段落（任務沒有列出，實作者打開封存檔案確認原文後加入）。表格的實測數字與 design Context 相符。審查時修正一句：原本寫四家實測的訊息都列出可用的值，但 Gemini 拒絕 `xhigh` 的訊息沒有列出。`grep -n '不提供思考深度'` 沒有結果。
+- [x] 5.2 [after: 3.1] `README.md`：library 的範例加上 `effort:` 參數並說明七個等級、沒給時用模型的預設值、不支援時收到 `.invalidRequest`；`lkai` 的選項表新增 `--effort <level>`。驗證：主對話內容審查；README 列出的值與 `LKAIEffort` 的 raw value 一致。
+
+  驗證紀錄（2026-12-05）：主對話審查 `git diff README.md`：範例加上 `effort: .high`、`@nonexhaustive` 清單加入 `LKAIEffort`、新增 effort 說明一條、選項表新增一列；「支援的供應商」原本寫思考深度一律用 API 預設值，和本 change 衝突，一併改寫。七個值與 raw value 依序相同。選項表寫 `--effort <effort>`，照 `lkai --help` 實際顯示的參數名，不是本任務與 design 用來說明的 `<level>`。
 
 ## 6. 整體檢查
 

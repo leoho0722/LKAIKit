@@ -21,7 +21,7 @@ LKAIKit 是 Leo Ho 個人專案使用的 AI 服務套件，以一組和供應商
 | Google Gemini | `LKGeminiClient` | Interactions API | `google` | `LKAI_GEMINI_API_KEY` |
 | Codex（只給 `lkai`） | `LKOpenAICodexClient` | Codex 的 Responses 端點 | `codex` | `LKAI_CODEX_ACCESS_TOKEN` |
 
-四家都以 SSE 串流接收回答；端點都是固定的、不讓呼叫端指定，思考深度與取樣參數一律使用 API 的預設值。
+四家都以 SSE 串流接收回答；端點都是固定的、不讓呼叫端指定。思考與推理的等級可以用 `LKAIChatRequest` 的 `effort` 指定，沒指定時使用模型的預設值；取樣參數一律使用 API 的預設值。
 
 Codex 是例外，用法不同於其他三家：
 
@@ -72,7 +72,8 @@ let request = LKAIChatRequest(
     model: "claude-opus-5-5",
     messages: [LKAIMessage(role: .user, text: "用一句話介紹 Swift Concurrency")],
     systemPrompt: "請以正體中文回答",
-    maxOutputTokens: 1024
+    maxOutputTokens: 1024,
+    effort: .high
 )
 
 // 等整段回答完成
@@ -104,7 +105,8 @@ do {
 }
 ```
 
-- `LKAIError`、`LKAIFinishReason` 與 `LKAIChatStreamEvent` 是 `@nonexhaustive` enum，之後可能新增 case，`switch` 要寫 `@unknown default`。
+- `LKAIError`、`LKAIEffort`、`LKAIFinishReason` 與 `LKAIChatStreamEvent` 是 `@nonexhaustive` enum，之後可能新增 case，`switch` 要寫 `@unknown default`。
+- `effort` 是選填的思考與推理等級，七個值是 `.noReasoning`（送出 `none`）、`.minimal`、`.low`、`.medium`、`.high`、`.xhigh`、`.max`。沒給時使用模型的預設值；思考與推理的 token 算在 `maxOutputTokens` 內；支援的等級依供應商與模型而定，不支援時收到帶服務原文的 `LKAIError.invalidRequest`。
 - 釋放串流才會取消底層請求；只用 `break` 離開迴圈而仍持有串流時，請求會繼續進行並計費。
 - 逾時與連線設定由傳入的 `URLSession` 決定。
 - 供應商專屬的設定在建立 client 時傳入，預設值都是關閉：
@@ -135,6 +137,7 @@ export LKAI_ANTHROPIC_API_KEY=...   # 依 --provider 讀取對應的環境變數
 | `-f`、`--prompt-file <path>` | 從 `.txt` 或 `.md` 檔讀取提示詞（UTF-8）；和 `--prompt` 二選一 |
 | `--apiKey <key>` | API 金鑰；沒給時讀所選供應商的環境變數。`codex` 的值是 access token（`tokens.access_token`） |
 | `--max-output-tokens <n>` | 回答最多使用的 token 數，預設 4096 |
+| `--effort <effort>` | 思考與推理的等級，`none`、`minimal`、`low`、`medium`、`high`、`xhigh` 或 `max`；沒給時使用模型的預設值；支援的等級依供應商與模型而定，服務不接受時以退出碼 1 結束 |
 | `--timeout <seconds>` | 多久沒有收到任何資料就放棄，預設 60 秒 |
 | `--stream` | 邊收邊印出回答 |
 | `--output-language <language>` | `lkai` 自己的訊息使用的語言：`en-US`（預設）或 `zh-TW`；不影響回答的語言 |
