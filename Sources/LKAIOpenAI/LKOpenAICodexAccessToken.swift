@@ -26,8 +26,8 @@ package struct LKOpenAICodexAccessToken: Sendable {
     /// token 的到期時間；token 沒有 `exp`，或 `exp` 不是數字時為 nil
     package let expiration: Date?
 
-    /// ChatGPT 帳號 ID；token 沒有帳號 ID，或讀不出來時為 nil
-    package let accountID: String?
+    /// ChatGPT 帳號 ID；token 沒有帳號 ID，或讀不出來時為 nil；只有同一個 target 的 `LKOpenAICodexClient` 讀它，`lkai` 讀不到
+    let accountID: String?
 
     // MARK: - Init
 
