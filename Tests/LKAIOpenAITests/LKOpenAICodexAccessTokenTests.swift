@@ -20,6 +20,8 @@ struct LKOpenAICodexAccessTokenTests {
     ///
     /// - Parameter testCase: 一列範例：access token，以及預期的到期時間與帳號 ID
     /// - Note: 預期的到期時間寫成規格表中的 ISO 8601 文字，不用 token 裡的 `exp` 數字算
+    /// - Note: 帳號 ID 為 `acct-test-456` 的那一列，payload 的 base64url 文字含 `-` 與 `_`、
+    ///   要補一個 `=`：替換或補 `=` 寫錯時讀不出值
     @Test(arguments: [
         AccessTokenCase(
             token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDAsImh0dHBzOi8vYXBpLm9wZW5haS5jb20vYXV0aCI6eyJjaGF0Z3B0X2FjY291bnRfaWQiOiJhY2N0LXRlc3QtMTIzIn19.c2ln",
@@ -55,6 +57,11 @@ struct LKOpenAICodexAccessTokenTests {
             token: "eyJhbGciOiJub25lIn0.c2ln.c2ln",
             expectedExpiration: nil,
             expectedAccountID: nil
+        ),
+        AccessTokenCase(
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDAsImh0dHBzOi8vYXBpLm9wZW5haS5jb20vYXV0aCI6eyJjaGF0Z3B0X2FjY291bnRfaWQiOiJhY2N0LXRlc3QtNDU2In0sIm5vdGUiOiI-YWE_In0.c2ln",
+            expectedExpiration: "2100-01-01T00:00:00Z",
+            expectedAccountID: "acct-test-456"
         ),
     ])
     func init_各種access_token_讀出預期的到期時間與帳號ID(testCase: AccessTokenCase) throws {
