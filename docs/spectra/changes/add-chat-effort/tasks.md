@@ -184,8 +184,40 @@
   - 第 7 章每列的欄數和表頭相同。
 
   驗證紀錄（2026-12-06）：sonnet-xhigh-implementer 實作，主對話以 word diff 逐點對照本任務的八點、design 與程式，八點都已寫入且正確。`grep -n '涵蓋測試' docs/adding-a-provider.md` 在第 54、56 行（effort 清單）、第 73 行（Gemini 檔案清單）、第 84 行（新增供應商要動的既有檔案）與第 173 行（「測試」一節）有結果；`下一家核對` 沒有結果。第 7 章 49 列都是 5 個 `|`，第 4 章 31 列都是 6 個 `|`，和各自的表頭相同。
-- [ ] 9.2 [after: 9.1] 整體檢查與第四輪審查：
+- [x] 9.2 [after: 9.1] 整體檢查與第四輪審查：
   - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
   - 第四輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 9 節的改動，以及它和整份手冊、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
 
   驗證：把指令與結果、第四輪審查的結論記在本任務下方。
+
+  執行紀錄（2026-12-06）：整體檢查：清掉四個憑證變數執行 `swift test`，退出碼 0，319 個測試全部通過（其中 4 個是既有的 known issue），實際 API 測試略過；release tests 144 個全部通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 是 annotated 44、missing 0。第四輪審查：`/spectra-review` 沒有發現；opus-xhigh-reviewer 3 項 Suggestion，fable-arch-reviewer 2 項 Suggestion（其中一項含 design 的三句），都沒有 Critical 與 Warning、都只涉及文件；主對話逐項打開原文核對，全部屬實，合併後的修正列在第 10 節。
+
+## 10. 第四輪審查的修正
+
+來源：2026-12-06 第四輪審查的三份報告。`/spectra-review` 沒有發現問題；opus-xhigh-reviewer 有 3 項 Suggestion；fable-arch-reviewer 有 2 項 Suggestion，另有 2 點觀察與 1 個附帶提醒。三份都沒有 Critical 與 Warning，程式與測試也沒有問題，要改的全是文件的文字。主對話已逐項打開手冊、design、spec 與測試核對，確認屬實，依使用者「全部修正」的決定處理，觀察與附帶提醒也一併處理。delta spec 不改。design 已在這次 ingest 更新四處：
+
+- Implementation Contract 的驗收把 `LKOpenAICodexClientTests` 拿出來，改成依 codex-provider spec 的四列，和 spec、測試、2.2 與手冊第 3 章一致。
+- 決策「不支援的等級照原樣送出，由服務拒絕」的理由改成「服務的訊息多半寫出可用的值」，並寫明 Gemini 拒絕 `xhigh` 時沒有列出，和 Risks 一致。
+- Gemini 選定 Interactions API `v1` 的括號，從手冊第 6 章（現在已清空）改指第 7 章「Gemini 用 generateContent 還是 Interactions API；`candidatesTokenCount` 是否不含思考」那一列。
+- Open Questions 第三項補上「沒有 effort 欄位的新供應商屬於同一類」，觸發條件加上「或新供應商沒有 effort 欄位」。
+
+- [ ] 10.1 手冊讓重新查證既有供應商時也走得到第 7 章，並讓「新增供應商要動的既有檔案」管到 effort 清單的每一項。以下各點都在 `docs/adding-a-provider.md`，`README.md` 不改：
+  - 第 4 章「effort」一列第一格的註記：在「這一列的可用值或欄數改變時，見第 3 章 effort 那一條的反向義務」之後補一句：查證時發現服務不拒絕不支援的等級、等級名稱由模型自訂，或新供應商沒有 effort 欄位，先看第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列。重新查證既有供應商時，這一格是唯一的入口。
+  - 第 3 章 effort 那一條的反向義務（「跨供應商可用的子集是從第 4 章『effort』一列導出的摘要」那一條）：
+    - 補一句：導出規則以「不支援的等級會被服務以 400 拒絕」為前提；某家不再以 400 拒絕不支援的等級（改成無聲換值或忽略）時，不能因此把那個等級算成「沒有實測被拒絕」而放進子集，先看第 7 章同一列。
+    - 要同步的地方，除了 `LKAIEffort.swift` 的型別說明與 `README.md`，補上本條括號裡的現值（2026-12-05 的子集）。
+  - 第 3 章「新增供應商要動的既有檔案」的 effort 重新核對清單：
+    - 「四處」改成「五處」，補一項：effort 清單「不會失敗、要自己記得」那一項。新供應商的 spec 有 effort 範例表時，把它算進那一項「四家供應商 spec 的 effort 範例表」的說法，家數跟著改；沿用另一家請求內容、spec 只寫部分列的供應商（像 Codex），把它的測試檔比照 `LKOpenAICodexClientTests` 補進那一項。
+    - 涵蓋測試檔那一項拿掉括號裡重複的四個測試檔名，只指向「測試會失敗」那一項的清單，避免下一家補檔名時兩處不一致。
+  - 第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列：項目名稱不改（第 3 章與第 4 章以這個名稱指向它）；內容補一句「沒有 effort 欄位的新供應商屬於同一類：它送不出 App 選的等級，App 的等級同樣被無聲忽略」，觸發條件補上「或新供應商沒有 effort 欄位」，和 design Open Questions 第三項一致。
+
+  驗證：
+  - 主對話逐段對照 design 與手冊審查。
+  - 第 4 章「effort」一列的註記與第 3 章的反向義務，都有指向第 7 章那一列的句子，引用的項目名稱和第 7 章一字不差。
+  - 「新增供應商要動的既有檔案」的 effort 重新核對清單寫「五處」，底下剛好五項。
+  - 第 7 章每列都是 5 個 `|`，第 4 章每列都是 6 個 `|`，和各自的表頭相同。
+- [ ] 10.2 [after: 10.1] 整體檢查與第五輪審查：
+  - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
+  - 第五輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 10 節的改動（包括這次 ingest 對 design 的四處修改），以及它和整份手冊、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
+
+  驗證：把指令與結果、第五輪審查的結論記在本任務下方。
