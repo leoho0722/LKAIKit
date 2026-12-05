@@ -10,6 +10,7 @@ import LKAICore
 /// 送給 Anthropic Messages API 的請求內容，編碼成 JSON 後放進 HTTP 請求
 ///
 /// - Note: 不放 `temperature`、`top_p`、`top_k`，API 版本 `2026-10-21` 會拒絕這類取樣參數
+/// - Note: 不放 `thinking`，也不加 `anthropic-beta` 標頭：effort 是 GA 功能，放在 `output_config` 就夠
 struct LKAnthropicMessagesRequestBody: Encodable {
 
     // MARK: - Properties
@@ -29,6 +30,9 @@ struct LKAnthropicMessagesRequestBody: Encodable {
     /// 是否以串流回應，一律為 `true`，非串流呼叫也一樣，再由呼叫端彙整
     let stream = true
 
+    /// 輸出設定，目前只有 effort；App 沒有指定等級時為 nil，此時內容裡不出現 `output_config` 這個鍵
+    let outputConfig: OutputConfig?
+
     /// 拒答備援設定；沒有開啟時為 nil，此時內容裡不出現 `fallbacks` 這個鍵
     let fallbacks: Fallbacks?
 
@@ -44,6 +48,7 @@ struct LKAnthropicMessagesRequestBody: Encodable {
         maxTokens = request.maxOutputTokens
         system = request.systemPrompt
         messages = request.messages.map { Message($0) }
+        outputConfig = request.effort.map { OutputConfig($0) }
         fallbacks = Fallbacks(refusalFallback)
     }
 }
@@ -52,7 +57,7 @@ struct LKAnthropicMessagesRequestBody: Encodable {
 
 extension LKAnthropicMessagesRequestBody {
 
-    /// JSON 的鍵名；只有 `maxTokens` 與 API 的 `max_tokens` 不同
+    /// JSON 的鍵名；`maxTokens` 與 `outputConfig` 的鍵名和屬性名稱不同，其餘相同
     enum CodingKeys: String, CodingKey {
 
         /// 模型識別碼
@@ -69,6 +74,9 @@ extension LKAnthropicMessagesRequestBody {
 
         /// 是否以串流回應
         case stream
+
+        /// 輸出設定，編碼成 `output_config`
+        case outputConfig = "output_config"
 
         /// 拒答備援設定
         case fallbacks
@@ -95,6 +103,41 @@ extension LKAnthropicMessagesRequestBody {
                 "assistant"
             }
             content = message.text
+        }
+    }
+
+    /// 輸出設定，目前只有 effort，編碼成 `output_config` 物件
+    struct OutputConfig: Encodable {
+
+        /// 送給 API 的 effort 名稱，即 `output_config.effort` 的值
+        let effort: String
+
+        /// 由 App 選的 effort 等級轉成 API 的名稱，`noReasoning` 送 `none`，其餘與等級同名
+        ///
+        /// - Parameter effort: App 選的 effort 等級
+        init(_ effort: LKAIEffort) {
+            self.effort = switch effort {
+            case .noReasoning:
+                "none"
+
+            case .minimal:
+                "minimal"
+
+            case .low:
+                "low"
+
+            case .medium:
+                "medium"
+
+            case .high:
+                "high"
+
+            case .xhigh:
+                "xhigh"
+
+            case .max:
+                "max"
+            }
         }
     }
 

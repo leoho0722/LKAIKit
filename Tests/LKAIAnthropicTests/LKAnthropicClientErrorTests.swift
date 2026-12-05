@@ -184,6 +184,50 @@ struct LKAnthropicClientErrorTests {
         #expect(error == testCase.expectedError)
     }
 
+    // spectra-scenario: anthropic-provider / Report an effort level the API rejects
+    /// 驗證服務拒絕 effort 等級時，串流與非串流呼叫都丟出服務原文的無效請求，而且送出的等級原樣保留
+    ///
+    /// - Parameter mode: 呼叫方式，串流或非串流
+    /// - Note: 送出的是 `noReasoning`，`output_config` 必須是 `{"effort":"none"}`，client 不改寫成其他值
+    @Test(.timeLimit(.minutes(1)), arguments: LKAIChatClientProtocolTestSupport.CallMode.allCases)
+    func stream與invoke_服務拒絕effort等級_丟出服務原文的invalidRequest且送出原樣的等級(
+        mode: LKAIChatClientProtocolTestSupport.CallMode
+    ) async throws {
+        // Given
+        let expectedMessage = """
+            output_config.effort: Input should be 'low', 'medium', 'high', 'xhigh' or 'max'
+            """
+        let body = #"{"type":"error","error":{"type":"invalid_request_error","message":"output_config.effort: Input should be 'low', 'medium', 'high', 'xhigh' or 'max'"},"request_id":"req_011ChieHBhu5RFD6GFNgpz8r"}"#
+        let mock = LKAIMockHTTPClient(
+            statusCode: 400,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(body)
+        mock.finish()
+        let client = LKAnthropicClient(apiKey: "test-key", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "claude-opus-5-5",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: .noReasoning
+        )
+        let expectedOutputConfig = try LKAITestJSON.jsonObject(from: #"{"effort":"none"}"#)
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: mode
+        )
+
+        // Then
+        let error = try #require(actualError)
+        #expect(error == .invalidRequest(message: expectedMessage))
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["output_config"] as? NSDictionary == expectedOutputConfig)
+    }
+
     // spectra-scenario: anthropic-provider / Error event in the middle of a stream
     // spectra-scenario: anthropic-provider / Error event in the middle of a stream / error events
     /// 驗證串流中途的 `error` 事件依 `error.type` 分類：先交出已收到的文字，再以範例表預期的結果結束
