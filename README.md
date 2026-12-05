@@ -106,7 +106,7 @@ do {
 ```
 
 - `LKAIError`、`LKAIEffort`、`LKAIFinishReason` 與 `LKAIChatStreamEvent` 是 `@nonexhaustive` enum，之後可能新增 case，`switch` 要寫 `@unknown default`。
-- `effort` 是選填的思考與推理等級，七個值是 `.noReasoning`（送出 `none`）、`.minimal`、`.low`、`.medium`、`.high`、`.xhigh`、`.max`。沒給時使用模型的預設值；思考與推理的 token 算在 `maxOutputTokens` 內；支援的等級依供應商與模型而定，不支援時收到帶服務原文的 `LKAIError.invalidRequest`。依 2026-12-05 的查證，各家都列為可用、也沒有實測被拒絕的只有 `.low`、`.medium`、`.high`，要在換供應商時保留等級，就選這三個之一。
+- `effort` 是選填的思考與推理等級，七個值是 `.noReasoning`（raw value 是 `none`）、`.minimal`、`.low`、`.medium`、`.high`、`.xhigh`、`.max`。沒給時使用模型的預設值；思考與推理的 token 算在 `maxOutputTokens` 內；支援的等級依供應商與模型而定，不支援時收到帶服務原文的 `LKAIError.invalidRequest`。依 2026-12-05 的查證，各家都列為可用、也沒有實測被拒絕的只有 `.low`、`.medium`、`.high`，要在換供應商時保留等級，就選這三個之一。
 - 釋放串流才會取消底層請求；只用 `break` 離開迴圈而仍持有串流時，請求會繼續進行並計費。
 - 逾時與連線設定由傳入的 `URLSession` 決定。
 - 供應商專屬的設定在建立 client 時傳入，預設值都是關閉：

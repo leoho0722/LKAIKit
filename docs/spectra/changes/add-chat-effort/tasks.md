@@ -94,8 +94,11 @@
 
 來源：2026-12-05 第二輪審查的三份報告（`/spectra-review`、opus-xhigh-reviewer、fable-arch-reviewer），都沒有 Critical。合併重複後共 15 項，主對話逐項對照程式、測試與 design 核對屬實，依使用者「全部修正」的決定處理。delta spec 不改。design 已在這次 ingest 更新：Risks 第二條改成「其中四家都實測接受的只有 `low`」並寫明子集的來源；`output_config` 與 `fallbacks` 併用、`low` 為何是四個模型都接受的等級，這兩句只寫查證過的部分；Open Questions 第一項補上兩個觸發條件的差異與遷移代價，並新增第三項「服務不拒絕不支援的等級，或等級名稱由模型自訂」。8.1 到 8.4 改的檔案互不重疊。
 
-- [ ] 8.1 `LKAIEffort` 的說明不把 raw value 當成各家送出的值：`Sources/LKAICore/Chat/LKAIEffort.swift` 七個 case 的 `///` 只寫 raw value 與在七個等級中的位置，不寫「送出的值」，也不提 `lkai`（`LKAICore` 的公開說明不提下游）。型別說明寫一次：各家實際送出的值由各家請求內容型別的對應決定，2026-12-05 時都等於 raw value（design「各家以窮舉的 switch 把等級對應成欄位值」：兩者只是剛好相同，日後可以各自改變）。型別說明的「四家都實際送過的只有 `low`」改成「其中四家都實測接受的只有 `low`」：`none` 也送過四家，Anthropic 與 Gemini 拒絕。驗證：`git diff` 只有 `///` 行；每行不超過 100 字元；`grep -n 'lkai\|送出的值' Sources/LKAICore/Chat/LKAIEffort.swift` 只剩型別說明中「實際送出的值」那一句；`swift test --filter LKAICoreTests` 通過。
-- [ ] 8.2 每個等級都該成立的測試不再寫死等級清單：`Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift` 的 `validate_帶任一effort等級的合法請求_不丟錯` 改用 `LKAIEffort.allCases` 當引數，`Tests/LKAIKitCLITests/LKAIChatInputTests.swift` 的 `init_傳入effort_原樣放進請求` 改成 nil 加上 `LKAIEffort.allCases`。這兩個測試的預期值不經過各家的對應，不違反手冊「預期值不用 `rawValue` 或受測程式的對應產生」；repo 已有前例：`LKAICLITextTests`、`LKAIChatProviderTests`、`LKAICommandTests` 都用 `allCases` 當引數。依各家對應寫出預期值的範例表維持字面值，但要自己檢查是否涵蓋每個等級：`Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift`、`Tests/LKAIOpenAITests/LKOpenAIClientTests.swift`、`Tests/LKAIGeminiTests/LKGeminiClientTests.swift` 的 effort 請求測試，以及 `Tests/LKAIKitCLITests/LKAICommandTests.swift` 的 `execute_指定effort選項_請求的effort等級是對應的等級`，範例表目前寫在 `@Test(arguments: [...])` 裡。要做的是：
+- [x] 8.1 `LKAIEffort` 的說明不把 raw value 當成各家送出的值：`Sources/LKAICore/Chat/LKAIEffort.swift` 七個 case 的 `///` 只寫 raw value 與在七個等級中的位置，不寫「送出的值」，也不提 `lkai`（`LKAICore` 的公開說明不提下游）。型別說明寫一次：各家實際送出的值由各家請求內容型別的對應決定，2026-12-05 時都等於 raw value（design「各家以窮舉的 switch 把等級對應成欄位值」：兩者只是剛好相同，日後可以各自改變）。型別說明的「四家都實際送過的只有 `low`」改成「其中四家都實測接受的只有 `low`」：`none` 也送過四家，Anthropic 與 Gemini 拒絕。驗證：`git diff` 只有 `///` 行；每行不超過 100 字元；`grep -n 'lkai\|送出的值' Sources/LKAICore/Chat/LKAIEffort.swift` 只剩型別說明中「實際送出的值」那一句；`swift test --filter LKAICoreTests` 通過。
+
+  驗證紀錄（2026-12-05）：`git diff` 只有 `///` 行；每行不超過 100 字元；`grep -n 'lkai\|送出的值' Sources/LKAICore/Chat/LKAIEffort.swift` 只剩型別說明中「各家實際送出的值由各家請求內容型別的對應決定」那一句；`swift test` 全部通過（含 `LKAICoreTests`）。
+
+- [x] 8.2 每個等級都該成立的測試不再寫死等級清單：`Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift` 的 `validate_帶任一effort等級的合法請求_不丟錯` 改用 `LKAIEffort.allCases` 當引數，`Tests/LKAIKitCLITests/LKAIChatInputTests.swift` 的 `init_傳入effort_原樣放進請求` 改成 nil 加上 `LKAIEffort.allCases`。這兩個測試的預期值不經過各家的對應，不違反手冊「預期值不用 `rawValue` 或受測程式的對應產生」；repo 已有前例：`LKAICLITextTests`、`LKAIChatProviderTests`、`LKAICommandTests` 都用 `allCases` 當引數。依各家對應寫出預期值的範例表維持字面值，但要自己檢查是否涵蓋每個等級：`Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift`、`Tests/LKAIOpenAITests/LKOpenAIClientTests.swift`、`Tests/LKAIGeminiTests/LKGeminiClientTests.swift` 的 effort 請求測試，以及 `Tests/LKAIKitCLITests/LKAICommandTests.swift` 的 `execute_指定effort選項_請求的effort等級是對應的等級`，範例表目前寫在 `@Test(arguments: [...])` 裡。要做的是：
   - 把這幾個範例表抽成 type 的 `static let`，存取層級比照同檔既有的範例表。
   - 每個檔案各加一個測試，斷言範例表的等級集合等於 `Set(LKAIEffort.allCases)`；測試名稱依「受測對象_情境_預期結果」，標記沿用該範例表測試的 `// spectra-scenario:`。
   - `Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift` 的範例表依 codex-provider spec 刻意只有四列，不加。
@@ -103,7 +106,10 @@
   驗證：
   - `swift test` 通過，新增的涵蓋測試共 4 個。
   - 新增 case 時，4 個涵蓋測試失敗，兩個改用 `allCases` 的測試自動多一列。這部分的反向檢查在 8.5 做。
-- [ ] 8.3 CLI、Anthropic 與 Codex 實際 API 測試的說明跟上現況，只改 `///` 行：
+
+  驗證紀錄（2026-12-05）：`swift test` 全部通過，測試數由 315 變成 319，新增的是四個 `effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級`；`validate_帶任一effort等級的合法請求_不丟錯` 跑 7 個 test case，`init_傳入effort_原樣放進請求` 跑 8 個。範例表抽成 `private static let effortCases`，比照 `LKGeminiClientErrorTests.rejectedEffortCases`。審查時把涵蓋測試的斷言訊息改成英文（和 repo 既有的 `"Actual error: \(error)"` 一致），並把超過 100 字元的 `#expect` 拆成多行。新增 case 時的反向檢查在 8.5。
+
+- [x] 8.3 CLI、Anthropic 與 Codex 實際 API 測試的說明跟上現況，只改 `///` 行：
   - `Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift` 型別說明的「每次執行送出 2 個請求」改成 3 個：`invoke` 與 `stream` 各一個，加上 `effort: .low` 的 `invoke`。
   - `Tests/LKAIKitCLITests/LKAICommandTestSupport.swift` 的 `helpColumns` 說明改成：最長的一行是 `--effort` 的英文說明，2026-12-05 以 `COLUMNS=300` 實測為 285 字元，寬度維持 300。
   - `Sources/LKAIKitCLI/LKAICLIText.swift` 的 `helpEffort` 說明比照鄰近的 case，照抄 String Catalog comment 的必寫項目，補上思考用的 token 會計入 `--max-output-tokens`。
@@ -111,7 +117,10 @@
   - `Sources/LKAIAnthropic/LKAnthropicClient.swift` 的型別說明加一行 Note：請求有 effort 時只送 `output_config.effort`、不送 `thinking`。依 Claude API 參考資料，Claude Opus 4.8／4.7 不送 `thinking` 時不思考，所以 effort 不會讓它們思考；這一點沒有實測。供應商專屬的語意放在供應商 target，不放 `LKAICore`。
 
   驗證：`git diff` 只有 `///` 行；每行不超過 100 字元；`swift test` 通過。
-- [ ] 8.4 手冊、README 與 AGENTS.md 的同步義務與清單跟上現況：
+
+  驗證紀錄（2026-12-05）：`git diff` 的增刪只有 `///` 行；每行不超過 100 字元，`LKAICommand.swift` 併回的摘要是 98 字元；`swift test` 全部通過。285 字元是主對話 2026-12-05 以 `COLUMNS=300` 執行 release 版 `lkai --help` 量到的最長一行。
+
+- [x] 8.4 手冊、README 與 AGENTS.md 的同步義務與清單跟上現況：
   - `docs/adding-a-provider.md` 第 3 章：
     - 「新增供應商要動的既有檔案」那一條的「effort 不需要再動既有的檔案」改寫：程式不必動，但要重新核對以下說明：
       - `LKAIEffort.swift` 型別說明的跨供應商子集
@@ -140,6 +149,9 @@
   - `grep -n 'effort 不需要再動既有的檔案\|送 2 個請求' docs/adding-a-provider.md` 沒有結果。
   - 第 7 章每列的欄數和表頭相同。
   - 清單的分類和 8.2 完成後的實際測試一致：打開測試確認。
+
+  驗證紀錄（2026-12-05）：主對話逐段對照 design 與程式審查三份文件；`grep -n 'effort 不需要再動既有的檔案\|送 2 個請求' docs/adding-a-provider.md` 沒有結果；第 7 章 49 列的欄數都相同；清單的分類已打開 8.2 之後的測試確認（四個涵蓋測試、兩個改用 `allCases` 的測試、Codex 的四列範例表）；`rawValue` 的 grep 沒有結果，`LKAICore` 點名供應商的 grep 是 12 處。新供應商的 grep 放在第 3 章「新增供應商要動的既有檔案」那一條，因為手冊沒有一般性的完成前清單。
+
 - [ ] 8.5 [after: 8.1, 8.2, 8.3, 8.4] 整體檢查與第三輪審查：
   - 反向檢查：暫時在 `LKAIEffort` 加一個 case。
     - 預期 `swift build --target LKAIAnthropic`、`LKAIOpenAI`、`LKAIGemini` 各有一個 switch 不窮舉的編譯錯誤，`swift build --target LKAICore` 成功。

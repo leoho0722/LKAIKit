@@ -93,7 +93,7 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 - 整個 package 只有 `LKAIChatStream.init(producing:)` 建立 `Task`，供應商不可以自己建立。錯誤一律以 typed throws 丟出 `LKAIError`。
 - 測試以各家 client 的 `package init(apiKey:httpClient:…)`（Codex 是 `init(accessToken:httpClient:)`）注入 `LKAITestSupport` 的 `LKAIMockHTTPClient`，不連網。
 - 金鑰一律以 `LKAIAPIKey` 保存，不用 `String`；能讀原始值 `unredactedValue` 的位置有限定，見 `docs/adding-a-provider.md` 第 3 章。
-- **`lkai`**：`LKAICommand.run()` 是唯一讀環境變數、建立 `URLSession` 與標準輸出入的地方，其餘流程在 `execute(environment:makeClient:output:)`，測試從參數注入替身。`lkai` 對 `LKAICore` 的 `LKAIError`、`LKAIFinishReason`、`LKAIChatStreamEvent` 三個 enum 刻意列出每個 case、不寫 `@unknown default`，在這三個 enum 增減 case 時它會編譯失敗；`LKAIEffort` 增減 case 時，編譯失敗的是三個供應商 target 的 `switch`，`lkai` 的 `--effort` 會自動多一個值。
+- **`lkai`**：`LKAICommand.run()` 是唯一讀環境變數、建立 `URLSession` 與標準輸出入的地方，其餘流程在 `execute(environment:makeClient:output:)`，測試從參數注入替身。`lkai` 對 `LKAICore` 的 `LKAIError`、`LKAIFinishReason`、`LKAIChatStreamEvent` 三個 enum 刻意列出每個 case、不寫 `@unknown default`，在這三個 enum 增減 case 時它會編譯失敗；`LKAIEffort` 增減 case 時，編譯失敗的是三個供應商 target 的 `switch`，`lkai` 的 `--effort` 會自動多或少一個值。
 - **CI**：每個 PR 在 `xcode-27` runner 上試跑本 repo 的 setup action（`action.yml`），再執行 `swift test` 與發版 script 的測試；不提供任何真實金鑰。
 - **發版**：push 到 `main` 時，`release.yml` 執行 `.github/scripts/release/release.sh`，依 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`，版號的唯一來源）與 tag 決定要不要發版。push 改動的檔案全部是不發版的檔案時不發版，清單見 `docs/releasing.md` 3.1；只要有一個其他檔案就會發版。發版不使用 codex（公開 repo，沒有 Codex 的 secret），見 `docs/releasing.md` 3.5。
 
