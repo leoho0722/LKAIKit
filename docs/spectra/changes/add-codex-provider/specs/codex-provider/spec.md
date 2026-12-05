@@ -60,6 +60,7 @@ The codex-provider capability defines how `LKOpenAICodexClient` fulfils the chat
 | `codex-test-token` | absent | absent |
 | `a.%%%.b` | absent | absent |
 | `eyJhbGciOiJub25lIn0.c2ln.c2ln` (payload is not JSON) | absent | absent |
+| `eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDAsImh0dHBzOi8vYXBpLm9wZW5haS5jb20vYXV0aCI6eyJjaGF0Z3B0X2FjY291bnRfaWQiOiJhY2N0LXRlc3QtNDU2In0sIm5vdGUiOiI-YWE_In0.c2ln` (payload `{"exp":4102444800,"https://api.openai.com/auth":{"chatgpt_account_id":"acct-test-456"},"note":">aa?"}`, whose base64url text contains `-` and `_` and needs one `=` of padding) | 2100-01-01T00:00:00Z | `acct-test-456` |
 
 #### Scenario: Describe the claims without the token
 
