@@ -33,6 +33,17 @@ extension LKAIServerSentEvent {
         )
     }
 
+    /// 建立 `response.metadata` 事件，Codex 端點會送出它，不產生任何串流事件
+    ///
+    /// - Returns: `response.metadata` 事件
+    /// - Note: 規格沒有記載它的內容，這裡只放 `type` 與空的 `metadata` 物件；解碼只看 `type`，內容不影響結果
+    static func responseMetadata() -> LKAIServerSentEvent {
+        LKAIServerSentEvent(
+            event: "response.metadata",
+            data: #"{"type":"response.metadata","metadata":{}}"#
+        )
+    }
+
     /// 建立 `response.output_item.added` 事件，表示加入一則還沒有內容的助理訊息
     ///
     /// - Returns: `response.output_item.added` 事件
@@ -40,6 +51,16 @@ extension LKAIServerSentEvent {
         LKAIServerSentEvent(
             event: "response.output_item.added",
             data: #"{"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","type":"message","status":"in_progress","role":"assistant","content":[]},"sequence_number":2}"#
+        )
+    }
+
+    /// 建立 `response.content_part.added` 事件，表示加入一段還沒有文字的回答內容片段
+    ///
+    /// - Returns: `response.content_part.added` 事件；內容片段的文字是空字串
+    static func contentPartAdded() -> LKAIServerSentEvent {
+        LKAIServerSentEvent(
+            event: "response.content_part.added",
+            data: #"{"type":"response.content_part.added","item_id":"msg_1","output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]},"sequence_number":3}"#
         )
     }
 
@@ -72,6 +93,26 @@ extension LKAIServerSentEvent {
         LKAIServerSentEvent(
             event: "response.output_text.done",
             data: #"{"type":"response.output_text.done","item_id":"msg_1","output_index":0,"content_index":0,"text":"Hello","sequence_number":6,"logprobs":[]}"#
+        )
+    }
+
+    /// 建立 `response.content_part.done` 事件，表示這一段回答內容片段結束，並帶著完整的內容片段
+    ///
+    /// - Returns: `response.content_part.done` 事件；文字是 "Hello"，與 `outputTextDone()` 相同
+    static func contentPartDone() -> LKAIServerSentEvent {
+        LKAIServerSentEvent(
+            event: "response.content_part.done",
+            data: #"{"type":"response.content_part.done","item_id":"msg_1","output_index":0,"content_index":0,"part":{"type":"output_text","text":"Hello","annotations":[]},"sequence_number":5}"#
+        )
+    }
+
+    /// 建立 `response.output_item.done` 事件，表示加入的助理訊息結束，並帶著完整的訊息
+    ///
+    /// - Returns: `response.output_item.done` 事件；訊息的文字是 "Hello"，與 `outputTextDone()` 相同
+    static func outputItemDone() -> LKAIServerSentEvent {
+        LKAIServerSentEvent(
+            event: "response.output_item.done",
+            data: #"{"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Hello","annotations":[]}]},"sequence_number":8}"#
         )
     }
 
