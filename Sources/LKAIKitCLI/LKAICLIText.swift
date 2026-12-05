@@ -95,6 +95,13 @@ enum LKAICLIText: String, CaseIterable {
     /// - Note: 帶一個 `%@`，代入所選供應商讀取金鑰的環境變數名稱
     case errorMissingAPIKey = "error.cli.missingAPIKey"
 
+    /// 供應商是 `codex`，而金鑰（access token）已經到期
+    ///
+    /// - Note: 帶兩個 `%@`，依序代入 ISO 8601 的 UTC 到期時間（例如 `1970-01-01T00:00:01Z`）與
+    ///   環境變數名稱；兩種語言的順序相同
+    /// - Note: 訊息要含環境變數名稱與 `tokens.access_token`，並寫出更新的方式
+    case errorExpiredCodexAccessToken = "error.cli.expiredCodexAccessToken"
+
     /// 回答無法寫到標準輸出，例如把輸出導向的檔案已經寫滿
     case errorAnswerWriteFailed = "error.cli.answerWriteFailed"
 
