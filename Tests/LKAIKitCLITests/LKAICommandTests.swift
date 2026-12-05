@@ -254,23 +254,28 @@ struct LKAICommandTests {
     }
 
     // spectra-scenario: cli-chat / Map the provider to its client
-    /// 驗證 `--provider` 的三種值，交給 `makeClient` 的輸入的供應商與金鑰都正確
+    /// 驗證 `--provider` 的四種值，交給 `makeClient` 的輸入的供應商與金鑰都正確
     ///
     /// - Parameters:
     ///   - providerValue: `--provider` 的值
     ///   - expectedProvider: 預期的供應商
+    ///   - expectedKey: 以 `--apiKey` 傳入、預期原樣成為輸入金鑰的值；codex 用不是 JWT 的假值
     /// - Note: 範例表的 client 型別與 `description` 由 `LKAIChatProviderTests` 驗證，這裡確認選項接到正確的供應商
     @Test(arguments: [
-        ("anthropic", .anthropic),
-        ("openai", .openai),
-        ("google", .google),
-    ] as [(String, LKAIChatProvider)])
+        ("anthropic", .anthropic, "sk-test"),
+        ("openai", .openai, "sk-test"),
+        ("google", .google, "sk-test"),
+        ("codex", .codex, "codex-test-token"),
+    ] as [(String, LKAIChatProvider, String)])
     func execute_指定供應商_交給makeClient的輸入有對應的供應商與金鑰(
         providerValue: String,
-        expectedProvider: LKAIChatProvider
+        expectedProvider: LKAIChatProvider,
+        expectedKey: String
     ) async throws {
         // Given
-        let arguments = ["--provider", providerValue, "-m", "x", "-p", "hi", "--apiKey", "sk-test"]
+        let arguments = [
+            "--provider", providerValue, "-m", "x", "-p", "hi", "--apiKey", expectedKey,
+        ]
 
         // When
         let inputs = try await executeCommand(arguments, client: makeSucceedingClient())
@@ -279,7 +284,7 @@ struct LKAICommandTests {
         let input = try #require(inputs.first)
         #expect(inputs.count == 1)
         #expect(input.provider == expectedProvider)
-        #expect(input.apiKey.unredactedValue == "sk-test")
+        #expect(input.apiKey.unredactedValue == expectedKey)
     }
 
     // spectra-scenario: cli-chat / Configure the timeout
