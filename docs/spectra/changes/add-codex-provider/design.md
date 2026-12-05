@@ -131,7 +131,7 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 - 解碼經 `LKAISnakeCaseJSON`。`https://api.openai.com/auth` 含 `:`、`/`、`.`，不能寫成 Swift 的 case 名稱，case 名稱只能和鍵不同，所以這個鍵要寫 raw value；它沒有底線，snake_case 轉換不改它，raw value 才比對得到。這是第 3 章「手寫的鍵不寫 raw value」的例外，原因寫在型別的說明；`exp` 能直接寫成 case 名稱，所以不寫 raw value。內層的 `chatgpt_account_id` 照規則寫成 `chatgptAccountId`、不寫 raw value。
 - 它不保存 token、只保存讀出的兩個值；三個描述遵循不含帳號 ID，description 固定為 `LKOpenAICodexAccessToken(redacted)`。
 - 讀 `unredactedValue` 的位置多一處：`LKOpenAICodexAccessToken` 的 init。第 3 章 grep 檢查的預期結果要加上它；`lkai` 本身不新增讀取的位置。
-- `LKAIAPIKey`（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）的型別說明與 `unredactedValue` 的說明都寫「只有三種用途可以讀原始值」：組 HTTP 請求、把金鑰交給 client、遮蔽輸出中的金鑰。讀出 access token 的 claims 不屬於這三種，所以兩段註解都補上第四種用途；只改 `///` 註解，程式與存取層級不變。owner 於 2026-12-05 決定改註解：不改的話，註解會和實際的讀取位置不一致。同一天審查後（fable 指出 `LKAICore` 的說明點名了 `LKAIOpenAI` 的型別，允許清單從用途類別變成呼叫點清單），owner 決定第四種用途改寫成類別「讀出憑證內容中的資訊（例如 JWT 的 claims），只保留讀出的值」，不點名任何供應商的型別；具體的位置只留在 `docs/adding-a-provider.md` 第 3 章的 grep 允許清單（任務 6.1；任務 4.3 以點名型別的寫法完成）。
+- `LKAIAPIKey`（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）的型別說明與 `unredactedValue` 的說明都寫「只有三種用途可以讀原始值」：組 HTTP 請求、把金鑰交給 client、遮蔽輸出中的金鑰。讀出 access token 的 claims 不屬於這三種，所以兩段註解都補上第四種用途；只改 `///` 註解，程式與存取層級不變。owner 於 2026-12-05 決定改註解：不改的話，註解會和實際的讀取位置不一致。同一天審查後（fable 指出 `LKAICore` 的說明點名了 `LKAIOpenAI` 的型別，允許清單從用途類別變成呼叫點清單），owner 決定第四種用途改寫成類別「讀出憑證內容中的資訊（例如 JWT 的 claims），只保留讀出的值」，不點名任何供應商的型別；具體的位置只留在 `docs/adding-a-provider.md` 第 3 章的 grep 允許清單（任務 6.1；任務 4.3 以點名型別的寫法完成）。第二輪審查（fable 指出「讀出憑證內容中的資訊」字面上也涵蓋金鑰的前綴或末四碼這類密鑰的片段）後，owner 決定再收窄為「讀出憑證內含、本身不是密鑰的資訊（例如 JWT 的 claims）；不保留原始值，也不保留它的片段」，同樣只改 `///` 行、不點名供應商（任務 7.2）。
 - 替代方案：在 `makeURLRequest(for:)`（已允許讀取的位置）讀帳號 ID、在 `lkai` 自己解析到期時間：解析 JWT 的程式會有兩份，`lkai` 也會多一處讀取。不採用。
 
 ### lkai 在送出前拒絕已過期的 access token
@@ -141,7 +141,9 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 - 訊息寫出到期時間（ISO 8601 的 UTC 格式，例如 `1970-01-01T00:00:01Z`）、`LKAI_CODEX_ACCESS_TOKEN`，以及更新的方式：在登入 Codex 的電腦執行 `codex` 讓它更新 `~/.codex/auth.json`，再把新的 `tokens.access_token` 放進環境變數。
 - 放在 `lkai` 而不是 client：client 回報錯誤只能用 `LKAIError`，`.invalidAPIKey` 沒有訊息，App 與使用者分不出是過期還是放錯；`lkai` 的輸入錯誤可以寫出完整的處理方式。client 不檢查到期時間，過期的 token 由服務回 401，經預設分類成為 `.invalidAPIKey`。
 - 放在 `LKAIChatProvider` 的窮舉 `switch`：`anthropic`、`openai`、`google` 直接返回，`codex` 檢查到期時間。下一家有到期時間的憑證加 case 時，編譯器會要求決定它的檢查，不必靠人記得。任務 3.3 原本以 `provider == .codex` 寫在 `LKAIChatInput.init`；2026-12-05 審查後（fable 指出等號比對不會被編譯器提醒，`LKAIChatProvider` 的「新增供應商時只改這個型別」也不再成立），owner 決定收進來（任務 6.2），行為不變。
-- 目前時間由呼叫端以 `now` 傳入：`LKAIChatInput` 傳 `Date()`。`LKAIChatInput` 的測試用 `exp` 為 1（1970 年）與 4102444800（2100 年）的 token，結果不受執行時間影響；`validateCredential(_:now:)` 的測試以固定的 `now` 確認「`exp` 剛好等於 `now`」時拒絕。
+- 目前時間由呼叫端以 `now` 傳入：`LKAIChatInput` 傳 `Date()`。`LKAIChatInput` 的測試用 `exp` 為 1（1970 年）與 4102444800（2100 年）的 token，結果不受執行時間影響；`validateCredential(_:now:)` 的測試以固定的 `now` 確認「`exp` 剛好等於 `now`」時拒絕。第二輪審查（opus 指出兩個 `now` 都早於執行時間，實作改用 `Date()` 時各列照樣通過）後，加一列 `exp` 與 `now` 都是 4102444800 的 codex：`now` 晚於執行時間，實作忽略 `now` 或把 `<=` 寫成 `<` 時都會失敗（任務 7.1）。
+- 下一家有到期時間的憑證，除了在 `validateCredential(_:now:)` 加分支，還要一併修改 cli-chat「Codex access token expiry check」（它寫明其他供應商不檢查到期時間）、新增或泛化 `LKAIChatInputError` 的 case、`LKAICLIText` 與 String Catalog 兩種語言的訊息，以及輸入規則的範例表；寫進 `docs/adding-a-provider.md` 第 3 章（任務 7.3）。
+- `LKAIChatProvider` 與 `LKAIChatInputError` 因此互相引用（後者的訊息讀 `LKAIChatProvider.codex.apiKeyEnvironmentName`）。兩者都在 `LKAIKitCLI` 的輸入檢查這一層，沒有模組層級的循環；為了一個函式另立錯誤型別再轉換，多一層而沒有好處，所以接受。出現第二種憑證檢查（第二家有到期時間的憑證、即將到期的警告、`nbf`、格式檢查）時，一起決定錯誤 case 是否改由 associated value 帶環境變數名稱、`validateCredential` 要不要改成回傳結果、`LKAIChatInput.init` 的 `Date()` 要不要從 `execute` 傳入；記在 `docs/adding-a-provider.md` 第 7 章（任務 7.3）。
 
 ### chatgpt-account-id 標頭在讀得到帳號 ID 時才送
 
@@ -158,6 +160,8 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 - Codex 不提供 `shouldStoreResponses`：`store: true` 會被拒絕（實測），提供這個設定只會讓呼叫端選到必定失敗的值。
 - 輸出上限照原樣送出，小於 16 時由服務以 OpenAI 格式的 400 拒絕，經 OpenAI 的規則成為帶訊息的 `.invalidRequest`，和 `LKOpenAIClient` 相同。
 - 替代方案：Codex 自己寫一份 `encodeBody(for:)`：三家 client 已各有一份，再多一份同樣的程式。不採用。
+- 反向義務：Codex 沒有自己的一份，`LKOpenAIResponsesRequestBody`、`LKOpenAIStreamEvent`、`LKOpenAIStreamState`、`LKOpenAIErrorBody`，或 codex-provider 引用的 openai-provider requirement（Responses API request、Stream text mapping、Finish and refusal mapping、Responding model、Usage mapping、Error mapping）一改，Codex 的行為跟著改。修改它們的 change，proposal 要列出對 codex-provider 的影響，並以 `LKOpenAICodexClientLiveTests` 重新確認；端點被封鎖或沒有可用的 token、無法確認時，記在那個 change 的 Risks。這條寫在 `docs/adding-a-provider.md` 第 3 章（任務 6.5）。第二輪審查後補三件事：清單補上漏掉的「Responses API request」（三方審查都指出）；四個型別的說明各加一行指回手冊、`AGENTS.md`「改之前先讀」補上修改這四個型別的情形，因為只改程式的 change 讀不到手冊（fable）；寫出無法確認時記在 Risks（任務 7.2、7.3）。
+- 分歧的出口：兩家的格式出現差異時，在 Codex 這一側分開（自己的型別或處理），不在 OpenAI 的型別加以供應商為名的分支或旗標；與供應商無關的參數可以，先例是 `encodedData(for:shouldStoreResponses:)`（任務 6.5、7.3）。
 
 ### HTTP 錯誤先判斷方案用量，再套 OpenAI 的規則，最後處理只有 detail 的格式
 
@@ -186,6 +190,8 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
   - 函式裡寫死 401、402、403、429，spec 不改：修改預設分類時，三家仍然會把那個狀態碼回報成無效請求，蓋過預設分類，正是第 7 章擔心的情形。不採用。
   - 維持三份、只在第 7 章記下第三份：使用者選擇收成一份。
 
+- 判斷準則（`docs/adding-a-provider.md` 第 3 章，任務 6.5）：不改公開 API、不含單一供應商的格式、第 7 章已記下觸發條件，三者都符合時，可以在供應商的 change 內為 `LKAICore` 加 `package` 成員並同步修改受影響的各家 spec。第二輪審查（fable 指出母規則只管共用公開型別，準則的適用範圍不明）後寫明：準則適用於供應商的 change 在 `LKAICore` 新增的任何 `package` 成員，不符合時另開前置 change；第 7 章補一列可預見的項目：第二家要讀 JWT 的 claims 時，把切段與 base64url 解碼收成 `LKAICore` 的 `package` 型別（任務 7.3）。
+
 ### 串流中的錯誤沿用 OpenAI 的規則
 
 `error` 事件與 `response.failed` 由 `LKOpenAIStreamState` 依 OpenAI 的代碼規則處理，Codex 不另外處理任何代碼。
@@ -204,7 +210,8 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 continuous-integration spec 的「Unit tests without real API keys」與 release-automation spec 的「Release script test isolation」，都以「以 `LKAI_` 開頭、以 `_API_KEY` 結尾」指供應商的憑證，`LKAI_CODEX_ACCESS_TOKEN` 不符合。兩條規則改成在樣式之外明列 `LKAI_CODEX_ACCESS_TOKEN`：
 
 - CI：CI job 不定義 `LKAI_CODEX_ACCESS_TOKEN`，讀它的實際 API 測試在 CI 顯示為略過。`ci.yml` 目前沒有定義任何憑證，不用修改；寫進 spec，之後有人在 `ci.yml` 加上這個變數時就違反 spec。
-- 發版 script 的測試：`run-tests.sh` 的 `clear_test_environment` 在樣式比對之外另外 `unset LKAI_CODEX_ACCESS_TOKEN`。檔頭與函式上方的註解原本寫「新增供應商時這裡不必修改」，改成：環境變數符合 `LKAI_<名稱>_API_KEY` 的供應商不必修改，不符合的要加在這裡。`ci.yml`「執行發版 script 的測試」step 上方列出清除變數的註解跟著加上。新增 `test-run-tests.sh`，確認每個測試函式開始時 `LKAI_OPENAI_API_KEY` 與 `LKAI_CODEX_ACCESS_TOKEN` 都沒有設定；CI 沒有設定這兩個變數，這個測試在 CI 一定通過，要在設定了兩個變數的 shell 執行才看得出清除規則有沒有作用。
+- 發版 script 的測試：`run-tests.sh` 的 `clear_test_environment` 在樣式比對之外另外 `unset LKAI_CODEX_ACCESS_TOKEN`。檔頭與函式上方的註解原本寫「新增供應商時這裡不必修改」，改成：環境變數符合 `LKAI_<名稱>_API_KEY` 的供應商不必修改，不符合的要加在這裡。`ci.yml`「執行發版 script 的測試」step 上方列出清除變數的註解跟著加上。新增 `test-run-tests.sh`，確認每個測試函式開始時 `LKAI_OPENAI_API_KEY` 與 `LKAI_CODEX_ACCESS_TOKEN` 都沒有設定；CI 沒有設定這兩個變數，這個測試在 CI 一定通過，要在設定了兩個變數的 shell 執行才看得出清除規則有沒有作用。2026-12-05 審查後另加一個自己建立前提的測試（函式內 export 兩個變數、呼叫 `clear_test_environment` 後確認都沒有設定），在 CI 也看得出清除規則有沒有作用（任務 6.4）。
+- 名稱樣式的提醒：`LKAIChatProviderTests` 檢查每家的 `apiKeyEnvironmentName` 符合樣式，或在測試內的例外清單中（任務 6.2）。第二輪審查（三方都指出原本的 `^LKAI_[A-Z]+_API_KEY$` 比清除規則窄）後，樣式改成和 `run-tests.sh` 的清除規則相同的 `^LKAI_[A-Za-z0-9_]*_API_KEY$`，名稱中間有底線或數字（例如 `LKAI_AZURE_OPENAI_API_KEY`）時不再誤報；例外名稱除了 `run-tests.sh` 與兩份 spec，也要加進 `test-run-tests.sh` 兩個測試的變數清單（任務 7.1、7.3）。
 - 目前的影響：`release.sh` 與替身 `lkai` 都不讀 `LKAI_CODEX_ACCESS_TOKEN`，不清掉也不會改變測試結果（2026-12-05 讀 `fakes/lkai` 與 `release.sh` 確認）。補上是讓規則、註解與實際一致；之後 `release.sh` 若讀它，測試也不會帶著開發者的 token 執行。
 - 明列而不改用更寬的樣式（例如 `LKAI_*_ACCESS_TOKEN`）：目前只有一個例外，更寬的樣式會順帶清掉之後新增、但不是憑證的變數。bash 讀不到 `LKAIChatProvider`，沒辦法像 Swift 的行程測試那樣從 `allCases` 產生。
 - 替代方案「不改，只在 `docs/adding-a-provider.md` 記下例外」：使用者選擇兩處都補。
@@ -222,7 +229,7 @@ continuous-integration spec 的「Unit tests without real API keys」與 release
 不改 `release.yml`、`release.sh` 與 repository secret，release-automation spec 中和發版流程有關的規則也不改；`docs/releasing.md` 3.5 的供應商表註明 codex 不用於本 repo 的發版。
 
 - 偏離第 3 章「新增供應商時發版流程也要加金鑰」。理由見 Context 的使用者決定：官方文件要求公開 repo 不要使用 ChatGPT 登入。
-- 有人把預設供應商設成 codex 時，`lkai` 在送出前以缺少憑證拒絕（本 repo 沒有 Codex 的 secret），發版在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（`docs/releasing.md` 4.1 的第一列）。
+- 有人把預設供應商設成 codex 時，`lkai` 在送出前以缺少憑證拒絕（本 repo 沒有 Codex 的 secret），發版在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（`docs/releasing.md` 4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
 
 ### 實際 API 測試以 gpt-6-luna 執行，token 從 auth.json 讀取
 
@@ -280,7 +287,7 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 
 **`LKAIAPIKey` 的註解**（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）
 
-- 型別說明的 `- Note: 只有三種用途可以讀 unredactedValue…` 與 `unredactedValue` 的 doc comment，改成四種用途，第四種是「讀出憑證內容中的資訊（例如 JWT 的 claims），只保留讀出的值」，不點名任何供應商的型別。只改 `///` 行。
+- 型別說明的 `- Note: 只有三種用途可以讀 unredactedValue…` 與 `unredactedValue` 的 doc comment，改成四種用途，第四種是「讀出憑證內含、本身不是密鑰的資訊（例如 JWT 的 claims）；不保留原始值，也不保留它的片段」（任務 6.1 先寫成「讀出憑證內容中的資訊（例如 JWT 的 claims），只保留讀出的值」，任務 7.2 收窄），不點名任何供應商的型別。只改 `///` 行。
 
 **`LKAIError.defaultInvalidRequest(httpStatusCode:message:)`**（`Sources/LKAICore/Chat/LKAIError.swift`）
 
@@ -311,7 +318,7 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 
 **範圍**
 
-- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`LKAIAPIKey.swift` 的兩段註解、`LKAIError.defaultInvalidRequest(httpStatusCode:message:)` 與它的測試、`LKOpenAIErrorBody` 與 `LKGeminiErrorBody` 改呼叫它、openai-provider 與 gemini-provider spec「Error mapping」中 4xx 帶訊息的那一句、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`；以及 2026-12-05 verify 與 review 之後的審查修正（任務 6.1 到 6.6）：函式改名、`LKAIAPIKey` 註解改成類別、`LKAIChatProvider.validateCredential(_:now:)`、補測試缺口與文件的錯誤。
+- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`LKAIAPIKey.swift` 的兩段註解、`LKAIError.defaultInvalidRequest(httpStatusCode:message:)` 與它的測試、`LKOpenAIErrorBody` 與 `LKGeminiErrorBody` 改呼叫它、openai-provider 與 gemini-provider spec「Error mapping」中 4xx 帶訊息的那一句、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`；以及 2026-12-05 verify 與 review 之後的審查修正（任務 6.1 到 6.6）：函式改名、`LKAIAPIKey` 註解改成類別、`LKAIChatProvider.validateCredential(_:now:)`、補測試缺口與文件的錯誤；以及第二輪審查修正（任務 7.1 到 7.4）：`validateCredential(_:now:)` 的測試補一列、命名樣式對齊 `run-tests.sh`、`LKAICommandTests` 補兩列、`LKAIChatProvider` 與測試說明、`LKAIAPIKey` 與 `LKAIOpenAI` 四個共用型別的註解、`test-run-tests.sh` 的檔頭、`docs/adding-a-provider.md`、`AGENTS.md` 與 `docs/releasing.md` 5.2。
 - 範圍外：見 Non-Goals；另外 openai-provider 與 gemini-provider spec 只改「Error mapping」中 4xx 帶訊息的那一句（行為不變），不修改 lkai-setup-action、package-distribution、chat-client、anthropic-provider 的 spec，也不修改 Anthropic 與 Gemini 其他的程式；continuous-integration 與 release-automation 只改決策「CI 與發版 script 測試的憑證規則補上 LKAI_CODEX_ACCESS_TOKEN」中的兩條 requirement。
 
 ## Risks / Trade-offs
