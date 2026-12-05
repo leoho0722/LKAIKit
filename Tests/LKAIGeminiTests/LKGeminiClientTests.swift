@@ -116,6 +116,98 @@ struct LKGeminiClientTests {
         #expect(recordedBody["input"] as? NSObject == expectedInput)
     }
 
+    // spectra-scenario: gemini-provider / Send the effort level as the thinking level
+    // spectra-scenario: gemini-provider / Send the effort level as the thinking level / effort levels
+    /// 驗證送出有思考等級的請求時，`generation_config` 與範例表該列的值完全相同
+    ///
+    /// - Parameter testCase: 一列範例：請求帶的思考等級與預期的 `generation_config`
+    /// - Note: 比對整個 `generation_config`，多出或少掉任何欄位都會失敗
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            EffortCase(
+                effort: .noReasoning,
+                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"none"}"#
+            ),
+            EffortCase(
+                effort: .minimal,
+                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"minimal"}"#
+            ),
+            EffortCase(
+                effort: .low,
+                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"low"}"#
+            ),
+            EffortCase(
+                effort: .medium,
+                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"medium"}"#
+            ),
+            EffortCase(
+                effort: .high,
+                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"high"}"#
+            ),
+            EffortCase(
+                effort: .xhigh,
+                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"xhigh"}"#
+            ),
+            EffortCase(
+                effort: .max,
+                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"max"}"#
+            ),
+        ] as [EffortCase]
+    )
+    func stream_指定思考等級的請求_generation_config等於範例表的值(testCase: EffortCase) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKGeminiClient(apiKey: "test-key", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "gemini-3.5-flash-lite",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: testCase.effort
+        )
+        let expectedGenerationConfig = try LKAITestJSON.jsonFragment(
+            from: testCase.expectedGenerationConfig
+        )
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["generation_config"] as? NSObject == expectedGenerationConfig)
+    }
+
+    // spectra-scenario: gemini-provider / Omit the thinking level without an effort level
+    /// 驗證請求沒有思考等級時，`generation_config` 只有最多輸出的 token 數，沒有 `thinking_level` 這個鍵
+    @Test(.timeLimit(.minutes(1)))
+    func stream_沒有思考等級的請求_generation_config只有max_output_tokens() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKGeminiClient(apiKey: "test-key", httpClient: mock)
+        let expectedGenerationConfig = try LKAITestJSON.jsonFragment(
+            from: #"{"max_output_tokens":1024}"#
+        )
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKGeminiClientTestSupport.validRequest,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["generation_config"] as? NSObject == expectedGenerationConfig)
+    }
+
     // spectra-scenario: gemini-provider / Send the storage setting
     // spectra-scenario: gemini-provider / Send the storage setting / storage settings
     /// 驗證每一種回應保存設定送出預期的 `store` 欄位，沒指定時與關閉相同，都是 `false`
@@ -245,5 +337,15 @@ extension LKGeminiClientTests {
 
         /// 預期的 `store` 欄位
         let expectedStore: Bool
+    }
+
+    /// 思考等級範例表的一列：請求帶的思考等級，以及預期的 `generation_config`
+    struct EffortCase: Sendable {
+
+        /// 請求帶的思考等級
+        let effort: LKAIEffort
+
+        /// 預期的 `generation_config`，一段 JSON 文字，照範例表的值寫
+        let expectedGenerationConfig: String
     }
 }
