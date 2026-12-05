@@ -267,7 +267,7 @@ gh workflow enable release.yml
   - `test-release.sh` 會讀出 `paths-ignore` 的每一條，逐條確認 `release.sh` 判斷為沒有可發佈的變更；只改了 `paths-ignore`、忘了改 `release.sh` 時，這個測試會失敗，並寫出是哪一條與要改的地方。它不檢查順序，也不檢查 `release.sh` 多出來的 pattern：多出來的只會讓那些 push 多開一次 runner，以沒有可發佈的變更結束。`paths-ignore` 的清單中不放註解與空行，寫成同一行的清單（`paths-ignore: [...]`）或測試認不得的寫法時，測試也會失敗。
 - 「檢查 Release」只看目前版號的 tag，而且只看最近 100 個 Release。建立 Release 失敗後，下一次會觸發的合併（見 3.1）剛好是人工指定版號的 PR（照原樣發佈）時，舊 tag 的 Release 不會再被補建，由 owner 手動建立（4.2）。
 - 同一次執行最多建立兩個 Release：補建的那一個，以及這次發佈的版號。
-- `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗。`lkai` 改了這些選項或退出碼時，要一起檢查 `release.sh` 的 `ask_lkai` 與它的三個呼叫處（補建 Release、判斷升級等級、撰寫 Release Notes）。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列）。
+- `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗。`lkai` 改了這些選項或退出碼時，要一起檢查 `release.sh` 的 `ask_lkai` 與它的三個呼叫處（補建 Release、判斷升級等級、撰寫 Release Notes）。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
 - `--timeout 180`、`--max-output-tokens 8192` 與 diff 的上限 200,000 bytes 都是估計值，輸入比 `lkai` 的實際 API 測試大很多。逾時（`lkai` 以 1 結束）或輸出被截斷（以 2 結束）時，這次執行失敗，不會發出不完整的 Release Notes；調整的地方：`--timeout` 在 `release.sh` 的 `ask_lkai`，`--max-output-tokens` 在撰寫 Release Notes 與補建 Release 的兩個呼叫處，diff 的上限是 `make-prompt.sh` 的預設值（讀 `LKAI_RELEASE_DIFF_LIMIT`，預設 200000；測試以它改小）。
 
 ## 6. 第一次發版後的確認
