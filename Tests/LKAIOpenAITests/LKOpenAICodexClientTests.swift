@@ -123,6 +123,58 @@ struct LKOpenAICodexClientTests {
         #expect(!recordedStoreFlag)
     }
 
+    // spectra-scenario: codex-provider / Send the effort level in the reasoning configuration
+    // spectra-scenario: codex-provider / Send the effort level in the reasoning configuration / effort levels
+    /// 驗證每一個範例的 effort 等級送出預期的 `reasoning`，沒有 effort 等級時內容沒有 `reasoning` 這個鍵，
+    /// 而且 `store` 一律是 JSON 布林 `false`
+    ///
+    /// - Parameter testCase: 一列範例：請求指定的 effort 等級（nil 表示沒有指定），以及預期的 `reasoning`
+    /// - Note: 預期值寫成規格範例表中的 JSON 字面值，不用 `rawValue` 或受測程式的對應產生
+    /// - Note: `reasoning` 以 JSON 值整個比對，多出其他欄位或沒有這個鍵都會失敗；
+    ///   預期沒有 `reasoning` 時，內容有這個鍵也會失敗
+    /// - Note: `store` 另外用 `JSONDecoder` 確認是 JSON 布林，不是 `0` 或 `1`
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            EffortCase(effort: .noReasoning, expectedReasoning: #"{"effort":"none"}"#),
+            EffortCase(effort: .low, expectedReasoning: #"{"effort":"low"}"#),
+            EffortCase(effort: .max, expectedReasoning: #"{"effort":"max"}"#),
+            EffortCase(effort: nil, expectedReasoning: nil),
+        ] as [EffortCase]
+    )
+    func stream_各種effort等級_送出預期的reasoning欄位且store為false(
+        testCase: EffortCase
+    ) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKOpenAICodexClient(accessToken: "codex-test-token", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "gpt-6-luna",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: testCase.effort
+        )
+        let expectedReasoning = try testCase.expectedReasoning.map {
+            try LKAITestJSON.jsonFragment(from: $0)
+        }
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedData = try #require(recorded.httpBody)
+        let recordedBody = try LKAITestJSON.jsonObject(from: recordedData)
+        let recordedStoreFlag = try LKAITestJSON.booleanField("store", in: recordedData)
+        #expect(recordedBody["reasoning"] as? NSObject == expectedReasoning)
+        #expect(!recordedStoreFlag)
+    }
+
     // spectra-scenario: codex-provider / Send the account ID read from the access token
     // spectra-scenario: codex-provider / Send the account ID read from the access token / account ID header
     /// 驗證每一種 access token 都只記錄到一個請求，請求的 `chatgpt-account-id` 標頭是預期的帳號 ID，讀不出帳號 ID 時沒有這個標頭
@@ -245,5 +297,15 @@ extension LKOpenAICodexClientTests {
 
         /// 預期的 `chatgpt-account-id` 標頭；nil 表示請求不帶這個標頭
         let expectedAccountID: String?
+    }
+
+    /// effort 範例表的一列：請求指定的 effort 等級，以及預期送出的 `reasoning`
+    struct EffortCase: Sendable {
+
+        /// 請求指定的 effort 等級；nil 表示請求沒有指定
+        let effort: LKAIEffort?
+
+        /// 預期的 `reasoning`，寫成規格範例表中的 JSON 文字；nil 表示內容沒有 `reasoning` 這個鍵
+        let expectedReasoning: String?
     }
 }

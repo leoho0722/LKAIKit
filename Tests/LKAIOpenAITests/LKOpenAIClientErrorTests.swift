@@ -5,6 +5,7 @@
 //  Created by Leo Ho on 2026/11/22.
 //
 
+import Foundation
 import LKAICore
 import LKAITestSupport
 import Testing
@@ -275,6 +276,53 @@ struct LKOpenAIClientErrorTests {
         // Then
         let error = try #require(actualError)
         #expect(error == testCase.expectedError)
+    }
+
+    // spectra-scenario: openai-provider / Report an effort level the API rejects
+    /// 驗證 API 以 400 拒絕 `minimal` 時，串流與非串流呼叫送出的 `reasoning` 都是 `{"effort":"minimal"}`，
+    /// 並丟出訊息為服務原文的 `.invalidRequest`
+    ///
+    /// - Parameter mode: 呼叫方式，串流或非串流
+    /// - Note: 回應內容與預期的訊息都是規格中的字面值，`minimal` 是 client 照原樣送出的等級，不在送出前擋下
+    @Test(.timeLimit(.minutes(1)), arguments: LKAIChatClientProtocolTestSupport.CallMode.allCases)
+    func stream與invoke_API拒絕effort等級_送出minimal並丟出帶服務原文的invalidRequest(
+        mode: LKAIChatClientProtocolTestSupport.CallMode
+    ) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: 400,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(#"{"error":{"code":"unsupported_value","message":"Unsupported value: 'minimal' is not supported with the 'gpt-6-luna' model. Supported values are: 'none', 'low', 'medium', 'high', 'xhigh', and 'max'.","param":"reasoning.effort","type":"invalid_request_error"}}"#)
+        mock.finish()
+        let client = LKOpenAIClient(apiKey: "test-key", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "gpt-6-luna",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: .minimal
+        )
+        let expectedReasoning = try LKAITestJSON.jsonFragment(from: #"{"effort":"minimal"}"#)
+        let expectedError = LKAIError.invalidRequest(
+            message: """
+                Unsupported value: 'minimal' is not supported with the 'gpt-6-luna' model. \
+                Supported values are: 'none', 'low', 'medium', 'high', 'xhigh', and 'max'.
+                """
+        )
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: mode
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["reasoning"] as? NSObject == expectedReasoning)
+        let error = try #require(actualError)
+        #expect(error == expectedError)
     }
 
     // spectra-scenario: openai-provider / Error event in the middle of a stream
