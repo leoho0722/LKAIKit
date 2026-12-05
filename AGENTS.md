@@ -40,10 +40,10 @@ Changes can be parked（暫存）— temporarily moved out of `docs/spectra/chan
 
 ## 專案說明
 
-LKAIKit 是 Leo Ho 個人專案使用的 Swift Package，以一組和供應商無關的對話介面整合 Anthropic、OpenAI 與 Google Gemini。使用 Swift 6（swift-tools-version 6.2），支援 iOS 26.0+ 與 macOS 26.0+。
+LKAIKit 是 Leo Ho 個人專案使用的 Swift Package，以一組和供應商無關的對話介面整合 Anthropic、OpenAI 與 Google Gemini；另有只給 `lkai` 使用的 Codex，App 用不到。使用 Swift 6（swift-tools-version 6.2），支援 iOS 26.0+ 與 macOS 26.0+。
 
 - `LKAIKit` library：給 iOS App 整合，App 只要 `import LKAIKit`。
-- `lkai` executable（`LKAIKitCLI` target）：給 CI/CD 使用；這個 repo 的發版流程用它請 AI 判斷升級等級、撰寫 Release Notes。
+- `lkai` executable（`LKAIKitCLI` target）：給 CI/CD 使用；這個 repo 的發版流程用它請 AI 判斷升級等級、撰寫 Release Notes。`--provider` 認得 `anthropic`、`openai`、`google` 與 `codex`；`codex` 用 ChatGPT 方案的額度，只用在私有 repo 的 CI，本 repo 的發版不使用它。
 
 只能在 macOS 上建置與測試：網路層依賴 Linux 沒有的 `URLSession.bytes(for:)`。
 
@@ -58,10 +58,16 @@ bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的 bash 測�
 ```
 
 - 測試使用 Swift Testing，測試函式以中文命名（「受測對象_情境_預期結果」），`--filter` 可以直接給這個名稱。
-- 實際 API 測試只在設定 `LKAI_ANTHROPIC_API_KEY`、`LKAI_OPENAI_API_KEY` 或 `LKAI_GEMINI_API_KEY` 時執行，會產生費用。金鑰存在 Keychain，service 名稱是 `lkai-anthropic-api-key`、`lkai-openai-api-key`、`lkai-gemini-api-key`：
+- 實際 API 測試只在設定 `LKAI_ANTHROPIC_API_KEY`、`LKAI_OPENAI_API_KEY`、`LKAI_GEMINI_API_KEY` 或 `LKAI_CODEX_ACCESS_TOKEN` 時執行，會產生費用（codex 用的是方案額度，不另外計費）。前三家的金鑰存在 Keychain，service 名稱是 `lkai-anthropic-api-key`、`lkai-openai-api-key`、`lkai-gemini-api-key`：
 
   ```bash
   LKAI_GEMINI_API_KEY="$(security find-generic-password -s lkai-gemini-api-key -w)" swift test --filter LKGeminiClientLiveTests
+  ```
+
+- codex 的 access token 從發出起最多約 10 天就到期，不存 Keychain，從 Codex CLI 維持最新的 `~/.codex/auth.json` 讀取，模型是 `gpt-6-luna`：
+
+  ```bash
+  LKAI_CODEX_ACCESS_TOKEN="$(jq -r .tokens.access_token ~/.codex/auth.json)" swift test --filter LKOpenAICodexClientLiveTests
   ```
 
 - 執行 `lkai`：兩個 `swift build` 都要加 `-c release`；`lkai` 執行時讀旁邊的 resource bundle，要留在建置資料夾執行。
@@ -83,12 +89,13 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 
 - 供應商 target 只依賴 `LKAICore`，彼此不互相依賴。`LKAIKit` 只有 `Exports.swift`，以 `@_exported import` 重新匯出所有 library target。library 這一側不依賴外部套件，`swift-argument-parser` 只有 `LKAICommand.swift` 匯入。
 - **對話的共同流程**：App 只面對 `LKAIChatClientProtocol`。`stream(_:)` 依序交出 `.textDelta`，最後交出一次 `.finished`；`invoke(_:)` 是把串流彙整起來的預設實作。供應商的 client 遵循 `LKAIServerSentEventChatStreaming`，只提供 `httpClient`、`makeURLRequest(for:)`、`httpError(statusCode:headers:body:)`、`makeEventMapper()` 四項，`stream(_:)` 只寫 `makeStream(for: request)` 一行。請求驗證、送出、錯誤分類與 SSE 解析都在 `LKAICore` 的 `makeStream(for:)`；每條串流的事件狀態與結束判斷，由供應商的 mapper（遵循 `LKAIServerSentEventMapping`）持有。
+- **Codex**：`LKOpenAICodexClient` 放在 `LKAIOpenAI`、不是新 target，型別與成員最高只到 `package`，所以 `lkai` 用得到，`import LKAIKit` 的 App 看不到（沒有改 `Exports.swift`）。請求內容與串流事件和 `LKOpenAIClient` 共用 `LKOpenAIResponsesRequestBody` 與 `LKOpenAIStreamState`。client 只用 access token；`lkai` 從 `--apiKey` 或 `LKAI_CODEX_ACCESS_TOKEN` 取得，不讀 `auth.json`、不更新 token，並在送出前拒絕已到期的 token。
 - 整個 package 只有 `LKAIChatStream.init(producing:)` 建立 `Task`，供應商不可以自己建立。錯誤一律以 typed throws 丟出 `LKAIError`。
-- 測試以各家 client 的 `package init(apiKey:httpClient:…)` 注入 `LKAITestSupport` 的 `LKAIMockHTTPClient`，不連網。
+- 測試以各家 client 的 `package init(apiKey:httpClient:…)`（Codex 是 `init(accessToken:httpClient:)`）注入 `LKAITestSupport` 的 `LKAIMockHTTPClient`，不連網。
 - 金鑰一律以 `LKAIAPIKey` 保存，不用 `String`；能讀原始值 `unredactedValue` 的位置有限定，見 `docs/adding-a-provider.md` 第 3 章。
 - **`lkai`**：`LKAICommand.run()` 是唯一讀環境變數、建立 `URLSession` 與標準輸出入的地方，其餘流程在 `execute(environment:makeClient:output:)`，測試從參數注入替身。`lkai` 對 `LKAICore` 的 enum 刻意列出每個 case、不寫 `@unknown default`，在 `LKAICore` 增減 case 時它會編譯失敗。
 - **CI**：每個 PR 在 `xcode-27` runner 上試跑本 repo 的 setup action（`action.yml`），再執行 `swift test` 與發版 script 的測試；不提供任何真實金鑰。
-- **發版**：push 到 `main` 時，`release.yml` 執行 `.github/scripts/release/release.sh`，依 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`，版號的唯一來源）與 tag 決定要不要發版。push 改動的檔案全部是不發版的檔案時不發版，清單見 `docs/releasing.md` 3.1；只要有一個其他檔案就會發版。
+- **發版**：push 到 `main` 時，`release.yml` 執行 `.github/scripts/release/release.sh`，依 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`，版號的唯一來源）與 tag 決定要不要發版。push 改動的檔案全部是不發版的檔案時不發版，清單見 `docs/releasing.md` 3.1；只要有一個其他檔案就會發版。發版不使用 codex（公開 repo，沒有 Codex 的 secret），見 `docs/releasing.md` 3.5。
 
 ## 規則
 
