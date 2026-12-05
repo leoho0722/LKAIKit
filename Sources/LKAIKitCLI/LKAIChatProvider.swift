@@ -8,9 +8,12 @@
 import Foundation
 import LKAIKit
 
-/// `--provider` 可以選的 AI 服務，負責「供應商 → 讀取金鑰的環境變數與 client」的對應
+/// `--provider` 可以選的 AI 服務，負責「供應商 → 讀取金鑰的環境變數、client 與金鑰檢查」的對應
 ///
-/// - Note: 新增供應商時，程式只改這個型別：加 case，並補上環境變數名稱與建立 client 的對應
+/// - Note: 新增供應商時先加 case，編譯器會在 `apiKeyEnvironmentName`、`makeClient` 與
+///   `validateCredential` 的窮舉 `switch` 提醒要補上對應
+/// - Note: 說明文字（String Catalog）、`run-tests.sh` 等其他地方另外要改，
+///   步驟以 `docs/adding-a-provider.md` 第 3 章為準
 /// - Note: 不依賴 ArgumentParser，與命令列解析的對接只寫在 `LKAICommand.swift`
 enum LKAIChatProvider: String, CaseIterable, Sendable {
 
@@ -75,6 +78,31 @@ extension LKAIChatProvider {
 
         case .codex:
             LKOpenAICodexClient(accessToken: apiKey, urlSession: urlSession)
+        }
+    }
+
+    /// 檢查金鑰現在還能不能用，不能用就丟出錯誤；只看金鑰本身，不連網
+    ///
+    /// - Parameters:
+    ///   - credential: 要檢查的金鑰；Codex 的是 ChatGPT 登入的 access token
+    ///   - now: 判斷有沒有到期的目前時間，由呼叫端傳入
+    /// - Throws: 供應商是 Codex，金鑰讀得到到期時間，而且不晚於 `now`（剛好相等也算）時，
+    ///   丟出 `LKAIChatInputError.expiredCodexAccessToken(expiration:)`
+    /// - Note: Anthropic、OpenAI 與 Google 的金鑰沒有到期時間可讀，一律直接返回
+    /// - Note: Codex 的 access token 讀不到到期時間（不是 JWT，或沒有 `exp`）時也直接返回，
+    ///   能不能用交給伺服器判斷
+    /// - Note: 每個 case 都寫出來、不寫 `default`，新增供應商時編譯器會提醒要決定怎麼檢查
+    func validateCredential(_ credential: LKAIAPIKey, now: Date) throws(LKAIChatInputError) {
+        switch self {
+        case .anthropic, .openai, .google:
+            return
+
+        case .codex:
+            guard let expiration = LKOpenAICodexAccessToken(credential).expiration,
+                  expiration <= now else {
+                return
+            }
+            throw .expiredCodexAccessToken(expiration: expiration)
         }
     }
 }

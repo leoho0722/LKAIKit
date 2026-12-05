@@ -44,14 +44,15 @@ struct LKAIChatInput: Sendable {
     ///   - timeout: `--timeout` 的值，單位為秒
     ///   - environment: 目前行程的環境變數，只讀取所選供應商讀取金鑰的那一個
     /// - Throws: 依下列順序檢查，只丟出第一個不符的規則：供應商、模型、提示詞選項、
-    ///   檔案副檔名、讀檔、空白的提示詞、輸出上限、逾時、金鑰、Codex access token 的到期時間
+    ///   檔案副檔名、讀檔、空白的提示詞、輸出上限、逾時、金鑰、金鑰的檢查（目前是 Codex access token
+    ///   的到期時間）
     /// - Note: 模型只檢查是否為 nil 或空字串，不修剪空白，和 `LKAIChatRequest.validate()` 相同
     /// - Note: `--prompt` 與 `--prompt-file` 只能給一個；檔案的副檔名不分大小寫，只接受 `txt` 與 `md`，
     ///   內容以 UTF-8 讀取
     /// - Note: 提示詞去掉空白與換行後為空就算空白；送出時不修剪，原樣送出
     /// - Note: 金鑰先用 `--apiKey`，沒給或是空字串時，改讀所選供應商的環境變數；兩者都沒有值就丟出錯誤
-    /// - Note: 只有供應商是 `codex` 才檢查到期時間：金鑰讀得出到期時間，而且不晚於目前的時間
-    ///   （`Date()`）就丟出錯誤；讀不出到期時間時不丟出，交給服務判斷；其他供應商不檢查
+    /// - Note: 金鑰的檢查由 `LKAIChatProvider.validateCredential(_:now:)` 依供應商進行，目前時間
+    ///   用 `Date()`；目前只有 `codex` 檢查到期時間，其他供應商不檢查
     init(
         provider: LKAIChatProvider?,
         model: String?,
@@ -80,11 +81,7 @@ struct LKAIChatInput: Sendable {
             provider: provider,
             environment: environment
         )
-        if provider == .codex,
-           let expiration = LKOpenAICodexAccessToken(resolvedAPIKey).expiration,
-           expiration <= Date() {
-            throw .expiredCodexAccessToken(expiration: expiration)
-        }
+        try provider.validateCredential(resolvedAPIKey, now: Date())
 
         self.provider = provider
         self.apiKey = resolvedAPIKey
