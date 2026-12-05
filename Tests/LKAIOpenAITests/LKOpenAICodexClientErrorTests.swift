@@ -48,6 +48,29 @@ struct LKOpenAICodexClientErrorTests {
             )
         ),
         ErrorResponseCase(
+            statusCode: 422,
+            extraHeaders: [:],
+            body: #"{"detail":[{"type":"missing","loc":["body","input"],"msg":"Field required","input":null}]}"#,
+            expectedError: .invalidRequest(message: "body.input: Field required")
+        ),
+        ErrorResponseCase(
+            statusCode: 422,
+            extraHeaders: [:],
+            body: #"{"detail":[{"loc":["body","input",0,"content"],"msg":"Field required"},{"loc":[],"msg":"Input should be a valid dictionary"}]}"#,
+            expectedError: .invalidRequest(
+                message: """
+                    body.input.0.content: Field required; \
+                    Input should be a valid dictionary
+                    """
+            )
+        ),
+        ErrorResponseCase(
+            statusCode: 422,
+            extraHeaders: [:],
+            body: #"{"detail":[{"loc":["body","input"]}]}"#,
+            expectedError: .invalidRequest(message: nil)
+        ),
+        ErrorResponseCase(
             statusCode: 401,
             extraHeaders: [:],
             body: #"{"detail":"Could not parse your authentication token. Please try signing in again."}"#,
@@ -114,8 +137,21 @@ struct LKOpenAICodexClientErrorTests {
                 code: "usage_not_included",
                 message: "Your plan does not include Codex."
             ),
+            expectation: .error(.quotaExceeded)
+        ),
+        StreamErrorCase(
+            event: .responseFailed(
+                error: #"{"code":"usage_not_included","message":"Your plan does not include Codex."}"#
+            ),
+            expectation: .error(.quotaExceeded)
+        ),
+        StreamErrorCase(
+            event: .errorEvent(
+                code: "usage_limit_reached",
+                message: "The usage limit has been reached"
+            ),
             expectation: .invalidResponse(
-                containing: ["usage_not_included", "Your plan does not include Codex."]
+                containing: ["usage_limit_reached", "The usage limit has been reached"]
             )
         ),
         StreamErrorCase(
@@ -135,6 +171,8 @@ struct LKOpenAICodexClientErrorTests {
     /// - Note: `usage_limit_reached` 與 `usage_not_included` 優先於狀態碼與 `retry-after`，
     ///   所以帶 `retry-after` 的 429 也是額度用完，不是限流
     /// - Note: 同時帶 `detail` 與 `error` 的 400，以 `error.message` 分類，兩者文字相同
+    /// - Note: `detail` 是驗證錯誤的清單時，每一項寫成「位置: 說明」，各項以分號串接；`input` 不放進錯誤
+    /// - Note: 清單的某一項沒有 `msg` 時，整個 `detail` 不採用，走預設分類，所以 422 沒有訊息
     /// - Note: 401 與 403 的 `detail` 不保留，走預設分類；429 限流與 5xx 讀 `retry-after`
     /// - Note: 內容不是 JSON 的回應，也走預設分類
     @Test(.timeLimit(.minutes(1)), arguments: LKOpenAICodexClientErrorTests.errorResponseCases)
@@ -163,13 +201,15 @@ struct LKOpenAICodexClientErrorTests {
 
     // spectra-scenario: codex-provider / Error in the middle of a stream
     // spectra-scenario: codex-provider / Error in the middle of a stream / stream errors
-    /// 驗證串流中途的 `error` 事件與 `response.failed` 事件沿用 OpenAI 的規則：
-    /// 先交出已收到的文字，再以範例表預期的結果結束
+    /// 驗證串流中途的 `error` 事件與 `response.failed` 事件沿用 OpenAI 的規則，
+    /// 只有 `usage_not_included` 回報額度用完：先交出已收到的文字，再以範例表預期的結果結束
     ///
     /// - Parameter testCase: 一列範例：要推送的錯誤事件，以及預期的結果
     /// - Note: 錯誤事件之後再接一個 `response.completed`，忽略錯誤事件的實作會多交出一個完成事件，
     ///   測試就會失敗
-    /// - Note: `usage_not_included` 在串流中不是 OpenAI 規則認得的代碼，只比對是無效回應，
+    /// - Note: `usage_not_included` 不是 OpenAI 規則認得的代碼，Codex 例外回報額度用完，
+    ///   `error` 事件與 `response.failed` 的 `response.error` 都一樣
+    /// - Note: `usage_limit_reached` 只出現在 HTTP 429，串流不處理，所以只比對是無效回應，
     ///   而且說明文字同時含代碼與 `message`
     @Test(.timeLimit(.minutes(1)), arguments: LKOpenAICodexClientErrorTests.streamErrorCases)
     func stream_Codex串流中途的錯誤事件_先交出文字再以範例表的錯誤結束(

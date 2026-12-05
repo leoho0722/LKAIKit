@@ -11,6 +11,8 @@ import LKAICore
 ///
 /// - Note: 只在 `LKAIOpenAI` 內使用；SSE 事件依序交給 `handle(_:)`，由它解碼並對應成要交出的對話事件
 /// - Note: 串流中的 `error` 事件與 `response.failed` 依 `code` 分類成錯誤丟出，分類規則見 `LKOpenAIErrorBody.Detail`
+/// - Note: 建立時可以指定額外的額度用完代碼：`code` 在這個集合中的 `error` 事件與 `response.failed`
+///   丟出 `quotaExceeded`，不在集合中的照上一條分類；預設為空集合，不指定時行為不變
 /// - Note: `response.failed` 沒有 `response.error` 時視為沒有代碼，
 ///   依 chat-client 的共同規則由 `LKAIError.unrecognizedStreamError(code:message:)` 回報
 /// - Note: 結束資訊只取自結束事件的 `response` 物件，其他事件不帶用量與模型
@@ -32,10 +34,18 @@ struct LKOpenAIStreamState {
     /// 依收到的順序串接的 `response.refusal.done` 的 `refusal`；還沒有收到，或收到的都是空字串時為空字串
     private var refusalDoneText = ""
 
+    /// 除了共用分類規則認得的額度與帳務代碼之外，也要回報額度用完的 `code`；沒有額外代碼時為空集合
+    private let additionalQuotaExhaustedCodes: Set<String>
+
     // MARK: - Init
 
     /// 建立一個還沒有收到任何事件的狀態
-    init() {}
+    ///
+    /// - Parameter additionalQuotaExhaustedCodes: 除了共用分類規則認得的代碼之外，
+    ///   也要回報額度用完的 `code`；預設為空集合，分類與沒有這個參數時相同
+    init(additionalQuotaExhaustedCodes: Set<String> = []) {
+        self.additionalQuotaExhaustedCodes = additionalQuotaExhaustedCodes
+    }
 }
 
 // MARK: - LKAIServerSentEventMapping
@@ -49,7 +59,8 @@ extension LKOpenAIStreamState: LKAIServerSentEventMapping {
     /// - Throws: `data` 解碼失敗丟 `invalidResponse`；
     ///   結束事件時拒答文字不為空，或 `response.incomplete` 的原因是 `content_filter` 丟 `refused`；
     ///   `response.incomplete` 的原因不認得或沒有原因丟 `invalidResponse`；
-    ///   `error` 事件與 `response.failed` 丟 `code` 對應的錯誤，
+    ///   `error` 事件與 `response.failed` 的 `code` 在 `additionalQuotaExhaustedCodes` 中丟
+    ///   `quotaExceeded`，否則丟 `code` 對應的錯誤，
     ///   沒有代碼或不認得的代碼丟 `LKAIError.unrecognizedStreamError(code:message:)` 的結果
     /// - Note: 拒答事件只累積文字，不交出事件；已交出的文字片段保留
     mutating func handle(_ event: LKAIServerSentEvent) throws(LKAIError) -> [LKAIChatStreamEvent] {
@@ -74,11 +85,10 @@ extension LKOpenAIStreamState: LKAIServerSentEventMapping {
             return [.finished(completion)]
 
         case .failed(let response):
-            throw response.error?.streamError
-                ?? .unrecognizedStreamError(code: nil, message: nil)
+            throw makeStreamError(from: response.error)
 
         case .error(let detail):
-            throw detail.streamError
+            throw makeStreamError(from: detail)
 
         case .ignored:
             return []
@@ -207,5 +217,22 @@ private extension LKOpenAIStreamState {
         default:
             throw .invalidResponse(reason: "Unexpected incomplete reason: \(reason)")
         }
+    }
+
+    /// 把 `error` 事件或 `response.failed` 的錯誤內容對應成要丟出的錯誤，`handle(_:)` 收到這兩種事件時呼叫
+    ///
+    /// - Parameter detail: `error` 事件的內容，或 `response.failed` 的 `response.error`；沒有時為 nil
+    /// - Returns: `code` 在 `additionalQuotaExhaustedCodes` 中為 `quotaExceeded`；
+    ///   否則為 `LKOpenAIErrorBody.Detail.streamError`；沒有 `detail` 時視為沒有代碼，
+    ///   為 `LKAIError.unrecognizedStreamError(code:message:)` 的結果
+    /// - Note: 額外的代碼先判斷；它們和共用規則的代碼不重疊時，判斷的先後沒有差別
+    func makeStreamError(from detail: LKOpenAIErrorBody.Detail?) -> LKAIError {
+        guard let detail else {
+            return .unrecognizedStreamError(code: nil, message: nil)
+        }
+        if let code = detail.code, additionalQuotaExhaustedCodes.contains(code) {
+            return .quotaExceeded
+        }
+        return detail.streamError
     }
 }
