@@ -41,6 +41,7 @@ struct LKAIChatInput: Sendable {
     ///   - promptFile: `--prompt-file` 的值，也就是檔案路徑；沒給為 nil
     ///   - apiKey: `--apiKey` 的值；沒給為 nil
     ///   - maxOutputTokens: `--max-output-tokens` 的值
+    ///   - effort: `--effort` 的值，已由解析器轉成 `LKAIEffort`；沒給為 nil
     ///   - timeout: `--timeout` 的值，單位為秒
     ///   - environment: 目前行程的環境變數，只讀取所選供應商讀取金鑰的那一個
     /// - Throws: 依下列順序檢查，只丟出第一個不符的規則：供應商、模型、提示詞選項、
@@ -50,6 +51,8 @@ struct LKAIChatInput: Sendable {
     /// - Note: `--prompt` 與 `--prompt-file` 只能給一個；檔案的副檔名不分大小寫，只接受 `txt` 與 `md`，
     ///   內容以 UTF-8 讀取
     /// - Note: 提示詞去掉空白與換行後為空就算空白；送出時不修剪，原樣送出
+    /// - Note: `effort` 不是輸入規則：值在解析時就檢查過，這裡不再檢查，原樣放進請求；
+    ///   支援哪些等級依供應商與模型而定，交給服務判斷
     /// - Note: 金鑰先用 `--apiKey`，沒給或是空字串時，改讀所選供應商的環境變數；兩者都沒有值就丟出
     ///   `LKAIChatProvider.missingCredentialError`（`codex` 是 `missingCodexAccessToken`，其他供應商是
     ///   `missingAPIKey`）
@@ -63,6 +66,7 @@ struct LKAIChatInput: Sendable {
         promptFile: String?,
         apiKey: String?,
         maxOutputTokens: Int,
+        effort: LKAIEffort?,
         timeout: Int,
         environment: [String: String]
     ) throws(LKAIChatInputError) {
@@ -92,7 +96,8 @@ struct LKAIChatInput: Sendable {
             model: model,
             messages: [LKAIMessage(role: .user, text: promptText)],
             systemPrompt: nil,
-            maxOutputTokens: maxOutputTokens
+            maxOutputTokens: maxOutputTokens,
+            effort: effort
         )
         self.timeout = timeout
     }

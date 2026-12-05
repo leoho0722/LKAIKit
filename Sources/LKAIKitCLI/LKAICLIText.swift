@@ -43,6 +43,9 @@ enum LKAICLIText: String, CaseIterable {
     /// `--max-output-tokens` 的說明
     case helpMaxOutputTokens = "cli.help.maxOutputTokens"
 
+    /// `--effort` 的說明，寫明沒給時用模型的預設值，支援哪些等級依供應商與模型而定
+    case helpEffort = "cli.help.effort"
+
     /// `--timeout` 的說明，寫明是多久沒有收到 AI 服務的任何資料就放棄
     case helpTimeout = "cli.help.timeout"
 
