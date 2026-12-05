@@ -186,7 +186,7 @@ Anthropic 與 OpenAI 的欄位值是物件（`output_config`、`reasoning`），
 
 **範圍**
 
-- 範圍內：`LKAICore` 的 `LKAIEffort` 與 `LKAIChatRequest`、三個請求內容型別、`lkai` 的 `--effort`、對應的測試、`docs/adding-a-provider.md` 第 3 章的規則與第 4 章的對照表、`README.md` 的範例與選項表。
+- 範圍內：`LKAICore` 的 `LKAIEffort` 與 `LKAIChatRequest`、三個請求內容型別與 `LKAnthropicClient` 的說明、`lkai` 的 `--effort`、對應的測試、`docs/adding-a-provider.md` 第 3 章的規則、第 4 章的對照表、第 5 章被改寫的封存 design 段落與第 7 章的待決事項、`README.md` 的範例與選項表、`AGENTS.md` 架構段「`lkai`」那一條。
 - 範圍外：Goals / Non-Goals 列出的項目；`LKAIChatResponse`、`LKAIUsage` 與串流事件的對應都不改；`Package.swift`、`Exports.swift`、workflow、發版 script 與 `action.yml` 都不改。
 
 ## Risks / Trade-offs
