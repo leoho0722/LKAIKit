@@ -35,8 +35,8 @@
 ## Impact
 
 - 新增：`Sources/LKAIOpenAI/LKOpenAICodexClient.swift`、`Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift`、`Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift`，以及 `Tests/LKAIOpenAITests/` 中 Codex 的測試檔。
-- 修改：`Sources/LKAIKitCLI/LKAIChatProvider.swift`、`Sources/LKAIKitCLI/LKAIChatInput.swift`、`Sources/LKAIKitCLI/LKAIChatInputError.swift`、`Sources/LKAIKitCLI/LKAICLIText.swift`、`Sources/LKAIKitCLI/Resources/Localizable.xcstrings`，以及 `Tests/LKAIKitCLITests/` 中逐家列出供應商的測試與 `LKAICommandTestSupport.swift`；`.github/scripts/release/tests/run-tests.sh`（清除變數的規則與註解）；`.github/workflows/ci.yml`（只改「執行發版 script 的測試」step 上方的註解）。
+- 修改：`Sources/LKAICore/Networking/LKAIAPIKey.swift`（只改註解：可以讀原始值的用途補上讀出 Codex access token 的 claims）、`Sources/LKAIKitCLI/LKAIChatProvider.swift`、`Sources/LKAIKitCLI/LKAIChatInput.swift`、`Sources/LKAIKitCLI/LKAIChatInputError.swift`、`Sources/LKAIKitCLI/LKAICLIText.swift`、`Sources/LKAIKitCLI/Resources/Localizable.xcstrings`，以及 `Tests/LKAIKitCLITests/` 中逐家列出供應商的測試與 `LKAICommandTestSupport.swift`；`.github/scripts/release/tests/run-tests.sh`（清除變數的規則與註解）；`.github/workflows/ci.yml`（只改「執行發版 script 的測試」step 上方的註解）。
 - 新增測試：`.github/scripts/release/tests/test-run-tests.sh`。
 - 文件：`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`。
-- 不變：`LKAICore` 的共用型別與共同流程、`LKAIKit` 的公開 API、`Package.swift`、`.github/workflows/release.yml`、發版 script（`.github/scripts/release/` 中 `tests/` 以外的檔案）、`ci.yml` 的 step 與設定、setup action（`action.yml`）。
+- 不變：`LKAICore` 的共用型別與共同流程（只改 `LKAIAPIKey.swift` 的註解）、`LKAIKit` 的公開 API、`Package.swift`、`.github/workflows/release.yml`、發版 script（`.github/scripts/release/` 中 `tests/` 以外的檔案）、`ci.yml` 的 step 與設定、setup action（`action.yml`）。
 - 外部依賴：Codex 的 `backend-api` 沒有公開文件，OpenAI 可能不經通知修改或封鎖第三方的呼叫；風險與退路寫在 design。

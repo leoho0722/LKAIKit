@@ -84,7 +84,7 @@
 - 模型清單：不呼叫 `GET /models`，模型由 `--model` 指定、交給服務檢查。
 - 方案用量的回應標頭（`x-codex-*`）：不讀，不放進結果。
 - WebSocket 傳輸、`prompt_cache_key`、`reasoning`、`include` 等 Codex CLI 會送的欄位：不送。
-- 修改 `LKAICore` 的共用型別或共同流程。
+- 修改 `LKAICore` 的共用型別或共同流程。唯一的例外是 `LKAIAPIKey.swift` 的註解，程式不變，見決策「access token 的到期時間與帳號 ID 由 LKOpenAICodexAccessToken 讀取」。
 
 ## Decisions
 
@@ -130,6 +130,7 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 - 解碼經 `LKAISnakeCaseJSON`。`https://api.openai.com/auth` 沒有底線，snake_case 轉換不改它，所以這個鍵要寫 raw value；這是第 3 章「手寫的鍵不寫 raw value」的例外，原因寫在型別的說明。內層的 `chatgpt_account_id` 照規則寫成 `chatgptAccountId`、不寫 raw value。
 - 它不保存 token、只保存讀出的兩個值；三個描述遵循不含帳號 ID，description 固定為 `LKOpenAICodexAccessToken(redacted)`。
 - 讀 `unredactedValue` 的位置多一處：`LKOpenAICodexAccessToken` 的 init。第 3 章 grep 檢查的預期結果要加上它；`lkai` 本身不新增讀取的位置。
+- `LKAIAPIKey`（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）的型別說明與 `unredactedValue` 的說明都寫「只有三種用途可以讀原始值」：組 HTTP 請求、把金鑰交給 client、遮蔽輸出中的金鑰。讀出 access token 的 claims 不屬於這三種，所以兩段註解都補上第四種用途；只改 `///` 註解，程式與存取層級不變。owner 於 2026-12-05 決定改註解：不改的話，註解會和實際的讀取位置不一致。
 - 替代方案：在 `makeURLRequest(for:)`（已允許讀取的位置）讀帳號 ID、在 `lkai` 自己解析到期時間：解析 JWT 的程式會有兩份，`lkai` 也會多一處讀取。不採用。
 
 ### lkai 在送出前拒絕已過期的 access token
@@ -261,6 +262,10 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 - `cli.help.discussion` 在環境變數清單之後加一句，en：`For codex, the value is the access token: tokens.access_token in the auth.json of Codex.`，zh-Hant：`codex 的值是 access token，也就是 Codex 的 auth.json 中的 tokens.access_token。`
 - `lkai` 沒有新增讀取 `unredactedValue` 的位置。
 
+**`LKAIAPIKey` 的註解**（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）
+
+- 型別說明的 `- Note: 只有三種用途可以讀 unredactedValue…` 與 `unredactedValue` 的 doc comment，改成四種用途，第四種是讀出 Codex access token 的 claims（`LKOpenAICodexAccessToken` 的 init）。只改 `///` 行。
+
 **失敗模式**
 
 | 情況 | 結果 |
@@ -284,7 +289,7 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 
 **範圍**
 
-- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`。
+- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`LKAIAPIKey.swift` 的兩段註解、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`。
 - 範圍外：見 Non-Goals；另外不修改 openai-provider spec（OpenAI 的行為不變），不修改 lkai-setup-action、package-distribution、chat-client 的 spec；continuous-integration 與 release-automation 只改決策「CI 與發版 script 測試的憑證規則補上 LKAI_CODEX_ACCESS_TOKEN」中的兩條 requirement。
 
 ## Risks / Trade-offs
