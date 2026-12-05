@@ -9,7 +9,7 @@ import LKAICore
 
 /// 送給 Gemini Interactions API 的請求內容，編碼成 JSON 後放進 HTTP 請求
 ///
-/// - Note: 不送 `temperature`、`top_p`、`top_k` 與 `thinking_budget`，取樣一律採用 API 預設值
+/// - Note: 不送 `temperature`、`top_p`、`top_k`，取樣一律採用 API 預設值
 /// - Note: 有 `effort` 時送 `thinking_level`，沒有時思考也採用 API 預設值
 /// - Note: 不送 `thinking_budget` 的原因：Gemini 3.x 的文件不再建議使用，與 `thinking_level` 同時送出時會回 400
 /// - Note: Gemini 4 與 3.6 以上的模型，文件寫明會忽略取樣參數
@@ -129,6 +129,9 @@ extension LKGeminiInteractionsRequestBody {
         /// - Parameters:
         ///   - maxOutputTokens: 最多輸出的 token 數
         ///   - effort: App 指定的思考等級；沒有指定時為 nil，不送 `thinking_level`
+        /// - Note: 不用 `rawValue`，也不寫 `default` 或 `@unknown default`：
+        ///   同一個 package 內，`@nonexhaustive` 的 enum 視為可窮舉，
+        ///   `LKAIEffort` 新增 case 時這裡會編譯失敗，提醒補上對應
         init(maxOutputTokens: Int, effort: LKAIEffort?) {
             self.maxOutputTokens = maxOutputTokens
             thinkingLevel = switch effort {

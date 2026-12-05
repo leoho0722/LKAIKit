@@ -264,51 +264,49 @@ struct LKGeminiClientErrorTests {
     // spectra-scenario: gemini-provider / Report an effort level the API rejects / rejected effort levels
     /// 驗證服務拒絕思考等級時，串流與非串流呼叫都照原樣送出該等級，並丟出 `invalidRequest`，訊息是服務回傳的原文
     ///
-    /// - Parameter testCase: 一列範例：送出的思考等級、預期送出的 `generation_config`、服務回傳的 400 內容與預期的訊息
-    /// - Note: 每種呼叫方式各用一個新的替身，因為替身只能被請求一次
-    @Test(.timeLimit(.minutes(1)), arguments: LKGeminiClientErrorTests.rejectedEffortCases)
+    /// - Parameters:
+    ///   - testCase: 一列範例：送出的思考等級、預期送出的 `generation_config`、服務回傳的 400 內容與預期的訊息
+    ///   - mode: 呼叫方式，串流或非串流
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: LKGeminiClientErrorTests.rejectedEffortCases,
+        LKAIChatClientProtocolTestSupport.CallMode.allCases
+    )
     func stream與invoke_服務拒絕的思考等級_照原樣送出並丟出帶服務原文的invalidRequest(
-        testCase: RejectedEffortCase
+        testCase: RejectedEffortCase,
+        mode: LKAIChatClientProtocolTestSupport.CallMode
     ) async throws {
-        for mode in LKAIChatClientProtocolTestSupport.CallMode.allCases {
-            // Given
-            let mock = LKAIMockHTTPClient(
-                statusCode: 400,
-                headers: ["content-type": "application/json"]
-            )
-            mock.yield(testCase.responseBody)
-            mock.finish()
-            let client = LKGeminiClient(apiKey: "test-key", httpClient: mock)
-            let request = LKAIChatRequest(
-                model: "gemini-3.5-flash-lite",
-                messages: [LKAIMessage(role: .user, text: "Hi")],
-                maxOutputTokens: 1024,
-                effort: testCase.effort
-            )
-            let expectedGenerationConfig = try LKAITestJSON.jsonFragment(
-                from: testCase.expectedGenerationConfig
-            )
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: 400,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(testCase.responseBody)
+        mock.finish()
+        let client = LKGeminiClient(apiKey: "test-key", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "gemini-3.5-flash-lite",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: testCase.effort
+        )
+        let expectedGenerationConfig = try LKAITestJSON.jsonFragment(
+            from: testCase.expectedGenerationConfig
+        )
 
-            // When
-            let actualError = await LKAIChatClientProtocolTestSupport.callError(
-                on: client,
-                request: request,
-                mode: mode
-            )
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: mode
+        )
 
-            // Then
-            let recorded = try #require(mock.requests.first)
-            let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
-            #expect(
-                recordedBody["generation_config"] as? NSObject == expectedGenerationConfig,
-                "Mode: \(mode)"
-            )
-            let error = try #require(actualError)
-            #expect(
-                error == .invalidRequest(message: testCase.expectedMessage),
-                "Mode: \(mode), actual error: \(error)"
-            )
-        }
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["generation_config"] as? NSObject == expectedGenerationConfig)
+        let error = try #require(actualError)
+        #expect(error == .invalidRequest(message: testCase.expectedMessage))
     }
 
     // spectra-scenario: gemini-provider / Error event in the middle of a stream

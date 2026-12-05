@@ -10,7 +10,7 @@ import LKAICore
 /// 送給 Anthropic Messages API 的請求內容，編碼成 JSON 後放進 HTTP 請求
 ///
 /// - Note: 不放 `temperature`、`top_p`、`top_k`，API 版本 `2026-10-21` 會拒絕這類取樣參數
-/// - Note: 不放 `thinking`，也不加 `anthropic-beta` 標頭：effort 是 GA 功能，放在 `output_config` 就夠
+/// - Note: effort 是 GA 功能，放在 `output_config` 即可，不需要 `anthropic-beta` 標頭；不送 `thinking`
 struct LKAnthropicMessagesRequestBody: Encodable {
 
     // MARK: - Properties
@@ -115,6 +115,9 @@ extension LKAnthropicMessagesRequestBody {
         /// 由 App 選的 effort 等級轉成 API 的名稱，`noReasoning` 送 `none`，其餘與等級同名
         ///
         /// - Parameter effort: App 選的 effort 等級
+        /// - Note: 不用 `rawValue`，也不寫 `default` 或 `@unknown default`：
+        ///   同一個 package 內，`@nonexhaustive` 的 enum 視為可窮舉，
+        ///   `LKAIEffort` 新增 case 時這裡會編譯失敗，提醒補上對應
         init(_ effort: LKAIEffort) {
             self.effort = switch effort {
             case .noReasoning:

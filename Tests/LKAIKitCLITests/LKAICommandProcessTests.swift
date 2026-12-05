@@ -597,8 +597,7 @@ struct LKAICommandProcessTests {
     }
 
     // spectra-scenario: cli-chat / Reject an unknown effort value
-    /// 驗證 `--effort` 的值解析器不接受時，標準錯誤第一行以 `Error: ` 開頭並含該值，
-    /// 標準輸出為空，退出碼為 64
+    /// 驗證 `--effort` 的值解析器不接受時，標準錯誤第一行以 `Error: ` 開頭並含該值，標準輸出為空，退出碼為 64
     ///
     /// - Note: 沒有送出對話請求，由退出碼 64 與標準輸出為空確認：值在解析時就被拒絕，
     ///   請求若真的送出，會是別的退出碼，或標準輸出有內容

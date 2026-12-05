@@ -109,6 +109,7 @@ struct LKAIChatInputTests {
     }
 
     // spectra-scenario: cli-chat / Set the effort level from the option
+    // spectra-scenario: cli-chat / Leave the effort level absent without the option
     /// 驗證傳入的 effort 等級原樣放進請求，沒有傳入時請求沒有 effort 等級
     ///
     /// - Parameter effort: `--effort` 解析出的等級；沒給為 nil

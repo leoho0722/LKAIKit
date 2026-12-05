@@ -5,8 +5,7 @@
 //  Created by Leo Ho on 2026/11/21.
 //
 
-/// 一次對話呼叫的請求內容：要用的模型、依序排列的訊息、可選的系統指示、最多輸出的 token 數，
-/// 以及可選的 effort 等級
+/// 一次對話呼叫的請求內容：要用的模型、依序排列的訊息、可選的系統指示、最多輸出的 token 數與可選的 effort 等級
 ///
 /// - Note: `maxOutputTokens` 必填，Anthropic 要求必填，另外兩家也有對應欄位，函式庫不替呼叫端藏預設值
 /// - Note: 不提供 temperature 等取樣參數，Anthropic 新版 API 會拒絕這類參數
