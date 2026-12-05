@@ -270,8 +270,10 @@
   - 第 7 章每列都是 5 個 `|`，和表頭相同。
 
   驗證紀錄（2026-12-06）：haiku-max-implementer 實作，只改 `docs/adding-a-provider.md` 第 7 章那一格。主對話以字元層級的 diff 確認只在「`LKAIEffort` 是否還夠用」之後加上指定的文字；`grep -c '跨供應商的子集怎麼導出'` 在手冊與 design 都是 1，兩處「到時一起決定」之後的文字（去掉表格格尾的空白）相同；第 7 章 49 列都是 5 個 `|`。
-- [ ] 12.2 [after: 12.1] 整體檢查與第七輪審查：
+- [x] 12.2 [after: 12.1] 整體檢查與第七輪審查：
   - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
   - 第七輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 12 節的改動（包括這次 ingest 對 proposal 與 design 的修改），以及它和整份手冊、proposal、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
 
   驗證：把指令與結果、第七輪審查的結論記在本任務下方。
+
+  執行紀錄（2026-12-06）：整體檢查：清掉四個憑證變數執行 `swift test`，退出碼 0，319 個測試全部通過（其中 4 個是既有的 known issue），實際 API 測試略過；release tests 144 個全部通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 是 annotated 44、missing 0。第七輪審查：`/spectra-review`、opus-xhigh-reviewer 與 fable-arch-reviewer 都沒有發現問題（Critical、Warning、Suggestion 都是 0）。opus 逐檔確認 proposal 的 Impact 和 `git diff main...HEAD` 相同、第 7 章那一格和 design Open Questions 第三項一字一致；fable 確認第 3 章三處、反向義務與第 4 章註記交給第 7 章那一列的事，那一列都有對應的待決事項。不需要再新增修正任務。
