@@ -81,21 +81,31 @@ struct LKAIChatProviderTests {
         #expect(actualName == expectedName)
     }
 
-    /// 驗證每個供應商讀取金鑰的環境變數名稱，都以 `LKAI_` 開頭、以 `_API_KEY` 結尾
+    /// 驗證行程測試的環境移除每個供應商讀取金鑰的環境變數：移除後不含任何一家的變數，
+    /// 其餘的變數保留
     ///
-    /// - Parameter provider: 供應商
-    /// - Note: `LKAICommandTestSupport.defaultEnvironment` 以這個樣式移除目前行程環境變數裡的金鑰；
-    ///   新供應商的名稱不符時，行程測試會帶著真的金鑰執行，原本應該在檢查階段失敗的情境可能送出真的請求
-    @Test(arguments: LKAIChatProvider.allCases)
-    func apiKeyEnvironmentName_各供應商_符合行程測試移除金鑰的樣式(provider: LKAIChatProvider) {
+    /// - Note: 傳入的環境含 `allCases` 每家的 `apiKeyEnvironmentName`，也含三家已知的變數名稱
+    ///   （字面值）和一個無關的 `PATH`；預期的結果寫成字面值，不從 `allCases` 算
+    /// - Note: `LKAICommandTestSupport.defaultEnvironment` 以這個規則移除目前行程環境變數裡的金鑰；
+    ///   新增供應商時，環境變數名稱不必符合 `LKAI_*_API_KEY`，這個測試仍然會涵蓋它
+    @Test
+    func removingProviderCredentials_環境含每家供應商的環境變數_移除後不含任何一家且保留其他變數() {
         // Given
+        var environment = ["PATH": "/usr/bin"]
+        for provider in LKAIChatProvider.allCases {
+            environment[provider.apiKeyEnvironmentName] = "sk-should-not-leak"
+        }
+        for name in ["LKAI_ANTHROPIC_API_KEY", "LKAI_OPENAI_API_KEY", "LKAI_GEMINI_API_KEY"] {
+            environment[name] = "sk-should-not-leak"
+        }
 
         // When
-        let actualName = provider.apiKeyEnvironmentName
+        let actualEnvironment = LKAICommandTestSupport.removingProviderCredentials(
+            from: environment
+        )
 
         // Then
-        #expect(actualName.hasPrefix("LKAI_"))
-        #expect(actualName.hasSuffix("_API_KEY"))
+        #expect(actualEnvironment == ["PATH": "/usr/bin"])
     }
 
     // spectra-scenario: cli-chat / Map the provider to its client

@@ -13,7 +13,8 @@ import Testing
 
 /// `lkai` 行程的測試：以行程執行建置出的 `lkai`，檢查標準輸出、標準錯誤與退出碼
 ///
-/// - Note: 行程的環境變數由 `LKAICommandTestSupport` 決定：沒有 `LKAI_*_API_KEY`，說明的寬度固定
+/// - Note: 行程的環境變數由 `LKAICommandTestSupport` 決定：沒有任何一家供應商讀取金鑰的環境變數，
+///   說明的寬度固定
 struct LKAICommandProcessTests {
 
     // spectra-scenario: cli-root-command / Run the executable without arguments
@@ -331,7 +332,7 @@ struct LKAICommandProcessTests {
     /// - Note: 用法那一行以 `Usage: lkai ` 開頭，含結尾的空格；2026-11-23 實測，輸入錯誤時標準錯誤的
     ///   第二行是 `Usage: lkai --provider <provider> ...`，說明畫面的 `USAGE:` 是全大寫，不是這一行
     /// - Note: 行程在新建的空資料夾內執行，第六列的 `missing.txt` 才一定不存在
-    /// - Note: 預設的環境沒有 `LKAI_*_API_KEY`，第十列才會缺少金鑰
+    /// - Note: 預設的環境沒有任何一家供應商讀取金鑰的環境變數，第十列才會缺少金鑰
     @Test(arguments: [
         ValidationCase(arguments: ["-m", "x", "-p", "hi"], expectedToken: "--provider"),
         ValidationCase(arguments: ["--provider", "openai", "-p", "hi"], expectedToken: "--model"),
@@ -395,7 +396,8 @@ struct LKAICommandProcessTests {
     /// - Note: 這是範例表 blank prompt sources 的第二列；第一列（`--prompt` 只有空白）由
     ///   `LKAIChatInputTests` 驗證
     /// - Note: 行程以暫存資料夾為工作目錄，所以 `-f blank.md` 的相對路徑指到剛寫入的檔案；
-    ///   預設的環境沒有 `LKAI_*_API_KEY`，空白提示詞的檢查排在金鑰之前，錯誤才會指出 `blank.md`
+    ///   預設的環境沒有任何一家供應商讀取金鑰的環境變數，空白提示詞的檢查排在金鑰之前，
+    ///   錯誤才會指出 `blank.md`
     @Test
     func lkai_提示詞檔案只有空格與LF_錯誤含檔名且退出碼為64() throws {
         // Given
