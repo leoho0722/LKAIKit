@@ -12,7 +12,8 @@ import LKAIKit
 ///
 /// - Note: 新增供應商時先加 case，編譯器會在 `apiKeyEnvironmentName`、`makeClient` 與
 ///   `validateCredential` 的窮舉 `switch` 提醒要補上對應
-/// - Note: 說明文字（String Catalog）、`run-tests.sh` 等其他地方另外要改，
+/// - Note: 測試與 spec 等其他地方另外要改；String Catalog 只有值不是 API 金鑰時要加說明，
+///   `run-tests.sh` 只有環境變數名稱不符合 `LKAI_<名稱>_API_KEY` 時要改，
 ///   步驟以 `docs/adding-a-provider.md` 第 3 章為準
 /// - Note: 不依賴 ArgumentParser，與命令列解析的對接只寫在 `LKAICommand.swift`
 enum LKAIChatProvider: String, CaseIterable, Sendable {

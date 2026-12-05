@@ -68,9 +68,13 @@ struct LKAIChatProviderTests {
     /// codex token，都不丟出
     ///
     /// - Parameter testCase: 一列範例：供應商、token 與 `now`，以及預期丟出的錯誤
-    /// - Note: 四家供應商各搭配三種 token 共 12 列，再加一列 codex 的 `exp` 剛好等於 `now`
+    /// - Note: 四家供應商各搭配三種 token 共 12 列，再加兩列 codex：`exp` 與 `now` 都是 1，
+    ///   以及 `exp` 與 `now` 都是 4102444800
     /// - Note: token 的 `exp` 是 1（1970-01-01T00:00:01Z）與 4102444800（2100-01-01T00:00:00Z），
-    ///   `now` 固定在兩者之間，結果不受執行時間影響
+    ///   除了最後兩列，`now` 都固定在 2001-09-09（1_000_000_000），介於兩者之間，
+    ///   結果不受執行時間影響
+    /// - Note: 最後一列的用途：`now` 晚於執行時間，實作忽略 `now`（改用 `Date()`），
+    ///   或把 `<=` 寫成 `<` 時都會失敗
     /// - Note: 期望的到期時間寫字面值，不用受測的程式算出來
     @Test(arguments: [
         CredentialCase(
@@ -151,6 +155,14 @@ struct LKAIChatProviderTests {
             now: Date(timeIntervalSince1970: 1),
             expectedError: .expiredCodexAccessToken(expiration: Date(timeIntervalSince1970: 1))
         ),
+        CredentialCase(
+            provider: .codex,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 4_102_444_800),
+            expectedError: .expiredCodexAccessToken(
+                expiration: Date(timeIntervalSince1970: 4_102_444_800)
+            )
+        ),
     ])
     func validateCredential_供應商與token的到期時間_只有codex不晚於now的被拒絕(testCase: CredentialCase) {
         // Given
@@ -195,18 +207,21 @@ struct LKAIChatProviderTests {
         #expect(actualName == expectedName)
     }
 
-    /// 驗證每個供應商讀取金鑰的環境變數名稱，不是符合 `LKAI_<大寫英文名稱>_API_KEY`，
+    /// 驗證每個供應商讀取金鑰的環境變數名稱，不是符合 `LKAI_<名稱>_API_KEY`，
     /// 就是在測試內的例外清單裡；新增供應商而名稱不符合樣式時，用這個測試提醒要補的地方
     ///
     /// - Parameter provider: 供應商
+    /// - Note: 樣式 `/^LKAI_[A-Za-z0-9_]*_API_KEY$/` 和 `run-tests.sh` 的 `clear_test_environment`
+    ///   清除憑證的 sed 樣式 `LKAI_[A-Za-z0-9_]*_API_KEY` 相同，符合樣式的名稱不必另外處理
     /// - Note: 例外清單目前只有 `LKAI_CODEX_ACCESS_TOKEN`，它是 access token，不是 API 金鑰
-    /// - Note: 加入例外清單的名稱，要同步修改 `.github/scripts/release/tests/run-tests.sh` 的
-    ///   `clear_test_environment`，以及 continuous-integration、release-automation 兩份 spec 的
-    ///   憑證規則：它們以 `LKAI_*_API_KEY` 樣式加上逐一列出的例外，清除或禁止設定憑證
+    /// - Note: 加入例外名稱時，要同步修改 `.github/scripts/release/tests/run-tests.sh` 的
+    ///   `clear_test_environment`、`.github/scripts/release/tests/test-run-tests.sh` 兩個測試的
+    ///   變數清單，以及 continuous-integration、release-automation 兩份 spec 的憑證規則：
+    ///   它們以 `LKAI_*_API_KEY` 樣式加上逐一列出的例外，清除或禁止設定憑證
     @Test(arguments: LKAIChatProvider.allCases)
     func apiKeyEnvironmentName_各供應商_符合命名樣式或在例外清單中(provider: LKAIChatProvider) {
         // Given
-        let pattern = /^LKAI_[A-Z]+_API_KEY$/
+        let pattern = /^LKAI_[A-Za-z0-9_]*_API_KEY$/
         let exceptions = ["LKAI_CODEX_ACCESS_TOKEN"]
 
         // When
@@ -214,7 +229,14 @@ struct LKAIChatProviderTests {
 
         // Then
         let isAllowed = name.wholeMatch(of: pattern) != nil || exceptions.contains(name)
-        #expect(isAllowed, "\(name) 不符合 LKAI_<名稱>_API_KEY；加入例外清單時，要一併修改 run-tests.sh 與兩份 spec")
+        #expect(
+            isAllowed,
+            """
+            \(name) 不符合 LKAI_<名稱>_API_KEY；加入例外名稱時，要同步修改 \
+            run-tests.sh 的 clear_test_environment、test-run-tests.sh 兩個測試的變數清單，\
+            以及 continuous-integration、release-automation 兩份 spec 的憑證規則
+            """
+        )
     }
 
     /// 驗證行程測試的環境移除每個供應商讀取金鑰的環境變數：移除後不含任何一家的變數，
@@ -279,7 +301,8 @@ struct LKAIChatProviderTests {
     /// 驗證 `allCases` 正好是四個供應商，順序是 `anthropic`、`openai`、`google`、`codex`
     ///
     /// - Note: 這是回歸防護：往後若 `allCases` 改成手寫，或改了宣告順序，這個測試會失敗
-    /// - Note: 新增供應商時這個測試會失敗，提醒要一併補上環境變數與 client 的對應
+    /// - Note: 新增供應商時這個測試會失敗，提醒要一併補上環境變數、client 的對應，
+    ///   以及金鑰的檢查（`validateCredential(_:now:)`）
     @Test
     func allCases_列出全部供應商_正好是四個且依宣告順序() {
         // Given
