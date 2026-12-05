@@ -52,4 +52,8 @@
   - spectra-exclude: continuous-integration / Run the unit tests on a pull request | 專案的測試環境（swift test）無法執行 GitHub Actions 的 workflow，觀察不到這個行為；本 change 只改 `ci.yml` 的註解，由本任務以 grep 確認 `ci.yml` 沒有定義 `LKAI_*_API_KEY`、`LKAI_CODEX_ACCESS_TOKEN`，也沒有引用 secret
   - spectra-exclude: continuous-integration / A unit test fails | 同上，job 是否失敗由 GitHub Actions 決定；本 change 沒有改 `ci.yml` 的 step（`git diff main -- .github/workflows/ci.yml` 只有註解行）
   - spectra-exclude: release-automation / Run the tests inside GitHub Actions | 這是 run-tests.sh 本身的行為，它的測試不能在自己裡面再執行一次 run-tests.sh；2026-12-05 主對話以 `GITHUB_ACTIONS=true` 與暫存的 `GITHUB_STEP_SUMMARY` 實際執行：143 個測試逐一和沒有設定時的結果相同、暫存檔仍是 0 bytes、輸出沒有以 `::` 開頭的行
-- [ ] 5.2 [after: 5.1] owner 同意後，主對話以 `LKAI_CODEX_ACCESS_TOKEN="$(jq -r .tokens.access_token ~/.codex/auth.json)"` 執行 `swift test --filter LKOpenAICodexClientLiveTests` 與 `LKAICommandLiveTests` 的 codex 測試，token 只放在環境變數、輸出以 `grep -F` 確認沒有 token。驗證：兩者通過，結果與日期記在這個任務底下。
+- [x] 5.2 [after: 5.1] owner 同意後，主對話以 `LKAI_CODEX_ACCESS_TOKEN="$(jq -r .tokens.access_token ~/.codex/auth.json)"` 執行 `swift test --filter LKOpenAICodexClientLiveTests` 與 `LKAICommandLiveTests` 的 codex 測試，token 只放在環境變數、輸出以 `grep -F` 確認沒有 token。驗證：兩者通過，結果與日期記在這個任務底下。
+  - 2026-12-05 主對話執行的結果（feature branch `63a171d`，owner 當天同意）：token 以 `LKAI_CODEX_ACCESS_TOKEN="$(jq -r .tokens.access_token ~/.codex/auth.json)"` 放在環境變數，執行前只算出剩餘效期約 231 小時，沒有印出 token 或其他 claims。
+    - `swift test --filter "LKOpenAICodexClientLiveTests|lkai_codex要求只回一個詞"`：退出碼 0，零警告。`invoke_要求只回一個詞_結果以完成結束且文字與回應模型都有值` 與 `stream_要求只回一個詞_以完成結束且文字與回應模型都有值` 通過；`lkai_codex要求只回一個詞_輸出完整回答且退出碼為0(mode:)` 的兩種輸出方式（不加 `--stream`、加 `--stream`）都通過。
+    - `grep -F -c "$LKAI_CODEX_ACCESS_TOKEN"` 對測試輸出的結果是 0，輸出中沒有 token。
+    - `docs/adding-a-provider.md` 第 4 章「查證日期與方式」的 Codex 欄，把「尚未執行」換成這次通過的日期。
