@@ -8,7 +8,7 @@ The chat-client capability defines the provider-independent contract that every 
 
 ### Requirement: Chat request content
 
-A chat request SHALL contain a model identifier, an ordered list of messages whose role is either user or assistant and whose content is text, an optional system prompt, and a maximum number of output tokens. A chat client SHALL reject a request whose model identifier is empty, whose message list is empty, or whose maximum number of output tokens is less than 1, by failing with an invalid-request error before it sends any network request. This rule applies to both the streaming call and the non-streaming call.
+A chat request SHALL contain a model identifier, an ordered list of messages whose role is either user or assistant and whose content is text, an optional system prompt, a maximum number of output tokens, and an optional effort level. The effort level SHALL be one of the levels `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`, listed from the lowest to the highest, which `LKAIEffort` exposes as one case each with the level as its raw value; the case for `none` SHALL be named `noReasoning`, so that writing `.none` for an optional effort level cannot be read as a level. A request created without an effort level SHALL have none, and a chat client SHALL then send no effort setting, so the provider's default applies. A chat client SHALL reject a request whose model identifier is empty, whose message list is empty, or whose maximum number of output tokens is less than 1, by failing with an invalid-request error before it sends any network request. A chat client SHALL NOT reject a request because of its effort level: whether a provider and a model accept a level is left to the provider's service. This rule applies to both the streaming call and the non-streaming call.
 
 #### Scenario: Reject an invalid request before sending
 
@@ -25,58 +25,72 @@ A chat request SHALL contain a model identifier, an ordered list of messages who
 | `claude-opus-5-5` | none | 1024 | invalid-request error |
 | `claude-opus-5-5` | user "Hi" | 0 | invalid-request error |
 
+#### Scenario: Create a request without an effort level
+
+- **GIVEN** the model `claude-opus-5-5`, one user message "Hi" and the maximum output tokens 1024
+- **WHEN** a chat request is created from them without an effort level
+- **THEN** the request has no effort level
+
+#### Scenario: Accept every effort level in an otherwise valid request
+
+- **GIVEN** a request with the model `claude-opus-5-5`, one user message "Hi" and the maximum output tokens 1024
+- **WHEN** the request carries an effort level and is checked against the rules above
+- **THEN** the check passes for every effort level
+
+#### Scenario: List the effort levels
+
+- **GIVEN** the `LKAIEffort` type
+- **WHEN** its cases are listed in declaration order
+- **THEN** each case has the name and the raw value listed below, in this order
+
+##### Example: effort levels
+
+| Case | Raw value |
+| ---- | --------- |
+| `noReasoning` | `none` |
+| `minimal` | `minimal` |
+| `low` | `low` |
+| `medium` | `medium` |
+| `high` | `high` |
+| `xhigh` | `xhigh` |
+| `max` | `max` |
+
 
 <!-- @trace
-source: add-chat-abstraction-anthropic
-updated: 2026-11-22
+source: add-chat-effort
+updated: 2026-12-06
 code:
-  - Package.swift
+  - AGENTS.md
+  - README.md
   - Sources/LKAIAnthropic/LKAnthropicClient.swift
-  - Sources/LKAIAnthropic/LKAnthropicErrorBody.swift
   - Sources/LKAIAnthropic/LKAnthropicMessagesRequestBody.swift
-  - Sources/LKAIAnthropic/LKAnthropicRefusalFallback.swift
-  - Sources/LKAIAnthropic/LKAnthropicStreamEvent.swift
-  - Sources/LKAIAnthropic/LKAnthropicStreamState.swift
-  - Sources/LKAICore/Chat/LKAIChatClientProtocol.swift
-  - Sources/LKAICore/Chat/LKAIChatCompletion.swift
   - Sources/LKAICore/Chat/LKAIChatRequest.swift
-  - Sources/LKAICore/Chat/LKAIChatResponse.swift
-  - Sources/LKAICore/Chat/LKAIChatStream.swift
-  - Sources/LKAICore/Chat/LKAIChatStreamEvent.swift
-  - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/Chat/LKAIFinishReason.swift
-  - Sources/LKAICore/Chat/LKAIMessage.swift
-  - Sources/LKAICore/Chat/LKAIMessageRole.swift
-  - Sources/LKAICore/Chat/LKAIUsage.swift
-  - Sources/LKAICore/Networking/LKAIHTTPClient.swift
-  - Sources/LKAICore/Networking/LKAIHTTPLineSplitter.swift
-  - Sources/LKAICore/Networking/LKAIHTTPLines.swift
-  - Sources/LKAICore/Networking/LKAIHTTPResponse.swift
-  - Sources/LKAICore/Networking/LKAIServerSentEvent.swift
-  - Sources/LKAICore/Networking/LKAIServerSentEventParser.swift
-  - Sources/LKAICore/Resources/Localizable.xcstrings
-  - Sources/LKAIKit/Exports.swift
-  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientCancellationTests.swift
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAIGemini/LKGeminiInteractionsRequestBody.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAICommand.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientStreamTests.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
-  - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
-  - Tests/LKAIKitTests/ExportsTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIEffortTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
+  - docs/adding-a-provider.md
 -->
 
 ---

@@ -8,7 +8,7 @@ The anthropic-provider capability defines how `LKAnthropicClient` fulfils the ch
 
 ### Requirement: Messages API request
 
-`LKAnthropicClient` SHALL send every chat call, streaming or non-streaming, as a POST request to `https://api.anthropic.com/v1/messages` with the header `x-api-key` set to the configured API key, the header `anthropic-version` set to `2026-10-21`, and the header `content-type` set to `application/json`. The JSON body SHALL contain `model`, `max_tokens` set to the request's maximum number of output tokens, `messages` holding each message's role and text content in order, `stream` set to `true`, and `system` only when the request has a system prompt. The body SHALL NOT contain `temperature`, `top_p`, or `top_k`, and the request SHALL NOT contain an `anthropic-beta` header or a `fallbacks` field unless refusal fallback is enabled.
+`LKAnthropicClient` SHALL send every chat call, streaming or non-streaming, as a POST request to `https://api.anthropic.com/v1/messages` with the header `x-api-key` set to the configured API key, the header `anthropic-version` set to `2026-10-21`, and the header `content-type` set to `application/json`. The JSON body SHALL contain `model`, `max_tokens` set to the request's maximum number of output tokens, `messages` holding each message's role and text content in order, `stream` set to `true`, `system` only when the request has a system prompt, and `output_config` set to `{"effort": <effort>}` only when the request has an effort level, where `<effort>` is the level's name, which is `none` for `noReasoning`. The body SHALL NOT contain `temperature`, `top_p`, `top_k`, or `thinking`, and the request SHALL NOT contain an `anthropic-beta` header or a `fallbacks` field unless refusal fallback is enabled. The client SHALL send the effort level unchanged, also when the API does not accept that level for the requested model, and SHALL report the API's rejection through the error mapping requirement.
 
 #### Scenario: Send a request with a system prompt
 
@@ -24,58 +24,74 @@ The anthropic-provider capability defines how `LKAnthropicClient` fulfils the ch
 - **WHEN** it sends a request without a system prompt
 - **THEN** the recorded JSON body has no `system` key
 
+#### Scenario: Send the effort level in the output configuration
+
+- **GIVEN** an `LKAnthropicClient` configured with the API key `test-key`
+- **WHEN** it sends a request with the model `claude-opus-5-5`, one user message "Hi", the maximum output tokens 1024, and an effort level
+- **THEN** the recorded JSON body has `output_config` equal to the value listed for that level
+- **AND** the body has no `thinking` key and the request has no `anthropic-beta` header
+
+##### Example: effort levels
+
+| Effort level | `output_config` |
+| ------------ | --------------- |
+| `noReasoning` | `{"effort":"none"}` |
+| `minimal` | `{"effort":"minimal"}` |
+| `low` | `{"effort":"low"}` |
+| `medium` | `{"effort":"medium"}` |
+| `high` | `{"effort":"high"}` |
+| `xhigh` | `{"effort":"xhigh"}` |
+| `max` | `{"effort":"max"}` |
+
+#### Scenario: Omit the output configuration without an effort level
+
+- **GIVEN** an `LKAnthropicClient` configured with the API key `test-key`
+- **WHEN** it sends a request without an effort level
+- **THEN** the recorded JSON body has no `output_config` key
+
+#### Scenario: Report an effort level the API rejects
+
+- **GIVEN** an `LKAnthropicClient` whose HTTP response is status 400 with the body `{"type":"error","error":{"type":"invalid_request_error","message":"output_config.effort: Input should be 'low', 'medium', 'high', 'xhigh' or 'max'"},"request_id":"req_011ChieHBhu5RFD6GFNgpz8r"}`
+- **WHEN** it is called through the streaming call or the non-streaming call with a request whose effort level is `noReasoning`
+- **THEN** the recorded JSON body has `output_config` equal to `{"effort":"none"}`
+- **AND** the call fails with an invalid-request error whose message is `output_config.effort: Input should be 'low', 'medium', 'high', 'xhigh' or 'max'`
+
 
 <!-- @trace
-source: add-chat-abstraction-anthropic
-updated: 2026-11-22
+source: add-chat-effort
+updated: 2026-12-06
 code:
-  - Package.swift
+  - AGENTS.md
+  - README.md
   - Sources/LKAIAnthropic/LKAnthropicClient.swift
-  - Sources/LKAIAnthropic/LKAnthropicErrorBody.swift
   - Sources/LKAIAnthropic/LKAnthropicMessagesRequestBody.swift
-  - Sources/LKAIAnthropic/LKAnthropicRefusalFallback.swift
-  - Sources/LKAIAnthropic/LKAnthropicStreamEvent.swift
-  - Sources/LKAIAnthropic/LKAnthropicStreamState.swift
-  - Sources/LKAICore/Chat/LKAIChatClientProtocol.swift
-  - Sources/LKAICore/Chat/LKAIChatCompletion.swift
   - Sources/LKAICore/Chat/LKAIChatRequest.swift
-  - Sources/LKAICore/Chat/LKAIChatResponse.swift
-  - Sources/LKAICore/Chat/LKAIChatStream.swift
-  - Sources/LKAICore/Chat/LKAIChatStreamEvent.swift
-  - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/Chat/LKAIFinishReason.swift
-  - Sources/LKAICore/Chat/LKAIMessage.swift
-  - Sources/LKAICore/Chat/LKAIMessageRole.swift
-  - Sources/LKAICore/Chat/LKAIUsage.swift
-  - Sources/LKAICore/Networking/LKAIHTTPClient.swift
-  - Sources/LKAICore/Networking/LKAIHTTPLineSplitter.swift
-  - Sources/LKAICore/Networking/LKAIHTTPLines.swift
-  - Sources/LKAICore/Networking/LKAIHTTPResponse.swift
-  - Sources/LKAICore/Networking/LKAIServerSentEvent.swift
-  - Sources/LKAICore/Networking/LKAIServerSentEventParser.swift
-  - Sources/LKAICore/Resources/Localizable.xcstrings
-  - Sources/LKAIKit/Exports.swift
-  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientCancellationTests.swift
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAIGemini/LKGeminiInteractionsRequestBody.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAICommand.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientStreamTests.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
-  - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
-  - Tests/LKAIKitTests/ExportsTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIEffortTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
+  - docs/adding-a-provider.md
 -->
 
 ---
