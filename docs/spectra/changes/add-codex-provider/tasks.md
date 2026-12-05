@@ -11,7 +11,7 @@
 
 ## 1. 共用的實作與測試 helper（行為不變）
 
-- [ ] 1.1 依 design「請求內容與串流事件沿用 OpenAI 的實作，編碼移進 LKOpenAIResponsesRequestBody」，把 `LKOpenAIClient` 的 private `encodeBody(for:)` 移成 `LKOpenAIResponsesRequestBody` 的 internal `static func encodedData(for:shouldStoreResponses:) throws(LKAIError) -> Data`，`LKOpenAIClient.makeURLRequest(for:)` 改呼叫它；送出的請求內容與編碼失敗時的 `.invalidRequest` 訊息不變。驗證：`swift test --filter LKAIOpenAITests` 通過，openai-provider 既有測試的名稱、期望值與測試數不變；`grep -n 'func encodeBody' Sources/LKAIOpenAI/LKOpenAIClient.swift` 沒有結果。
+- [x] 1.1 依 design「請求內容與串流事件沿用 OpenAI 的實作，編碼移進 LKOpenAIResponsesRequestBody」，把 `LKOpenAIClient` 的 private `encodeBody(for:)` 移成 `LKOpenAIResponsesRequestBody` 的 internal `static func encodedData(for:shouldStoreResponses:) throws(LKAIError) -> Data`，`LKOpenAIClient.makeURLRequest(for:)` 改呼叫它；送出的請求內容與編碼失敗時的 `.invalidRequest` 訊息不變。驗證：`swift test --filter LKAIOpenAITests` 通過，openai-provider 既有測試的名稱、期望值與測試數不變；`grep -n 'func encodeBody' Sources/LKAIOpenAI/LKOpenAIClient.swift` 沒有結果。
 - [ ] 1.2 依 design「推送事件的替身工廠收進 LKAITestSupport」，在 `LKAIMockHTTPClient` 新增 `package static func replaying(_ events: [LKAIServerSentEvent]) -> LKAIMockHTTPClient`（建立替身、推送分框後的事件、結束），並把 `LKAnthropicClientTestSupport`、`LKOpenAIClientTestSupport`、`LKGeminiClientTestSupport` 的 `makeClient(events:)` 改成呼叫它，各自只剩建立 client 的一行。先寫 `Tests/LKAITestSupportTests/` 的新測試：以 `replaying(_:)` 建立的替身 `fetch(_:)` 後，逐行讀到的內容等於 `LKAIServerSentEventTestSupport.lines(of:)` 的結果，而且讀完就結束。驗證：新測試先失敗再通過；完整 `swift test` 通過且零警告，三家既有測試的名稱、期望值與測試數不變。
 
 ## 2. Codex client（codex-provider）
