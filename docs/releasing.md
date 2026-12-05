@@ -130,11 +130,12 @@
   ```
 - **供應商與金鑰**：`--provider` 的值要是 `lkai` 認得的值。每個供應商讀不同的環境變數，在 workflow 中對應同名的 repository secret：
 
-  | `--provider` 的值 | 金鑰的環境變數（與 repository secret 同名） |
+  | `--provider` 的值 | 金鑰的環境變數（用得到的與 repository secret 同名） |
   | --- | --- |
   | `anthropic` | `LKAI_ANTHROPIC_API_KEY` |
   | `openai` | `LKAI_OPENAI_API_KEY` |
   | `google` | `LKAI_GEMINI_API_KEY` |
+  | `codex` | `LKAI_CODEX_ACCESS_TOKEN`（本 repo 的發版不使用，沒有對應的 repository secret） |
 
   用到的供應商要先有對應的 secret。`gh secret set` 從標準輸入讀值，不要把金鑰放在命令列引數：
 
@@ -144,7 +145,8 @@
   # 或從剪貼簿（macOS）
   pbpaste | gh secret set LKAI_OPENAI_API_KEY
   ```
-- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有三處：`release.yml` 的 `env` 加上這家的 secret、release-automation spec 中列出 secret 的那一句，以及 GitHub 上的 repository secret。
+- **codex 不用於本 repo 的發版**：`lkai` 認得 `--provider codex`（值是 Codex 的 access token，用 ChatGPT 方案的額度，只給私有 repo 的 CI 使用，見 `README.md`），但 Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo，而本 repo 是公開 repo。所以 `release.yml` 不傳入 `LKAI_CODEX_ACCESS_TOKEN`，也不要建立這個 repository secret。把預設供應商（`LKAI_RELEASE_DEFAULT_PROVIDER`）或手動觸發的 `provider` 設成 `codex` 時，`lkai` 在送出請求前以缺少憑證拒絕，這次執行在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（4.1 的第一列）；改回其他供應商後重跑即可。
+- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有三處：`release.yml` 的 `env` 加上這家的 secret、release-automation spec 中列出 secret 的那一句，以及 GitHub 上的 repository secret。不打算用在本 repo 的發版時（例如 codex）可以不改這三處，但要像上面那樣在供應商表註明。
 - 供應商與模型的變數都原樣傳進 `release.sh`，workflow 不組合也不給預設值。
 
 ### 3.6 看報告
@@ -181,7 +183,7 @@
 | 建立 Release | 升版時 remote 多了版號 commit 與 tag，照原樣發佈時多了 tag；沒有 Release。SwiftPM 只看 tag，App 不受影響 | 下一次執行會先補建這個 Release；一直失敗時見 4.2 |
 
 - 除了最後一列，失敗時 remote 的 `main` 與 tag 都沒有動，重跑是安全的；最後一列重跑時，會先補建那個 Release，再照常判斷之後的計畫。
-- AI 請求失敗（`lkai` 以非 0 結束，包含逾時、輸出被截斷、不認得的供應商、缺少金鑰）、AI 的升級等級回答不是三個字之一，或 Release Notes 是空的，都算這一步失敗，stderr 會保留 `lkai` 的訊息（在 GitHub Actions 中包在標記之間，見 3.6）。
+- AI 請求失敗（`lkai` 以非 0 結束，包含逾時、輸出被截斷、不認得的供應商、缺少金鑰）、AI 的升級等級回答不是三個字之一，或 Release Notes 是空的，都算這一步失敗，stderr 會保留 `lkai` 的訊息（在 GitHub Actions 中包在標記之間，見 3.6）。供應商選了 `codex` 時也是這一種：本 repo 沒有 Codex 的憑證，`lkai` 以缺少憑證拒絕（見 3.5）。
 - 版本 tag 沒有指向 commit（例如指向 tree），或列不出 tag（`git tag --list` 失敗）時，在「讀取版號」失敗；補建 Release 時找上一版遇到這種 tag，失敗的步驟是「補建 Release」。修正那個 tag 後重跑。
 - 被拒絕的升級等級回答最多印出前 200 bytes；在 GitHub Actions 中，它包在 `::stop-commands::<token>` 與 `::<token>::` 之間。
 
