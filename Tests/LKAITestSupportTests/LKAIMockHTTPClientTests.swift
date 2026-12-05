@@ -88,6 +88,33 @@ struct LKAIMockHTTPClientTests {
         // Then
         #expect(response.statusCode == 503)
     }
+
+    /// 驗證 `replaying(_:)` 建立的替身，`fetch` 後逐行交出分框後的內容，讀完就結束
+    ///
+    /// - Note: 期望的逐行內容由 `LKAIServerSentEventTestSupport.lines(of:)` 取得，不用 `replaying(_:)` 算
+    /// - Note: `for try await` 迭代到串流結束才會返回，所以讀完整個序列同時確認串流已經結束
+    @Test(.timeLimit(.minutes(1)))
+    func replaying_推送兩個事件_逐行讀到分框後的內容並結束() async throws {
+        // Given
+        let events = [
+            LKAIServerSentEvent(event: "message_start", data: #"{"type":"message_start"}"#),
+            LKAIServerSentEvent(event: nil, data: #"{"type":"response.created"}"#),
+        ]
+        let expectedLines = LKAIServerSentEventTestSupport.lines(of: events)
+        let mock = LKAIMockHTTPClient.replaying(events)
+        let url = try #require(URL(string: "https://example.com/v1/messages"))
+        let request = URLRequest(url: url)
+        var actualLines: [String] = []
+
+        // When
+        let response = try await mock.fetch(request)
+        for try await line in response.lines {
+            actualLines.append(line)
+        }
+
+        // Then
+        #expect(actualLines == expectedLines)
+    }
 }
 
 // MARK: - Nested Types

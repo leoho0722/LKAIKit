@@ -27,15 +27,13 @@ enum LKOpenAIClientTestSupport {
 
 extension LKOpenAIClientTestSupport {
 
-    /// 建立一個用固定 SSE 事件回應的 client：替身把事件逐行推送後結束
+    /// 建立一個用固定 SSE 事件回應的 client：替身以 `LKAIMockHTTPClient.replaying(_:)` 建立，把事件分框後逐行推送並結束
     ///
     /// - Parameter events: 依序送出的 SSE 事件
-    /// - Returns: 呼叫時會得到這些事件的 client
+    /// - Returns: 使用固定金鑰 `test-key` 的 client
+    /// - Note: 替身只能被請求一次，第二次請求會記錄測試失敗
     static func makeClient(events: [LKAIServerSentEvent]) -> LKOpenAIClient {
-        let mock = LKAIMockHTTPClient()
-        mock.yield(lines: LKAIServerSentEventTestSupport.lines(of: events))
-        mock.finish()
-        return LKOpenAIClient(apiKey: "test-key", httpClient: mock)
+        LKOpenAIClient(apiKey: "test-key", httpClient: LKAIMockHTTPClient.replaying(events))
     }
 
     /// 建立預期的結束事件，用來寫期望值；模型預設是 `responseCompleted` 預設的模型
