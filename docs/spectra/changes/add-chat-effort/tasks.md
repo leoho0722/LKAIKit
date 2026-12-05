@@ -50,4 +50,6 @@
 
 ## 6. 整體檢查
 
-- [ ] 6.1 [after: 4.1, 5.1, 5.2] 清掉所有憑證變數執行完整 `swift test`（通過、0 個警告）、`bash .github/scripts/release/tests/run-tests.sh`（全部通過）、`spectra validate add-chat-effort` 與 `spectra coverage add-chat-effort`（沒有缺漏）；`git diff --stat main` 沒有動到 `Package.swift`、`Sources/LKAIKit/Exports.swift`、`.github/` 與 `action.yml`；`grep -rn 'effort.rawValue\|\.rawValue' Sources/LKAIAnthropic Sources/LKAIOpenAI Sources/LKAIGemini` 沒有用 raw value 組出欄位值的結果。驗證：把指令與結果記在本任務下方。
+- [x] 6.1 [after: 4.1, 5.1, 5.2] 清掉所有憑證變數執行完整 `swift test`（通過、0 個警告）、`bash .github/scripts/release/tests/run-tests.sh`（全部通過）、`spectra validate add-chat-effort` 與 `spectra coverage add-chat-effort`（沒有缺漏）；`git diff --stat main` 沒有動到 `Package.swift`、`Sources/LKAIKit/Exports.swift`、`.github/` 與 `action.yml`；`grep -rn 'effort.rawValue\|\.rawValue' Sources/LKAIAnthropic Sources/LKAIOpenAI Sources/LKAIGemini` 沒有用 raw value 組出欄位值的結果。驗證：把指令與結果記在本任務下方。
+
+  執行紀錄（2026-12-05）：清掉四個憑證變數，以全新的建置資料夾執行 `swift build --build-tests --scratch-path <scratchpad>/clean-build`（0 個警告）與 `swift test --skip-build`（全部通過；實際 API 測試顯示為略過），之後只改了文件，`Sources/` 與 `Tests/` 沒有再變動。文件完成後重跑：`bash .github/scripts/release/tests/run-tests.sh` 144 個測試全部通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 44 個情境與範例都有測試標記，沒有缺漏；`git diff --stat main -- Package.swift Sources/LKAIKit/Exports.swift .github/ action.yml` 沒有輸出；`grep -rn` 找 `.rawValue` 在三個供應商 target 沒有結果。
