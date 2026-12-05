@@ -201,7 +201,7 @@
 - Gemini 選定 Interactions API `v1` 的括號，從手冊第 6 章（現在已清空）改指第 7 章「Gemini 用 generateContent 還是 Interactions API；`candidatesTokenCount` 是否不含思考」那一列。
 - Open Questions 第三項補上「沒有 effort 欄位的新供應商屬於同一類」，觸發條件加上「或新供應商沒有 effort 欄位」。
 
-- [ ] 10.1 手冊讓重新查證既有供應商時也走得到第 7 章，並讓「新增供應商要動的既有檔案」管到 effort 清單的每一項。以下各點都在 `docs/adding-a-provider.md`，`README.md` 不改：
+- [x] 10.1 手冊讓重新查證既有供應商時也走得到第 7 章，並讓「新增供應商要動的既有檔案」管到 effort 清單的每一項。以下各點都在 `docs/adding-a-provider.md`，`README.md` 不改：
   - 第 4 章「effort」一列第一格的註記：在「這一列的可用值或欄數改變時，見第 3 章 effort 那一條的反向義務」之後補一句：查證時發現服務不拒絕不支援的等級、等級名稱由模型自訂，或新供應商沒有 effort 欄位，先看第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列。重新查證既有供應商時，這一格是唯一的入口。
   - 第 3 章 effort 那一條的反向義務（「跨供應商可用的子集是從第 4 章『effort』一列導出的摘要」那一條）：
     - 補一句：導出規則以「不支援的等級會被服務以 400 拒絕」為前提；某家不再以 400 拒絕不支援的等級（改成無聲換值或忽略）時，不能因此把那個等級算成「沒有實測被拒絕」而放進子集，先看第 7 章同一列。
@@ -216,6 +216,8 @@
   - 第 4 章「effort」一列的註記與第 3 章的反向義務，都有指向第 7 章那一列的句子，引用的項目名稱和第 7 章一字不差。
   - 「新增供應商要動的既有檔案」的 effort 重新核對清單寫「五處」，底下剛好五項。
   - 第 7 章每列都是 5 個 `|`，第 4 章每列都是 6 個 `|`，和各自的表頭相同。
+
+  驗證紀錄（2026-12-06）：sonnet-xhigh-implementer 實作，只改 `docs/adding-a-provider.md`。主對話以字元層級的 diff 逐點對照本任務的四點與 design Open Questions 第三項，四點都已寫入且正確，沒有動到其他段落。`grep -n '服務不拒絕不支援的等級，或等級名稱由模型自訂'` 在第 3 章「不支援的等級照原樣送出」那一條、反向義務、第 4 章「effort」一列與第 7 章那一列各有一筆，名稱一字不差；「新增供應商要動的既有檔案」的 effort 重新核對清單寫「五處」，底下剛好五項；第 5 項引用的「四家供應商 spec 的 effort 範例表」和 effort 清單的原文相同。第 7 章 49 列都是 5 個 `|`，第 4 章 31 列都是 6 個 `|`。
 - [ ] 10.2 [after: 10.1] 整體檢查與第五輪審查：
   - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
   - 第五輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 10 節的改動（包括這次 ingest 對 design 的四處修改），以及它和整份手冊、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
