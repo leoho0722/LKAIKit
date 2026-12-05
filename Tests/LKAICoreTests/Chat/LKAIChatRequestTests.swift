@@ -162,4 +162,57 @@ struct LKAIChatRequestTests {
         // Then
         #expect(systemPrompt == nil)
     }
+
+    // spectra-scenario: chat-client / Create a request without an effort level
+    /// 驗證省略 effort 建立的請求，effort 為 nil，呼叫端不必另外指定
+    @Test
+    func init_省略effort_為nil() {
+        // Given
+        let request = LKAIChatRequest(
+            model: "claude-opus-5-5",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024
+        )
+
+        // When
+        let effort = request.effort
+
+        // Then
+        #expect(effort == nil)
+    }
+
+    // spectra-scenario: chat-client / Accept every effort level in an otherwise valid request
+    /// 驗證模型、訊息與輸出上限都合法時，帶任何一個 effort 等級的請求，`validate()` 都不丟錯
+    ///
+    /// - Parameter effort: 請求帶的 effort 等級，七個等級各一列
+    @Test(arguments: [
+        LKAIEffort.noReasoning,
+        .minimal,
+        .low,
+        .medium,
+        .high,
+        .xhigh,
+        .max,
+    ])
+    func validate_帶任一effort等級的合法請求_不丟錯(effort: LKAIEffort) {
+        // Given
+        let request = LKAIChatRequest(
+            model: "claude-opus-5-5",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: effort
+        )
+        var actualError: LKAIError?
+
+        // When
+        do {
+            try request.validate()
+        } catch {
+            actualError = error
+        }
+
+        // Then
+        #expect(actualError == nil)
+        #expect(request.effort == effort)
+    }
 }
