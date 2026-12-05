@@ -12,7 +12,7 @@ import Testing
 @testable import LKAIKitCLI
 
 /// `LKAIChatInput` 與 `LKAIChatInputError` 的單元測試：請求怎麼組、提示詞與金鑰從哪裡來、
-/// 十條輸入規則的檢查順序與訊息，以及逾時設定
+/// 十一條輸入規則的檢查順序與訊息，以及逾時設定
 ///
 /// - Note: 用 `InputArguments` 組出一組合法的輸入，每個測試只改要破壞或要檢查的那幾項
 /// - Note: 需要檔案的測試各自建立暫存資料夾，結束時刪除，所以可以平行執行
@@ -327,6 +327,84 @@ struct LKAIChatInputTests {
         #expect(input.apiKey.unredactedValue == expectedKey)
     }
 
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token / access token expiry
+    /// 驗證供應商是 codex 而且 access token 已經到期時，丟出帶到期時間的 `expiredCodexAccessToken`，
+    /// 訊息在兩種語言都含 ISO 8601 的到期時間、`LKAI_CODEX_ACCESS_TOKEN` 與 `tokens.access_token`，
+    /// 而且不含 token；沒到期、沒有到期時間，或供應商不是 codex 時，建立成功
+    ///
+    /// - Parameter testCase: 一列範例：供應商與 `--apiKey` 的值，以及預期的供應商或錯誤
+    /// - Note: 四列就是範例表的四列；token 的 `exp` 是 1（1970-01-01T00:00:01Z）與 4102444800
+    ///   （2100-01-01T00:00:00Z），結果不受執行時間影響
+    /// - Note: 期望的到期時間與訊息要含有的詞都寫字面值，不用受測的程式算出來
+    @Test(arguments: [
+        ExpiryCase(
+            provider: .codex,
+            apiKey: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+            expectedProvider: nil,
+            expectedError: .expiredCodexAccessToken(expiration: Date(timeIntervalSince1970: 1)),
+            expectedMessageTokens: [
+                "1970-01-01T00:00:01Z",
+                "LKAI_CODEX_ACCESS_TOKEN",
+                "tokens.access_token",
+            ]
+        ),
+        ExpiryCase(
+            provider: .codex,
+            apiKey: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            expectedProvider: .codex,
+            expectedError: nil,
+            expectedMessageTokens: []
+        ),
+        ExpiryCase(
+            provider: .codex,
+            apiKey: "codex-test-token",
+            expectedProvider: .codex,
+            expectedError: nil,
+            expectedMessageTokens: []
+        ),
+        ExpiryCase(
+            provider: .openai,
+            apiKey: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+            expectedProvider: .openai,
+            expectedError: nil,
+            expectedMessageTokens: []
+        ),
+    ])
+    func init_access_token的到期時間_依範例表拒絕過期的codex_token或建立成功(
+        testCase: ExpiryCase
+    ) {
+        // Given
+        let arguments = InputArguments(
+            provider: testCase.provider,
+            model: "gpt-6-luna",
+            prompt: "hi",
+            apiKey: testCase.apiKey
+        )
+        var actualProvider: LKAIChatProvider?
+        var actualError: LKAIChatInputError?
+
+        // When
+        do {
+            actualProvider = try makeInput(arguments).provider
+        } catch {
+            actualError = error
+        }
+
+        // Then
+        #expect(actualProvider == testCase.expectedProvider)
+        #expect(actualError == testCase.expectedError)
+        if let error = actualError {
+            for language in LKAIOutputLanguage.allCases {
+                let message = error.message(in: language)
+                for token in testCase.expectedMessageTokens {
+                    #expect(message.contains(token), "訊息沒有含 \(token)：\(message)")
+                }
+                #expect(!message.contains(testCase.apiKey))
+            }
+        }
+    }
+
     // spectra-scenario: cli-chat / Configure the timeout
     // spectra-scenario: cli-chat / Configure the timeout / timeout values
     /// 驗證傳入的逾時秒數原樣成為 session 設定的請求逾時，1 是接受的下限；
@@ -619,6 +697,25 @@ extension LKAIChatInputTests {
 
         /// 預期的錯誤；預期成功時為 nil
         let expectedError: LKAIChatInputError?
+    }
+
+    /// access token 到期檢查的一列範例：供應商與 `--apiKey` 的值，以及預期建立成功的供應商或預期的錯誤
+    struct ExpiryCase: Sendable {
+
+        /// `--provider` 的值
+        let provider: LKAIChatProvider
+
+        /// `--apiKey` 的值，也就是 access token；訊息不能含有它
+        let apiKey: String
+
+        /// 預期建立成功時的供應商；預期被拒絕時為 nil
+        let expectedProvider: LKAIChatProvider?
+
+        /// 預期的錯誤；預期建立成功時為 nil
+        let expectedError: LKAIChatInputError?
+
+        /// 預期被拒絕時，兩種語言的訊息都要含有的詞；預期建立成功時為空
+        let expectedMessageTokens: [String]
     }
 
     /// 一條規則被破壞的一列範例：輸入、預期的錯誤，以及兩種語言的訊息都要含有的詞

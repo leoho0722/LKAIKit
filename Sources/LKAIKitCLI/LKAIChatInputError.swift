@@ -5,10 +5,13 @@
 //  Created by Leo Ho on 2026/11/23.
 //
 
+import Foundation
+
 /// 命令列輸入檢查失敗的原因，case 依檢查的順序排列
 ///
 /// - Note: 每個 case 對應一則 `error.cli.*` 的訊息，兩種輸出語言都一定含有 spec 指定的詞
-/// - Note: 訊息只寫選項名稱、檔案路徑或環境變數名稱，不含 API 金鑰
+/// - Note: 訊息只寫選項名稱、檔案路徑、環境變數名稱，以及 access token 的到期時間，
+///   不含 API 金鑰或 access token
 /// - Note: 不依賴 ArgumentParser，轉成 `ValidationError` 的對接只寫在 `LKAICommand.swift`
 enum LKAIChatInputError: Error, Equatable {
 
@@ -50,6 +53,11 @@ enum LKAIChatInputError: Error, Equatable {
     ///
     /// - Parameter environmentName: 所選供應商讀取金鑰的環境變數名稱
     case missingAPIKey(environmentName: String)
+
+    /// 所選的供應商是 `codex`，金鑰（access token）有到期時間，而且不晚於目前的時間
+    ///
+    /// - Parameter expiration: access token 的到期時間
+    case expiredCodexAccessToken(expiration: Date)
 }
 
 // MARK: - Internal Method
@@ -59,8 +67,11 @@ extension LKAIChatInputError {
     /// 以指定的輸出語言給出這個錯誤的訊息，給使用者看，放在 `Error: ` 之後
     ///
     /// - Parameter language: 輸出語言
-    /// - Returns: 該語言的訊息，含 spec 指定的選項名稱、檔案路徑或環境變數名稱
-    /// - Note: 有路徑或環境變數名稱的訊息，以 `%@` 代入，路徑與名稱照原樣放進訊息
+    /// - Returns: 該語言的訊息，含 spec 指定的選項名稱、檔案路徑、環境變數名稱或到期時間
+    /// - Note: 有路徑、環境變數名稱或到期時間的訊息，以 `%@` 代入；路徑與名稱照原樣放進訊息，
+    ///   到期時間以 ISO 8601 的 UTC 格式（不含小數秒，例如 `1970-01-01T00:00:01Z`）放進訊息
+    /// - Note: `expiredCodexAccessToken` 的訊息有兩個 `%@`，依序代入到期時間與 `codex` 讀取金鑰的
+    ///   環境變數名稱
     func message(in language: LKAIOutputLanguage) -> String {
         switch self {
         case .missingProvider:
@@ -95,6 +106,13 @@ extension LKAIChatInputError {
 
         case .missingAPIKey(let environmentName):
             LKAICLIText.errorMissingAPIKey.string(in: language, environmentName)
+
+        case .expiredCodexAccessToken(let expiration):
+            LKAICLIText.errorExpiredCodexAccessToken.string(
+                in: language,
+                expiration.formatted(.iso8601),
+                LKAIChatProvider.codex.apiKeyEnvironmentName
+            )
         }
     }
 }

@@ -289,6 +289,24 @@
         }
       }
     },
+    "error.cli.expiredCodexAccessToken" : {
+      "comment" : "供應商是 codex，而 --apiKey 或環境變數給的 access token 已經到期時顯示；第一個 %@ 代入 ISO 8601 的 UTC 到期時間，例如 1970-01-01T00:00:01Z，第二個 %@ 代入環境變數名稱；訊息要含環境變數名稱與 tokens.access_token，並寫出更新方式",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Codex access token expired at %@. On the computer signed in to Codex, run codex so that it updates ~/.codex/auth.json, then set %@ to the new tokens.access_token."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 的 access token 已在 %@ 到期。請在登入 Codex 的電腦執行 codex 更新 ~/.codex/auth.json，再把新的 tokens.access_token 設定到環境變數 %@。"
+          }
+        }
+      }
+    },
     "error.cli.invalidMaxOutputTokens" : {
       "comment" : "--max-output-tokens 小於 1 時顯示；訊息要含 --max-output-tokens",
       "extractionState" : "manual",

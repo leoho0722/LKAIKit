@@ -14,7 +14,10 @@ struct LKAICLITextTests {
 
     // MARK: - Properties
 
-    /// 字串內有 `%@`、需要代入參數的 case；新增帶 `%@` 的 case 時要加進來
+    /// 字串內只有一個 `%@`、需要代入一個參數的 case；新增只帶一個 `%@` 的 case 時要加進來
+    ///
+    /// - Note: 下面的測試只代入一個參數，所以有兩個 `%@` 的 `errorExpiredCodexAccessToken` 不放在這裡；
+    ///   它代入後的內容由 `LKAIChatInputTests` 的到期測試檢查，兩種語言都檢查含到期時間與環境變數名稱
     private static let parameterizedTexts: [LKAICLIText] = [
         .helpDiscussion,
         .errorUnsupportedPromptFile,
