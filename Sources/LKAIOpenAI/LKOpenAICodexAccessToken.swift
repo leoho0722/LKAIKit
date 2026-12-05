@@ -15,8 +15,8 @@ import LKAICore
 /// - Note: token 不是三段、payload 無法解碼，或欄位不存在、型別不對時，對應的值是 nil，
 ///   不丟出錯誤；兩個值各自獨立，一個讀不到不影響另一個
 /// - Note: 解碼經 `LKAISnakeCaseJSON`，它把 JSON 的鍵轉成 camelCase 再比對，所以手寫的鍵一般不寫 raw value；
-///   但 `https://api.openai.com/auth` 沒有底線，轉換不會改它，鍵不寫 raw value 就比對不到，
-///   所以這個鍵是例外，寫 raw value
+///   `https://api.openai.com/auth` 是例外：它不能寫成 Swift 的 case 名稱，case 名稱只能和鍵不同，
+///   所以寫 raw value；這個鍵沒有底線，轉換不會改它，raw value 才比對得到
 /// - Note: 內層的 `chatgpt_account_id` 轉換後是 `chatgptAccountId`，屬性直接用這個名稱，不寫 raw value
 /// - Note: token 與帳號 ID 都不會出現在 `description`、`debugDescription` 與 `dump(_:)`
 package struct LKOpenAICodexAccessToken: Sendable {
@@ -92,10 +92,10 @@ extension LKOpenAICodexAccessToken {
         /// payload 用到的鍵
         enum CodingKeys: String, CodingKey {
 
-            /// 到期時間
+            /// 到期時間；能直接寫成 case 名稱，所以不寫 raw value
             case exp
 
-            /// 帳號資料的物件；鍵沒有底線，snake_case 轉換不會改它，所以寫 raw value
+            /// 帳號資料的物件；鍵不能寫成 case 名稱，所以寫 raw value；鍵沒有底線，snake_case 轉換不改它，raw value 才比對得到
             case auth = "https://api.openai.com/auth"
         }
 

@@ -212,11 +212,11 @@ struct LKAIErrorTests {
         InvalidRequestCase(statusCode: 503, message: "Unavailable", expectedError: nil),
         InvalidRequestCase(statusCode: 302, message: "Found", expectedError: nil),
     ])
-    func invalidRequest_狀態碼與訊息_預設分類為無效請求時帶訊息其餘為nil(testCase: InvalidRequestCase) {
+    func defaultInvalidRequest_狀態碼與訊息_預設分類為無效請求時帶訊息其餘為nil(testCase: InvalidRequestCase) {
         // Given
 
         // When
-        let error = LKAIError.invalidRequest(
+        let error = LKAIError.defaultInvalidRequest(
             httpStatusCode: testCase.statusCode,
             message: testCase.message
         )

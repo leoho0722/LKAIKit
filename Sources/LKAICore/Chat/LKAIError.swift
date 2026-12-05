@@ -172,7 +172,7 @@ extension LKAIError {
     /// - Note: 只看 `init(httpStatusCode:retryAfter:)` 的分類，狀態碼只寫在那一處；
     ///   之後修改預設分類時，各供應商帶訊息的規則會一起跟著改
     /// - Note: `message` 為 nil 時，同樣回傳 `.invalidRequest(message: nil)`，結果與預設分類相同
-    package static func invalidRequest(httpStatusCode: Int, message: String?) -> LKAIError? {
+    package static func defaultInvalidRequest(httpStatusCode: Int, message: String?) -> LKAIError? {
         let defaultError = LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)
         guard case .invalidRequest = defaultError else {
             return nil

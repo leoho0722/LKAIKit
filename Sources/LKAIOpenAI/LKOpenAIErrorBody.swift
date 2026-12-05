@@ -125,7 +125,7 @@ extension LKOpenAIErrorBody {
         /// - Returns: 政策性阻擋為拒答；額度用完為 `quotaExceeded`；
         ///   預設分類歸為無效請求的狀態碼為帶訊息的無效請求；其餘為 nil
         /// - Note: 政策性阻擋與額度優先於狀態碼，所以 403 與 429 也可能是拒答或額度用完
-        /// - Note: 無效請求交給 `LKAIError.invalidRequest(httpStatusCode:message:)`，
+        /// - Note: 無效請求交給 `LKAIError.defaultInvalidRequest(httpStatusCode:message:)`，
         ///   狀態碼依預設分類判斷，這裡不再列出
         /// - Note: 額度用完不讀 `retry-after`，OpenAI 寫明它不表示額度或帳務問題可以靠重試解決
         func httpError(statusCode: Int) -> LKAIError? {
@@ -135,7 +135,7 @@ extension LKOpenAIErrorBody {
             if isQuotaExhausted || type == "insufficient_quota" {
                 return .quotaExceeded
             }
-            return LKAIError.invalidRequest(httpStatusCode: statusCode, message: message)
+            return LKAIError.defaultInvalidRequest(httpStatusCode: statusCode, message: message)
         }
     }
 }
