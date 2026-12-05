@@ -272,18 +272,27 @@ struct LKAICommandTests {
     }
 
     // spectra-scenario: cli-chat / Map the provider to its client
-    /// 驗證 `--provider` 的四種值，交給 `makeClient` 的輸入的供應商與金鑰都正確
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token / access token expiry
+    /// 驗證 `--provider` 的四種值，交給 `makeClient` 的輸入的供應商與金鑰都正確；
+    /// codex 與 openai 另外各有一列帶 `exp` 的 JWT 金鑰
     ///
     /// - Parameters:
     ///   - providerValue: `--provider` 的值
     ///   - expectedProvider: 預期的供應商
-    ///   - expectedKey: 以 `--apiKey` 傳入、預期原樣成為輸入金鑰的值；codex 用不是 JWT 的假值
+    ///   - expectedKey: 以 `--apiKey` 傳入、預期原樣成為輸入金鑰的值
     /// - Note: 範例表的 client 型別與 `description` 由 `LKAIChatProviderTests` 驗證，這裡確認選項接到正確的供應商
+    /// - Note: codex 有兩列：不是 JWT 的假值（沒有到期時間），以及 `exp` 是 2100-01-01T00:00:00Z
+    ///   的 JWT（沒到期）；openai 的最後一列是 `exp` 為 1970-01-01T00:00:01Z 的 JWT
+    /// - Note: 後兩列對應到期範例表的第 2、4 列，確認沒到期的 codex token 與帶 `exp` 的 openai
+    ///   金鑰會走到 `makeClient`；client 型別由 `LKAIChatProviderTests` 驗證
     @Test(arguments: [
         ("anthropic", .anthropic, "sk-test"),
         ("openai", .openai, "sk-test"),
         ("google", .google, "sk-test"),
         ("codex", .codex, "codex-test-token"),
+        ("codex", .codex, "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln"),
+        ("openai", .openai, "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln"),
     ] as [(String, LKAIChatProvider, String)])
     func execute_指定供應商_交給makeClient的輸入有對應的供應商與金鑰(
         providerValue: String,
