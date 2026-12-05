@@ -10,15 +10,18 @@ import Testing
 
 @testable import LKAIKitCLI
 
-/// `lkai` 對三家真實 API 的測試：以行程執行 `lkai`，確認三家各以兩種輸出方式都能得到完整的回答
+/// `lkai` 對四家真實 API 的測試：以行程執行 `lkai`，確認四家各以兩種輸出方式都能得到完整的回答
 ///
 /// - Note: 只在設定對應的環境變數時執行，沒有設定時顯示為略過：`LKAI_ANTHROPIC_API_KEY`、
-///   `LKAI_OPENAI_API_KEY`、`LKAI_GEMINI_API_KEY`；三家各一個測試函式，每個函式有兩個案例
-///   （沒有 `--stream`、有 `--stream`），所以沒有設定任何環境變數時共略過六個案例
-/// - Note: 會連線到真實的 API 並產生少量費用，由 owner 以自己的金鑰手動執行
+///   `LKAI_OPENAI_API_KEY`、`LKAI_GEMINI_API_KEY`、`LKAI_CODEX_ACCESS_TOKEN`；四家各一個測試函式，
+///   每個函式有兩個案例（沒有 `--stream`、有 `--stream`），所以沒有設定任何環境變數時共略過八個案例
+/// - Note: 執行 codex 的案例時，access token 用 `~/.codex/auth.json` 的值：
+///   `LKAI_CODEX_ACCESS_TOKEN="$(jq -r .tokens.access_token ~/.codex/auth.json)"`
+///   `swift test --filter lkai_codex要求只回一個詞_輸出完整回答且退出碼為0`
+/// - Note: 會連線到真實的 API 並產生少量費用，由 owner 以自己的金鑰手動執行；codex 用的是方案額度，不另外計費
 /// - Note: 金鑰只從環境變數讀取，也只以環境變數傳給 `lkai`，不放進命令列引數、斷言訊息與任何輸出；
 ///   判斷標準輸出與標準錯誤有沒有含金鑰時，先算成布林值，失敗時才不會把內容連同金鑰一起印出來
-/// - Note: 不給 `--max-output-tokens` 與 `--timeout`，以預設值執行，同時確認預設的輸出上限三家都接受
+/// - Note: 不給 `--max-output-tokens` 與 `--timeout`，以預設值執行，同時確認預設的輸出上限四家都接受
 /// - Note: 模型與 library 的實際 API 測試相同
 struct LKAICommandLiveTests {
 
@@ -111,6 +114,38 @@ struct LKAICommandLiveTests {
             model: "gemini-3.5-flash-lite",
             mode: mode
         )
+
+        // When
+        let output = try LKAICommandTestSupport.runLKAI(
+            arguments: arguments,
+            environment: environment
+        )
+
+        // Then
+        let checks = makeChecks(of: output, apiKey: apiKey)
+        #expect(checks.exitedWithZero, checks.diagnostics)
+        #expect(checks.hasEmptyStandardError, checks.diagnostics)
+        #expect(checks.hasAnswer, checks.diagnostics)
+        #expect(checks.endsWithLineFeed, checks.diagnostics)
+        #expect(!checks.leaksAPIKey, checks.diagnostics)
+    }
+
+    /// 驗證 Codex：以預設設定要求只回一個詞，兩種輸出方式都完整回答且退出碼為 0
+    ///
+    /// - Parameter mode: 輸出方式，不加 `--stream` 或加 `--stream`
+    @Test(
+        .enabled(if: LKAICommandLiveTests.isAPIKeyConfigured(named: "LKAI_CODEX_ACCESS_TOKEN")),
+        .timeLimit(.minutes(2)),
+        arguments: LKAICommandLiveTests.outputModes
+    )
+    func lkai_codex要求只回一個詞_輸出完整回答且退出碼為0(
+        mode: LKAIChatRunner.OutputMode
+    ) throws {
+        // Given
+        let environmentName = "LKAI_CODEX_ACCESS_TOKEN"
+        let apiKey = try #require(ProcessInfo.processInfo.environment[environmentName])
+        let environment = makeEnvironment(adding: apiKey, named: environmentName)
+        let arguments = makeArguments(provider: "codex", model: "gpt-6-luna", mode: mode)
 
         // When
         let output = try LKAICommandTestSupport.runLKAI(
