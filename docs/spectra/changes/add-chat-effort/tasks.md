@@ -277,3 +277,5 @@
   驗證：把指令與結果、第七輪審查的結論記在本任務下方。
 
   執行紀錄（2026-12-06）：整體檢查：清掉四個憑證變數執行 `swift test`，退出碼 0，319 個測試全部通過（其中 4 個是既有的 known issue），實際 API 測試略過；release tests 144 個全部通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 是 annotated 44、missing 0。第七輪審查：`/spectra-review`、opus-xhigh-reviewer 與 fable-arch-reviewer 都沒有發現問題（Critical、Warning、Suggestion 都是 0）。opus 逐檔確認 proposal 的 Impact 和 `git diff main...HEAD` 相同、第 7 章那一格和 design Open Questions 第三項一字一致；fable 確認第 3 章三處、反向義務與第 4 章註記交給第 7 章那一列的事，那一列都有對應的待決事項。不需要再新增修正任務。
+
+  封存前的補充（2026-12-06）：`/spectra-verify add-chat-effort` 沒有發現問題（7 條需求都有實作，44 個情境與範例都有測試）。它指出四家實際 API 測試的紀錄（4.2）早於 `879859d`，所以以 Keychain 的三把金鑰與 `~/.codex/auth.json` 的 access token 重跑 `LKAnthropicClientLiveTests`、`LKOpenAIClientLiveTests`、`LKGeminiClientLiveTests` 與 `LKOpenAICodexClientLiveTests`：退出碼 0，12 個測試全部通過，其中四個 `invoke_effort為low_結果以完成結束且文字不為空` 各一個；輸出中沒有出現任何金鑰。
