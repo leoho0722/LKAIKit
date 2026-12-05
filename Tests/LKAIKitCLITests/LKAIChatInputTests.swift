@@ -336,7 +336,10 @@ struct LKAIChatInputTests {
     /// - Parameter testCase: 一列範例：供應商與 `--apiKey` 的值，以及預期的供應商或錯誤
     /// - Note: 四列就是範例表的四列；token 的 `exp` 是 1（1970-01-01T00:00:01Z）與 4102444800
     ///   （2100-01-01T00:00:00Z），結果不受執行時間影響
-    /// - Note: 期望的到期時間與訊息要含有的詞都寫字面值，不用受測的程式算出來
+    /// - Note: 到期時間連同它前後的字一起檢查（en 是 `expired at <時間>`，zh-Hant 是
+    ///   `已在 <時間> 到期`），所以任一種語言的兩個 `%@` 對調時，這個測試會失敗；
+    ///   若只檢查各個詞有沒有出現，抓不到對調
+    /// - Note: 期望的到期時間、訊息要含有的詞與片段都寫字面值，不用受測的程式算出來
     @Test(arguments: [
         ExpiryCase(
             provider: .codex,
@@ -344,9 +347,12 @@ struct LKAIChatInputTests {
             expectedProvider: nil,
             expectedError: .expiredCodexAccessToken(expiration: Date(timeIntervalSince1970: 1)),
             expectedMessageTokens: [
-                "1970-01-01T00:00:01Z",
                 "LKAI_CODEX_ACCESS_TOKEN",
                 "tokens.access_token",
+            ],
+            expectedMessageFragments: [
+                .enUS: "expired at 1970-01-01T00:00:01Z",
+                .zhTW: "已在 1970-01-01T00:00:01Z 到期",
             ]
         ),
         ExpiryCase(
@@ -373,7 +379,7 @@ struct LKAIChatInputTests {
     ])
     func init_access_token的到期時間_依範例表拒絕過期的codex_token或建立成功(
         testCase: ExpiryCase
-    ) {
+    ) throws {
         // Given
         let arguments = InputArguments(
             provider: testCase.provider,
@@ -400,6 +406,11 @@ struct LKAIChatInputTests {
                 for token in testCase.expectedMessageTokens {
                     #expect(message.contains(token), "訊息沒有含 \(token)：\(message)")
                 }
+                let fragment = try #require(testCase.expectedMessageFragments[language])
+                #expect(
+                    message.contains(fragment),
+                    "\(language) 的訊息沒有含 \(fragment)：\(message)"
+                )
                 #expect(!message.contains(testCase.apiKey))
             }
         }
@@ -439,8 +450,10 @@ struct LKAIChatInputTests {
     /// 驗證每條規則被破壞時，丟出該規則的錯誤，訊息在兩種語言都含範例表指定的詞，而且不含 API 金鑰
     ///
     /// - Parameter testCase: 一列範例：只破壞一條規則的輸入、預期的錯誤，以及訊息要含有的詞
-    /// - Note: 範例表的十條規則各有一列，其他是多加的列：空字串的模型、提示詞是空字串時仍算
-    ///   「兩個都給」、輸出上限與逾時為負數，以及另外三家供應商缺少金鑰時，訊息要寫出各自的環境變數
+    /// - Note: 範例表的前十條規則各有一列；第十一條（過期的 Codex access token）由
+    ///   `init_access_token的到期時間_…` 驗證，它與前面規則的先後由 `init_同時違反多條規則_…` 確認
+    /// - Note: 其他是多加的列：空字串的模型、提示詞是空字串時仍算「兩個都給」、
+    ///   輸出上限與逾時為負數，以及另外三家供應商缺少金鑰時，訊息要寫出各自的環境變數
     @Test(arguments: [
         RuleCase(
             arguments: InputArguments(provider: nil),
@@ -585,6 +598,8 @@ struct LKAIChatInputTests {
     /// 驗證同時破壞多條規則時，只回報排在最前面的那一條
     ///
     /// - Parameter testCase: 一列範例：同時破壞多條規則的輸入，以及排在最前面的那條規則的錯誤
+    /// - Note: 最後兩列用已經到期的 Codex access token，確認第十一條排在輸出上限與逾時之後：
+    ///   token 到期又破壞輸出上限或逾時時，回報的是後者
     @Test(arguments: [
         OrderCase(
             arguments: InputArguments(provider: nil, model: nil),
@@ -628,6 +643,22 @@ struct LKAIChatInputTests {
         ),
         OrderCase(
             arguments: InputArguments(apiKey: nil, timeout: 0),
+            expectedError: .invalidTimeout
+        ),
+        OrderCase(
+            arguments: InputArguments(
+                provider: .codex,
+                apiKey: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+                maxOutputTokens: 0
+            ),
+            expectedError: .invalidMaxOutputTokens
+        ),
+        OrderCase(
+            arguments: InputArguments(
+                provider: .codex,
+                apiKey: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+                timeout: 0
+            ),
             expectedError: .invalidTimeout
         ),
     ])
@@ -716,6 +747,10 @@ extension LKAIChatInputTests {
 
         /// 預期被拒絕時，兩種語言的訊息都要含有的詞；預期建立成功時為空
         let expectedMessageTokens: [String]
+
+        /// 預期被拒絕時，各語言的訊息要含有的片段：到期時間連同它前後的字，
+        /// 兩個 `%@` 對調時片段就不成立；預期被拒絕時每一種語言都要有，預期建立成功時為空
+        var expectedMessageFragments: [LKAIOutputLanguage: String] = [:]
     }
 
     /// 一條規則被破壞的一列範例：輸入、預期的錯誤，以及兩種語言的訊息都要含有的詞
