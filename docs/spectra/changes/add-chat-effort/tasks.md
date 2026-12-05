@@ -152,7 +152,7 @@
 
   驗證紀錄（2026-12-05）：主對話逐段對照 design 與程式審查三份文件；`grep -n 'effort 不需要再動既有的檔案\|送 2 個請求' docs/adding-a-provider.md` 沒有結果；第 7 章 49 列的欄數都相同；清單的分類已打開 8.2 之後的測試確認（四個涵蓋測試、兩個改用 `allCases` 的測試、Codex 的四列範例表）；`rawValue` 的 grep 沒有結果，`LKAICore` 點名供應商的 grep 是 12 處。新供應商的 grep 放在第 3 章「新增供應商要動的既有檔案」那一條，因為手冊沒有一般性的完成前清單。
 
-- [ ] 8.5 [after: 8.1, 8.2, 8.3, 8.4] 整體檢查與第三輪審查：
+- [x] 8.5 [after: 8.1, 8.2, 8.3, 8.4] 整體檢查與第三輪審查：
   - 反向檢查：暫時在 `LKAIEffort` 加一個 case。
     - 預期 `swift build --target LKAIAnthropic`、`LKAIOpenAI`、`LKAIGemini` 各有一個 switch 不窮舉的編譯錯誤，`swift build --target LKAICore` 成功。
     - 再暫時把三個供應商的 `switch` 補上這個 case，執行 `swift test`：預期 8.2 的 4 個涵蓋測試失敗，`LKAIChatRequestTests` 與 `LKAIChatInputTests` 的那兩個測試多一列並通過。
@@ -161,3 +161,29 @@
   - 第三輪審查：之後同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer。有問題時依同樣的流程新增修正任務，全部修完才封存。
 
   驗證：把指令與結果、第三輪審查的結論記在本任務下方。
+
+  執行紀錄（2026-12-05 到 2026-12-06）：反向檢查在 `LKAIEffort` 暫時加上 `case probe`：`swift build --target LKAICore` 成功，`LKAIAnthropic`、`LKAIOpenAI`、`LKAIGemini` 各只有一個 `switch must be exhaustive`（Gemini 提示 `.some(.probe)`）；再暫時把三家的 `switch` 補上這個 case，`swift test` 失敗的剛好是 `LKAIEffortTests` 的 `allCases_依宣告順序_與範例表的case和rawValue一致`、help 測試 `lkai_要求說明_列出effort選項與七個值且退出碼為0` 與四個 `effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級`，`validate_帶任一effort等級的合法請求_不丟錯` 與 `init_傳入effort_原樣放進請求` 各多一列（8 個與 9 個 test case）並通過；四個檔案還原後以 `cmp` 確認相同，`git diff` 沒有差異。整體檢查：清掉四個憑證變數，以全新的建置資料夾 `swift build --build-tests`（0 個警告）與 `swift test --skip-build`（319 個測試全部通過，其中 4 個是既有的 known issue）；release tests 144 個全部通過；`spectra validate` 通過；`spectra coverage` 是 annotated 44、missing 0。第三輪審查：`/spectra-review` 沒有發現；opus-xhigh-reviewer 1 項 Warning、1 項 Suggestion，fable-arch-reviewer 3 項 Suggestion，都沒有 Critical、都只涉及文件，合併後的修正列在第 9 節。
+
+## 9. 第三輪審查的修正
+
+來源：2026-12-06 第三輪審查的三份報告。`/spectra-review` 沒有發現問題；opus-xhigh-reviewer 有 1 項 Warning、1 項 Suggestion；fable-arch-reviewer 有 3 項 Suggestion。三份都沒有 Critical，程式與測試也沒有問題，要改的全是文件的文字。主對話已逐項打開手冊與 README 核對，確認屬實，依使用者「全部修正」的決定處理。delta spec 不改。design 已在這次 ingest 更新：Open Questions 第三項的觸發條件加上「重新查證既有供應商」。
+
+- [ ] 9.1 手冊與 README 讓下一家供應商也照著做涵蓋測試，並把各個義務的入口接起來。以下各點都在 `docs/adding-a-provider.md`，最後一點在 `README.md`：
+  - 第 3 章「測試」的「請求測試」那一條：寫明有自己請求內容型別的供應商，七列的範例表寫成 `private static let effortCases`，另加一個涵蓋測試，斷言範例表的等級集合等於 `Set(LKAIEffort.allCases)`，比照 `LKGeminiClientTests` 的 `effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級`。沿用另一家請求內容、spec 刻意不涵蓋每個等級的供應商（Codex 的四列）不加。
+  - 第 3 章 Gemini 參考實作的檔案清單：`LKGeminiClientTests.swift` 的角色補上涵蓋測試。
+  - 第 3 章「新增供應商要動的既有檔案」，effort 要重新核對的說明：加上 effort 清單「測試會失敗」那一項列出的涵蓋測試檔，新供應商加了自己的涵蓋測試後要補進去。
+  - 同一條 `LKAICore` 點名供應商的 grep：補上「把新供應商的名稱加進樣式」，比照 `rawValue` 那個 grep 的「把新 target 的目錄加進 grep」。
+  - 第 4 章「effort」一列或第 4 章的前言：加一句「這一列的可用值或欄數改變時，見第 3 章 effort 那一條的反向義務」。重新查證既有供應商時，改的是這一列，不會經過「新增供應商要動的既有檔案」。
+  - 第 3 章「不支援的等級照原樣送出」那一條，結尾「以實際請求確認它拒絕等級的回應」之後補一句：服務不拒絕不支援的等級，或等級名稱由模型自訂時，不在 client 擋下或換值，見第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列。
+  - 第 7 章那一列的觸發條件，「下一家核對……時」改成「新增供應商，或重新查證既有供應商的『effort』一列時」，和 design Open Questions 第三項一致。
+  - `README.md` effort 那一條：跨供應商子集那一句之後補上「其中各家都實測接受的只有 `.low`」，和 `LKAIEffort.swift` 型別說明一致。
+
+  驗證：
+  - 主對話逐段對照 design 與程式審查。
+  - `grep -n '涵蓋測試' docs/adding-a-provider.md` 在「測試」一節、Gemini 檔案清單、「新增供應商要動的既有檔案」與 effort 清單都有結果。
+  - 第 7 章每列的欄數和表頭相同。
+- [ ] 9.2 [after: 9.1] 整體檢查與第四輪審查：
+  - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
+  - 第四輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 9 節的改動，以及它和整份手冊、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
+
+  驗證：把指令與結果、第四輪審查的結論記在本任務下方。
