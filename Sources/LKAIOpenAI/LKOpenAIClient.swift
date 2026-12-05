@@ -142,7 +142,7 @@ extension LKOpenAIClient: LKAIServerSentEventChatStreaming {
     /// 依 OpenAI 的 `error.code`、`error.type` 與狀態碼分類非 2xx 的回應；內容解析不了或規則都不符合時回傳 nil，改用預設分類
     ///
     /// - Parameters:
-    ///   - statusCode: 回應的 HTTP 狀態碼，用來判斷是不是 401、402、403、429 以外的 4xx
+    ///   - statusCode: 回應的 HTTP 狀態碼，用來判斷是不是預設分類歸為無效請求的狀態碼
     ///   - headers: 回應標頭，這裡不使用
     ///   - body: OpenAI 的錯誤 JSON，格式見 `LKOpenAIErrorBody`
     /// - Returns: 對應的錯誤；內容解析不了或規則都不符合時為 nil

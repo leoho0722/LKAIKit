@@ -140,7 +140,7 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
     /// 依方案用量、OpenAI 格式、只有 `detail` 的格式，依序分類非 2xx 的回應；都不符合時回傳 nil
     ///
     /// - Parameters:
-    ///   - statusCode: 回應的 HTTP 狀態碼，用來判斷是不是 401、402、403、429 以外的 4xx
+    ///   - statusCode: 回應的 HTTP 狀態碼，用來判斷是不是預設分類歸為無效請求的狀態碼
     ///   - headers: 回應標頭，這裡不使用
     ///   - body: 已讀完的錯誤內容，OpenAI 格式（`LKOpenAIErrorBody`）
     ///     或只有 `detail` 的格式（`LKOpenAICodexErrorBody`）
@@ -149,8 +149,8 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
     ///   `usage_not_included`，回報額度用完
     /// - Note: 第二步：OpenAI 格式，交給 `LKOpenAIErrorBody.Detail.httpError(statusCode:)`，
     ///   結果不是 nil 就用它；同時帶 `detail` 與 `error` 的 400 在這一步成為帶 `error.message` 的無效請求
-    /// - Note: 第三步：帶字串 `detail` 的 JSON 物件，而且狀態碼是 401、402、403、429 以外的 4xx，
-    ///   回報帶 `detail` 的無效請求
+    /// - Note: 第三步：帶字串 `detail` 的 JSON 物件，而且狀態碼是預設分類歸為無效請求的狀態碼，
+    ///   回報帶 `detail` 的無效請求；判斷交給 `LKAIError.invalidRequest(httpStatusCode:message:)`
     /// - Note: 第四步：其餘回傳 nil，所以 401、403、429 限流、5xx 與內容不是 JSON 的回應走預設分類
     /// - Note: 方案用量回報額度用完而不是限流：用量視窗長達數天，重試沒有意義，所以不讀 `retry-after`
     /// - Note: 401 的內容不保留，預設分類的 `invalidAPIKey` 沒有訊息，錯誤裡不會有 access token
@@ -170,16 +170,7 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
         guard let codexBody = LKOpenAICodexErrorBody(text: body) else {
             return nil
         }
-        switch statusCode {
-        case 401, 402, 403, 429:
-            return nil
-
-        case 400...499:
-            return .invalidRequest(message: codexBody.detail)
-
-        default:
-            return nil
-        }
+        return LKAIError.invalidRequest(httpStatusCode: statusCode, message: codexBody.detail)
     }
 
     /// 建立 `LKOpenAIStreamState`，由它處理這條串流的 SSE 事件

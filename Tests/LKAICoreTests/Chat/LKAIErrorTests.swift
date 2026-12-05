@@ -177,6 +177,54 @@ struct LKAIErrorTests {
         #expect(isInvalidResponse)
     }
 
+    /// 驗證預設分類歸為無效請求的狀態碼，帶上供應商的訊息；其餘狀態碼回傳 nil，交給預設分類
+    ///
+    /// - Parameter testCase: 一列範例：回應的狀態碼、供應商的訊息與預期的結果
+    /// - Note: 400、404、499 是 4xx 範圍的代表與邊界；400 另有一列沒有訊息，確認訊息為 nil 時照樣回傳
+    /// - Note: 401、402、403、429 有各自的分類，500、503 是服務不可用，302 是無法解讀的回應，
+    ///   都不是無效請求，即使帶了訊息也回傳 nil
+    @Test(arguments: [
+        InvalidRequestCase(
+            statusCode: 400,
+            message: "Bad request",
+            expectedError: .invalidRequest(message: "Bad request")
+        ),
+        InvalidRequestCase(
+            statusCode: 404,
+            message: "Not found",
+            expectedError: .invalidRequest(message: "Not found")
+        ),
+        InvalidRequestCase(
+            statusCode: 499,
+            message: "Client closed request",
+            expectedError: .invalidRequest(message: "Client closed request")
+        ),
+        InvalidRequestCase(
+            statusCode: 400,
+            message: nil,
+            expectedError: .invalidRequest(message: nil)
+        ),
+        InvalidRequestCase(statusCode: 401, message: "Unauthorized", expectedError: nil),
+        InvalidRequestCase(statusCode: 402, message: "Payment required", expectedError: nil),
+        InvalidRequestCase(statusCode: 403, message: "Forbidden", expectedError: nil),
+        InvalidRequestCase(statusCode: 429, message: "Too many requests", expectedError: nil),
+        InvalidRequestCase(statusCode: 500, message: "Internal error", expectedError: nil),
+        InvalidRequestCase(statusCode: 503, message: "Unavailable", expectedError: nil),
+        InvalidRequestCase(statusCode: 302, message: "Found", expectedError: nil),
+    ])
+    func invalidRequest_狀態碼與訊息_預設分類為無效請求時帶訊息其餘為nil(testCase: InvalidRequestCase) {
+        // Given
+
+        // When
+        let error = LKAIError.invalidRequest(
+            httpStatusCode: testCase.statusCode,
+            message: testCase.message
+        )
+
+        // Then
+        #expect(error == testCase.expectedError)
+    }
+
     // spectra-scenario: chat-client / Report a stream error the provider does not recognize
     // spectra-scenario: chat-client / Report a stream error the provider does not recognize / unrecognized stream errors
     /// 驗證串流中對應不到的錯誤依範例表回報：有代碼是不可重試的無效回應，沒有代碼是可重試的 500
@@ -380,6 +428,19 @@ extension LKAIErrorTests {
 
         /// 預期分類出的錯誤
         let expectedError: LKAIError
+    }
+
+    /// 4xx 帶訊息規則的一列範例：回應的狀態碼與供應商的訊息，以及預期的結果
+    struct InvalidRequestCase {
+
+        /// 回應的 HTTP 狀態碼
+        let statusCode: Int
+
+        /// 供應商給的錯誤訊息，沒有訊息時為 nil
+        let message: String?
+
+        /// 預期的結果；為 nil 表示這個狀態碼不歸為無效請求，由預設分類處理
+        let expectedError: LKAIError?
     }
 
     /// 串流中對應不到的錯誤的一列範例：供應商給的代碼與訊息，以及預期的錯誤與可否重試

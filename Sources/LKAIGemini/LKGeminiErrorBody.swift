@@ -121,8 +121,11 @@ extension LKGeminiErrorBody {
         /// 依 HTTP 狀態碼與錯誤內容對應成錯誤，依序套用第一條符合的規則；都不符合時為 nil，由呼叫端改用預設的狀態碼分類
         ///
         /// - Parameter statusCode: HTTP 回應的狀態碼
-        /// - Returns: 被擋下的代碼為拒答；額度代碼為 `quotaExceeded`；401、402、403、429 以外的 4xx 為帶訊息的無效請求；其餘為 nil
+        /// - Returns: 被擋下的代碼為拒答；額度代碼為 `quotaExceeded`；
+        ///   預設分類歸為無效請求的狀態碼為帶訊息的無效請求；其餘為 nil
         /// - Note: 被擋下的代碼與額度代碼優先於狀態碼，所以 400 與 429 也可能是拒答或額度用完
+        /// - Note: 無效請求交給 `LKAIError.invalidRequest(httpStatusCode:message:)`，
+        ///   狀態碼依預設分類判斷，這裡不再列出
         /// - Note: 額度用完不讀 `retry-after`：`quota_exceeded` 要等每日額度重置、`payment_required` 要補餘額，重試沒有用
         func httpError(statusCode: Int) -> LKAIError? {
             if isBlocked {
@@ -131,16 +134,7 @@ extension LKGeminiErrorBody {
             if isQuotaExhausted {
                 return .quotaExceeded
             }
-            switch statusCode {
-            case 401, 402, 403, 429:
-                return nil
-
-            case 400...499:
-                return .invalidRequest(message: message)
-
-            default:
-                return nil
-            }
+            return LKAIError.invalidRequest(httpStatusCode: statusCode, message: message)
         }
     }
 }
