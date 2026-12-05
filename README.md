@@ -28,7 +28,7 @@ Codex 是例外，用法不同於其他三家：
 - **只給 `lkai`**：`LKOpenAICodexClient` 是 `package` 存取層級，`import LKAIKit` 的 App 看不到，也不能建立它。
 - **只用在私有 repo 的 CI**：Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo，所以本 repo 自己的發版流程也不使用它。
 - **憑證是 access token**：值是 Codex CLI 的 `~/.codex/auth.json` 中的 `tokens.access_token`，不是 API 金鑰；`lkai` 不讀 `auth.json`，也不更新 token。
-- **最多約 10 天就到期**：從 Codex 發出 token 起算最多約 10 天，複製時剩下的天數可能更少。token 到期後，`lkai` 在送出前以退出碼 64 拒絕，訊息寫出到期時間與更新方式。在登入 Codex 的電腦先執行 `codex`，讓它更新 `~/.codex/auth.json`，再到私有 repo 的資料夾更新 repository secret（不在那個資料夾時加 `--repo <owner>/<repo>`；在 LKAIKit 的資料夾執行會把 secret 建在 LKAIKit 上）：
+- **最多約 10 天就到期**：從 Codex 發出 token 起算最多約 10 天，複製時剩下的天數可能更少。token 已經到期或 5 分鐘內到期時，`lkai` 在送出前以退出碼 64 拒絕，訊息寫出到期時間與更新方式。在登入 Codex 的電腦先執行 `codex`，讓它更新 `~/.codex/auth.json`，再到私有 repo 的資料夾更新 repository secret（不在那個資料夾時加 `--repo <owner>/<repo>`；在 LKAIKit 的資料夾執行會把 secret 建在 LKAIKit 上）：
 
   ```bash
   jq -r .tokens.access_token ~/.codex/auth.json | gh secret set LKAI_CODEX_ACCESS_TOKEN
@@ -178,7 +178,7 @@ jobs:
 ```
 
 - 模型要是你的 ChatGPT 方案可以用的 Codex 模型；不支援的模型會得到服務回報的錯誤。
-- token 最多約 10 天就到期（從 Codex 發出起算，複製時剩下的可能更少）：到期後 `lkai` 以退出碼 64 拒絕，這個 step 失敗，要重新執行上面的更新指令。
+- token 最多約 10 天就到期（從 Codex 發出起算，複製時剩下的可能更少）：到期前 5 分鐘起 `lkai` 就以退出碼 64 拒絕，這個 step 失敗，要重新執行上面的更新指令。
 - CI 和你自己使用 Codex 共用同一份方案額度。
 - 從 GitHub-hosted runner 呼叫 Codex 的端點會不會被擋，還沒有驗證；被擋時改用 self-hosted runner。
 
