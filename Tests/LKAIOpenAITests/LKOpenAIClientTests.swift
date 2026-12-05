@@ -141,6 +141,73 @@ struct LKOpenAIClientTests {
         #expect(recordedBody["max_output_tokens"] as? Int == 8)
     }
 
+    // spectra-scenario: openai-provider / Send the effort level in the reasoning configuration
+    // spectra-scenario: openai-provider / Send the effort level in the reasoning configuration / effort levels
+    /// 驗證每一個 effort 等級送出預期的 `reasoning`：只有 `effort` 一個欄位，`noReasoning` 對應 `none`，其餘與 case 同名
+    ///
+    /// - Parameter testCase: 一列範例：請求指定的 effort 等級，以及預期的 `reasoning`
+    /// - Note: 預期值寫成規格範例表中的 JSON 字面值，不用 `rawValue` 或受測程式的對應產生
+    /// - Note: `reasoning` 以 JSON 值整個比對，多出其他欄位或沒有這個鍵都會失敗
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            EffortCase(effort: .noReasoning, expectedReasoning: #"{"effort":"none"}"#),
+            EffortCase(effort: .minimal, expectedReasoning: #"{"effort":"minimal"}"#),
+            EffortCase(effort: .low, expectedReasoning: #"{"effort":"low"}"#),
+            EffortCase(effort: .medium, expectedReasoning: #"{"effort":"medium"}"#),
+            EffortCase(effort: .high, expectedReasoning: #"{"effort":"high"}"#),
+            EffortCase(effort: .xhigh, expectedReasoning: #"{"effort":"xhigh"}"#),
+            EffortCase(effort: .max, expectedReasoning: #"{"effort":"max"}"#),
+        ] as [EffortCase]
+    )
+    func stream_各種effort等級_送出預期的reasoning欄位(testCase: EffortCase) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKOpenAIClient(apiKey: "test-key", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "gpt-6-luna",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: testCase.effort
+        )
+        let expectedReasoning = try LKAITestJSON.jsonFragment(from: testCase.expectedReasoning)
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["reasoning"] as? NSObject == expectedReasoning)
+    }
+
+    // spectra-scenario: openai-provider / Omit the reasoning configuration without an effort level
+    /// 驗證請求沒有 effort 等級時，送出的內容沒有 `reasoning` 這個鍵
+    @Test(.timeLimit(.minutes(1)))
+    func stream_沒有effort等級的請求_內容沒有reasoning鍵() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKOpenAIClient(apiKey: "test-key", httpClient: mock)
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKOpenAIClientTestSupport.validRequest,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["reasoning"] == nil)
+    }
+
     // spectra-scenario: openai-provider / Send the storage setting
     // spectra-scenario: openai-provider / Send the storage setting / storage settings
     /// 驗證每一種回應保存設定送出預期的 `store` 欄位，沒指定時與關閉相同，都是 `false`
@@ -270,5 +337,15 @@ extension LKOpenAIClientTests {
 
         /// 預期的 `store` 欄位
         let expectedStore: Bool
+    }
+
+    /// effort 範例表的一列：請求指定的 effort 等級，以及預期送出的 `reasoning`
+    struct EffortCase: Sendable {
+
+        /// 請求指定的 effort 等級
+        let effort: LKAIEffort
+
+        /// 預期的 `reasoning`，寫成規格範例表中的 JSON 文字
+        let expectedReasoning: String
     }
 }
