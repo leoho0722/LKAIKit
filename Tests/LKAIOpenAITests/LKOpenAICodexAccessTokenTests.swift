@@ -2,7 +2,7 @@
 //  LKOpenAICodexAccessTokenTests.swift
 //  LKAIOpenAITests
 //
-//  Created by Leo Ho on 2026/12/05.
+//  Created by Leo Ho on 2026/12/5.
 //
 
 import Foundation
