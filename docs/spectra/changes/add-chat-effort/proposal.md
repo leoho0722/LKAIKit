@@ -53,8 +53,9 @@ App 透過 LKAIKit 呼叫 AI 時沒辦法指定 effort（思考深度與推理�
     - `Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift`、`Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift`、`Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift`
     - `Tests/LKAIGeminiTests/LKGeminiClientTests.swift`、`Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift`、`Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift`
     - `Tests/LKAIKitCLITests/LKAIChatInputTests.swift`、`Tests/LKAIKitCLITests/LKAICommandTests.swift`、`Tests/LKAIKitCLITests/LKAICommandProcessTests.swift`
-    - `docs/adding-a-provider.md`（第 3 章的規則與第 4 章的供應商對照表）
-    - `README.md`（library 的範例與 `lkai` 的選項表）
+    - `docs/adding-a-provider.md`（第 3 章的規則、第 4 章的供應商對照表、第 5 章被改寫的封存 design 段落、第 7 章的待決事項）
+    - `README.md`（library 的範例與說明、`lkai` 的選項表）
+    - `AGENTS.md`（架構段 `lkai` 那一條：哪些 enum 在 `lkai` 窮舉，`LKAIEffort` 增減 case 時編譯失敗的位置）
   - Removed: none
 - 不受影響：`Package.swift`、`Sources/LKAIKit/Exports.swift`（`LKAIEffort` 在 `LKAICore`，已經由 `@_exported import` 重新匯出）、`.github/workflows/`、`.github/scripts/release/`、`action.yml`。
 - 費用：規劃時的實際請求見 design 的 Context；完成前的實際 API 測試每家多送一個請求。
