@@ -12,9 +12,8 @@ import LKAIKit
 ///
 /// - Note: 新增供應商時先加 case，編譯器會在 `apiKeyEnvironmentName`、`makeClient` 與
 ///   `validateCredential` 的窮舉 `switch` 提醒要補上對應
-/// - Note: 測試與 spec 等其他地方另外要改；String Catalog 只有值不是 API 金鑰時要加說明，
-///   `run-tests.sh` 只有環境變數名稱不符合 `LKAI_<名稱>_API_KEY` 時要改，
-///   步驟以 `docs/adding-a-provider.md` 第 3 章為準
+/// - Note: 測試、spec、String Catalog 與 `run-tests.sh` 等其他地方視情況要改（例如值不是 API 金鑰、
+///   憑證有到期時間、環境變數名稱不符合 `LKAI_<名稱>_API_KEY` 時），清單以 `docs/adding-a-provider.md` 第 3 章為準
 /// - Note: 不依賴 ArgumentParser，與命令列解析的對接只寫在 `LKAICommand.swift`
 enum LKAIChatProvider: String, CaseIterable, Sendable {
 
@@ -93,6 +92,8 @@ extension LKAIChatProvider {
     /// - Note: Codex 的 access token 讀不到到期時間（不是 JWT，或沒有 `exp`）時也直接返回，
     ///   能不能用交給伺服器判斷
     /// - Note: 每個 case 都寫出來、不寫 `default`，新增供應商時編譯器會提醒要決定怎麼檢查
+    /// - Note: 新增憑證有到期時間的供應商前，先讀 `docs/adding-a-provider.md` 第 3 章「憑證有到期時間的供應商」那一條，
+    ///   以及第 7 章 `LKAIChatProvider` 與 `LKAIChatInputError` 互相引用的那一列
     func validateCredential(_ credential: LKAIAPIKey, now: Date) throws(LKAIChatInputError) {
         switch self {
         case .anthropic, .openai, .google:
