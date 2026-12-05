@@ -168,7 +168,7 @@
 
 來源：2026-12-06 第三輪審查的三份報告。`/spectra-review` 沒有發現問題；opus-xhigh-reviewer 有 1 項 Warning、1 項 Suggestion；fable-arch-reviewer 有 3 項 Suggestion。三份都沒有 Critical，程式與測試也沒有問題，要改的全是文件的文字。主對話已逐項打開手冊與 README 核對，確認屬實，依使用者「全部修正」的決定處理。delta spec 不改。design 已在這次 ingest 更新：Open Questions 第三項的觸發條件加上「重新查證既有供應商」。
 
-- [ ] 9.1 手冊與 README 讓下一家供應商也照著做涵蓋測試，並把各個義務的入口接起來。以下各點都在 `docs/adding-a-provider.md`，最後一點在 `README.md`：
+- [x] 9.1 手冊與 README 讓下一家供應商也照著做涵蓋測試，並把各個義務的入口接起來。以下各點都在 `docs/adding-a-provider.md`，最後一點在 `README.md`：
   - 第 3 章「測試」的「請求測試」那一條：寫明有自己請求內容型別的供應商，七列的範例表寫成 `private static let effortCases`，另加一個涵蓋測試，斷言範例表的等級集合等於 `Set(LKAIEffort.allCases)`，比照 `LKGeminiClientTests` 的 `effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級`。沿用另一家請求內容、spec 刻意不涵蓋每個等級的供應商（Codex 的四列）不加。
   - 第 3 章 Gemini 參考實作的檔案清單：`LKGeminiClientTests.swift` 的角色補上涵蓋測試。
   - 第 3 章「新增供應商要動的既有檔案」，effort 要重新核對的說明：加上 effort 清單「測試會失敗」那一項列出的涵蓋測試檔，新供應商加了自己的涵蓋測試後要補進去。
@@ -182,6 +182,8 @@
   - 主對話逐段對照 design 與程式審查。
   - `grep -n '涵蓋測試' docs/adding-a-provider.md` 在「測試」一節、Gemini 檔案清單、「新增供應商要動的既有檔案」與 effort 清單都有結果。
   - 第 7 章每列的欄數和表頭相同。
+
+  驗證紀錄（2026-12-06）：sonnet-xhigh-implementer 實作，主對話以 word diff 逐點對照本任務的八點、design 與程式，八點都已寫入且正確。`grep -n '涵蓋測試' docs/adding-a-provider.md` 在第 54、56 行（effort 清單）、第 73 行（Gemini 檔案清單）、第 84 行（新增供應商要動的既有檔案）與第 173 行（「測試」一節）有結果；`下一家核對` 沒有結果。第 7 章 49 列都是 5 個 `|`，第 4 章 31 列都是 6 個 `|`，和各自的表頭相同。
 - [ ] 9.2 [after: 9.1] 整體檢查與第四輪審查：
   - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
   - 第四輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 9 節的改動，以及它和整份手冊、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
