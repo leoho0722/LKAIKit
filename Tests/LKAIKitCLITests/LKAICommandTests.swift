@@ -207,6 +207,24 @@ struct LKAICommandTests {
         }
     }
 
+    // spectra-scenario: cli-chat / Describe the Codex value in the help
+    /// 驗證兩種輸出語言的說明，都寫明 codex 的值是 Codex CLI 的 `auth.json` 中的 `tokens.access_token`
+    ///
+    /// - Parameter language: 輸出語言
+    @Test(arguments: LKAIOutputLanguage.allCases)
+    func helpMessage_各輸出語言_說明寫明codex的值是tokensAccessToken(language: LKAIOutputLanguage) {
+        // Given
+        let expectedText = "tokens.access_token"
+
+        // When
+        let message = LKAIOutputLanguage.$current.withValue(language) {
+            LKAICommand.helpMessage(columns: LKAICommandTestSupport.helpColumns)
+        }
+
+        // Then
+        #expect(message.contains(expectedText))
+    }
+
     // spectra-scenario: cli-chat / Name the alternatives in the prompt help
     // spectra-scenario: cli-chat / Name the alternatives in the prompt help / help languages
     /// 驗證兩種輸出語言的說明，都含 `--prompt` 的說明，而且那則說明寫明 `--prompt=` 與 `--prompt-file`
