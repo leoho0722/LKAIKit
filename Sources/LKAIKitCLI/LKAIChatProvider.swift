@@ -22,6 +22,9 @@ enum LKAIChatProvider: String, CaseIterable, Sendable {
 
     /// Google Gemini；`--provider` 的值是 `google`
     case google
+
+    /// Codex，金鑰是 ChatGPT 登入的 access token；`--provider` 的值是 `codex`
+    case codex
 }
 
 // MARK: - Computed Properties
@@ -41,6 +44,9 @@ extension LKAIChatProvider {
 
         case .google:
             "LKAI_GEMINI_API_KEY"
+
+        case .codex:
+            "LKAI_CODEX_ACCESS_TOKEN"
         }
     }
 }
@@ -55,7 +61,7 @@ extension LKAIChatProvider {
     ///   - apiKey: API 金鑰的原始值
     ///   - urlSession: 實際送出請求的 `URLSession`，逾時與連線設定由呼叫端決定
     /// - Returns: 對應供應商的 client；除了金鑰與 `URLSession`，其他設定都用預設值：
-    ///   Anthropic 不開拒答備援，OpenAI 與 Gemini 不保存回應
+    ///   Anthropic 不開拒答備援，OpenAI、Gemini 與 Codex 不保存回應
     func makeClient(apiKey: String, urlSession: URLSession) -> any LKAIChatClientProtocol {
         switch self {
         case .anthropic:
@@ -66,6 +72,9 @@ extension LKAIChatProvider {
 
         case .google:
             LKGeminiClient(apiKey: apiKey, urlSession: urlSession)
+
+        case .codex:
+            LKOpenAICodexClient(accessToken: apiKey, urlSession: urlSession)
         }
     }
 }

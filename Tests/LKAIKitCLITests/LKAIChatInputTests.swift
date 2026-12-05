@@ -295,7 +295,7 @@ struct LKAIChatInputTests {
     }
 
     // spectra-scenario: cli-chat / Read the environment variable of the selected provider
-    /// 驗證沒給 `--apiKey` 時，讀的是所選供應商的環境變數：三個環境變數同時有值而且各不相同，
+    /// 驗證沒給 `--apiKey` 時，讀的是所選供應商的環境變數：四個環境變數同時有值而且各不相同，
     /// 取到的是該供應商的那一個
     ///
     /// - Parameters:
@@ -305,6 +305,7 @@ struct LKAIChatInputTests {
         (.anthropic, "key-anthropic"),
         (.openai, "key-openai"),
         (.google, "key-gemini"),
+        (.codex, "key-codex"),
     ] as [(LKAIChatProvider, String)])
     func init_沒給apiKey_讀所選供應商的環境變數(
         provider: LKAIChatProvider,
@@ -315,6 +316,7 @@ struct LKAIChatInputTests {
             "LKAI_ANTHROPIC_API_KEY": "key-anthropic",
             "LKAI_OPENAI_API_KEY": "key-openai",
             "LKAI_GEMINI_API_KEY": "key-gemini",
+            "LKAI_CODEX_ACCESS_TOKEN": "key-codex",
         ]
         let arguments = InputArguments(provider: provider, apiKey: nil, environment: environment)
 
@@ -360,7 +362,7 @@ struct LKAIChatInputTests {
     ///
     /// - Parameter testCase: 一列範例：只破壞一條規則的輸入、預期的錯誤，以及訊息要含有的詞
     /// - Note: 範例表的十條規則各有一列，其他是多加的列：空字串的模型、提示詞是空字串時仍算
-    ///   「兩個都給」、輸出上限與逾時為負數，以及另外兩家供應商缺少金鑰時，訊息要寫出各自的環境變數
+    ///   「兩個都給」、輸出上限與逾時為負數，以及另外三家供應商缺少金鑰時，訊息要寫出各自的環境變數
     @Test(arguments: [
         RuleCase(
             arguments: InputArguments(provider: nil),
@@ -444,6 +446,11 @@ struct LKAIChatInputTests {
             arguments: InputArguments(provider: .google, apiKey: nil),
             expectedError: .missingAPIKey(environmentName: "LKAI_GEMINI_API_KEY"),
             expectedTokens: ["--apiKey", "LKAI_GEMINI_API_KEY"]
+        ),
+        RuleCase(
+            arguments: InputArguments(provider: .codex, apiKey: nil),
+            expectedError: .missingAPIKey(environmentName: "LKAI_CODEX_ACCESS_TOKEN"),
+            expectedTokens: ["--apiKey", "LKAI_CODEX_ACCESS_TOKEN"]
         ),
     ])
     func init_違反一條規則_丟出該規則的錯誤且訊息含指定的詞(testCase: RuleCase) throws {
