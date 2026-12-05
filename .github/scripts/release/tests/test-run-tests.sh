@@ -4,9 +4,9 @@
 # 由 run-tests.sh 載入，不單獨執行。
 #
 # run-tests.sh 在每個測試函式開始前呼叫 clear_test_environment，清掉供應商的憑證變數。
-# 這裡的測試函式確認：函式開始時，LKAI_OPENAI_API_KEY 與 LKAI_CODEX_ACCESS_TOKEN 都沒有設定。
-# CI 沒有設定這兩個變數，所以這個測試在 CI 一定通過；要在設定了這兩個變數的 shell 執行，才看得出
-# 清除規則有沒有作用，例如：
+# test_provider_credentials_are_not_set_inside_a_test_function 確認：函式開始時，
+# LKAI_OPENAI_API_KEY 與 LKAI_CODEX_ACCESS_TOKEN 都沒有設定。CI 沒有設定這兩個變數，所以它在 CI
+# 一定通過；要在設定了這兩個變數的 shell 執行，才看得出清除規則有沒有作用，例如：
 #   LKAI_OPENAI_API_KEY=stale-value LKAI_CODEX_ACCESS_TOKEN=stale-value \
 #     bash .github/scripts/release/tests/run-tests.sh
 #
