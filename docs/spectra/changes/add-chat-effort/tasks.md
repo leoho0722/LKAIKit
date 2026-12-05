@@ -246,8 +246,30 @@
   - 第 7 章每列都是 5 個 `|`，第 4 章每列都是 6 個 `|`，和各自的表頭相同。
 
   驗證紀錄（2026-12-06）：sonnet-xhigh-implementer 實作，只改 `docs/adding-a-provider.md`。主對話以字元層級的 diff 逐點對照本任務的四點，都已寫入且正確，沒有動到其他段落；反向義務的前提句寫成「某家不以 400 拒絕不支援的等級（改成無聲換值或忽略），或新供應商沒有 effort 欄位時，不能因此把那家沒被拒絕或根本送不出的等級算成『沒有實測被拒絕』而放進子集」，兩種情形都導向第 7 章那一列。`grep -n '新供應商沒有 effort 欄位'` 在窮舉 `switch` 那一條、「不支援的等級照原樣送出」那一條、反向義務、第 4 章「effort」一列與第 7 章那一列都有結果；`不再以 400` 沒有結果，反向義務那一條沒有「四家」；第 7 章 49 列都是 5 個 `|`，第 4 章 31 列都是 6 個 `|`。
-- [ ] 11.2 [after: 11.1] 整體檢查與第六輪審查：
+- [x] 11.2 [after: 11.1] 整體檢查與第六輪審查：
   - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
   - 第六輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 11 節的改動（包括這次 ingest 對 design 的修改），以及它和整份手冊、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
 
   驗證：把指令與結果、第六輪審查的結論記在本任務下方。
+
+  執行紀錄（2026-12-06）：整體檢查：清掉四個憑證變數執行 `swift test`，退出碼 0，319 個測試全部通過（其中 4 個是既有的 known issue），實際 API 測試略過；release tests 144 個全部通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 是 annotated 44、missing 0。第六輪審查：`/spectra-review` 沒有發現；fable-arch-reviewer 沒有發現問題，五種情境的路徑都通，只有 1 則附註；opus-xhigh-reviewer 2 項 Suggestion，其中一項和 fable 的附註相同。都沒有 Critical 與 Warning、都只涉及文件。主對話逐項打開原文核對，屬實：本節開頭說 design「範圍內」補上的項目「和 proposal 的影響清單一致」，但 proposal 的 Modified 沒有列 `LKAnthropicClient.swift` 與 `LKAICommandTestSupport.swift`（兩者都在 8.3 改了說明）；反向義務叫讀者到第 7 章看子集怎麼算，第 7 章那一列與 design Open Questions 第三項「到時一起決定」的事項卻沒有子集。fable 認為後者的結構可以接受，依使用者「全部修正」的決定照樣處理。合併後的修正列在第 12 節。
+
+## 12. 第六輪審查的修正
+
+來源：2026-12-06 第六輪審查的三份報告。`/spectra-review` 與 fable-arch-reviewer 都沒有發現問題，fable 有 1 則附註；opus-xhigh-reviewer 有 2 項 Suggestion，其中一項和 fable 的附註相同。三份都沒有 Critical 與 Warning，程式與測試也沒有問題，要改的全是文件的文字。主對話已逐項打開原文核對，確認屬實，依使用者「全部修正」的決定處理。delta spec 不改。proposal 與 design 已在這次 ingest 更新：
+
+- proposal 的 Impact「Modified」補上 `Sources/LKAIAnthropic/LKAnthropicClient.swift`（型別說明）與 `Tests/LKAIKitCLITests/LKAICommandTestSupport.swift`（`helpColumns` 的說明），兩者都在 8.3 改過。第 11 節開頭「和 proposal 的影響清單一致」那一句，經這次補上才成立。
+- design「範圍內」改成「三個請求內容型別、`LKAnthropicClient` 的說明」，避免讀成請求內容型別只改了說明；README 改成「範例、說明與選項表」，和 proposal 同義。
+- design Open Questions 第三項「到時一起決定」的事項補上第四件：跨供應商的子集怎麼導出（這家算不算進「各家」），以及 `LKAIEffort.swift` 型別說明與 `README.md` 中子集的那一句怎麼寫。手冊第 3 章的反向義務把「子集怎麼算」交給第 7 章那一列，那一列和 design 卻沒有列出子集。
+
+- [ ] 12.1 手冊第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列「到時一起決定」的事項補上子集，和 design Open Questions 第三項一字一致：在「`LKAIEffort` 是否還夠用」之後接「，以及跨供應商的子集怎麼導出（這家算不算進「各家」）、`LKAIEffort.swift` 型別說明與 `README.md` 中子集的那一句怎麼寫」。只改 `docs/adding-a-provider.md` 的這一格，項目名稱與其他欄不改。
+
+  驗證：
+  - 主對話對照 design Open Questions 第三項審查。
+  - `grep -c '跨供應商的子集怎麼導出' docs/adding-a-provider.md` 是 1，`docs/spectra/changes/add-chat-effort/design.md` 也是 1，兩處「到時一起決定」之後的文字相同。
+  - 第 7 章每列都是 5 個 `|`，和表頭相同。
+- [ ] 12.2 [after: 12.1] 整體檢查與第七輪審查：
+  - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
+  - 第七輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 12 節的改動（包括這次 ingest 對 proposal 與 design 的修改），以及它和整份手冊、proposal、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
+
+  驗證：把指令與結果、第七輪審查的結論記在本任務下方。
