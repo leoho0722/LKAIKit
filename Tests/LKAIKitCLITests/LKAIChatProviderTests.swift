@@ -11,7 +11,8 @@ import Testing
 
 @testable import LKAIKitCLI
 
-/// `LKAIChatProvider` 的單元測試：`--provider` 的值、對應的 client，以及讀取金鑰的環境變數名稱
+/// `LKAIChatProvider` 的單元測試：`--provider` 的值、對應的 client、讀取金鑰的環境變數名稱，
+/// 以及金鑰的檢查
 struct LKAIChatProviderTests {
 
     // spectra-scenario: cli-chat / Map the provider to its client
@@ -60,6 +61,113 @@ struct LKAIChatProviderTests {
         #expect(!description.contains(apiKey))
     }
 
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token / access token expiry
+    /// 驗證只有供應商是 codex，而且 access token 的到期時間不晚於 `now`（剛好相等也算）時，
+    /// 丟出帶到期時間的 `expiredCodexAccessToken`；其他供應商，以及沒到期或沒有到期時間的
+    /// codex token，都不丟出
+    ///
+    /// - Parameter testCase: 一列範例：供應商、token 與 `now`，以及預期丟出的錯誤
+    /// - Note: 四家供應商各搭配三種 token 共 12 列，再加一列 codex 的 `exp` 剛好等於 `now`
+    /// - Note: token 的 `exp` 是 1（1970-01-01T00:00:01Z）與 4102444800（2100-01-01T00:00:00Z），
+    ///   `now` 固定在兩者之間，結果不受執行時間影響
+    /// - Note: 期望的到期時間寫字面值，不用受測的程式算出來
+    @Test(arguments: [
+        CredentialCase(
+            provider: .anthropic,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .anthropic,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .anthropic,
+            token: "codex-test-token",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .openai,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .openai,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .openai,
+            token: "codex-test-token",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .google,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .google,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .google,
+            token: "codex-test-token",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .codex,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: .expiredCodexAccessToken(expiration: Date(timeIntervalSince1970: 1))
+        ),
+        CredentialCase(
+            provider: .codex,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .codex,
+            token: "codex-test-token",
+            now: Date(timeIntervalSince1970: 1_000_000_000),
+            expectedError: nil
+        ),
+        CredentialCase(
+            provider: .codex,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
+            now: Date(timeIntervalSince1970: 1),
+            expectedError: .expiredCodexAccessToken(expiration: Date(timeIntervalSince1970: 1))
+        ),
+    ])
+    func validateCredential_供應商與token的到期時間_只有codex不晚於now的被拒絕(testCase: CredentialCase) {
+        // Given
+        let credential = LKAIAPIKey(testCase.token)
+        var actualError: LKAIChatInputError?
+
+        // When
+        do {
+            try testCase.provider.validateCredential(credential, now: testCase.now)
+        } catch {
+            actualError = error
+        }
+
+        // Then
+        #expect(actualError == testCase.expectedError)
+    }
+
     // spectra-scenario: cli-chat / Read the environment variable of the selected provider
     // spectra-scenario: cli-chat / Read the environment variable of the selected provider / environment variables
     /// 驗證每個供應商讀取金鑰的環境變數名稱，與範例表「environment variables」逐字相同
@@ -85,6 +193,28 @@ struct LKAIChatProviderTests {
 
         // Then
         #expect(actualName == expectedName)
+    }
+
+    /// 驗證每個供應商讀取金鑰的環境變數名稱，不是符合 `LKAI_<大寫英文名稱>_API_KEY`，
+    /// 就是在測試內的例外清單裡；新增供應商而名稱不符合樣式時，用這個測試提醒要補的地方
+    ///
+    /// - Parameter provider: 供應商
+    /// - Note: 例外清單目前只有 `LKAI_CODEX_ACCESS_TOKEN`，它是 access token，不是 API 金鑰
+    /// - Note: 加入例外清單的名稱，要同步修改 `.github/scripts/release/tests/run-tests.sh` 的
+    ///   `clear_test_environment`，以及 continuous-integration、release-automation 兩份 spec 的
+    ///   憑證規則：它們以 `LKAI_*_API_KEY` 樣式加上逐一列出的例外，清除或禁止設定憑證
+    @Test(arguments: LKAIChatProvider.allCases)
+    func apiKeyEnvironmentName_各供應商_符合命名樣式或在例外清單中(provider: LKAIChatProvider) {
+        // Given
+        let pattern = /^LKAI_[A-Z]+_API_KEY$/
+        let exceptions = ["LKAI_CODEX_ACCESS_TOKEN"]
+
+        // When
+        let name = provider.apiKeyEnvironmentName
+
+        // Then
+        let isAllowed = name.wholeMatch(of: pattern) != nil || exceptions.contains(name)
+        #expect(isAllowed, "\(name) 不符合 LKAI_<名稱>_API_KEY；加入例外清單時，要一併修改 run-tests.sh 與兩份 spec")
     }
 
     /// 驗證行程測試的環境移除每個供應商讀取金鑰的環境變數：移除後不含任何一家的變數，
@@ -177,6 +307,22 @@ extension LKAIChatProviderTests {
 
         /// 預期的 `String(describing:)` 結果
         let expectedDescription: String
+    }
+
+    /// 檢查金鑰的一列範例：供應商、金鑰與目前時間，以及預期丟出的錯誤
+    struct CredentialCase: Sendable {
+
+        /// 要檢查金鑰的供應商
+        let provider: LKAIChatProvider
+
+        /// 要檢查的金鑰文字，可能是 JWT，也可能是任意字串
+        let token: String
+
+        /// 判斷有沒有到期的目前時間
+        let now: Date
+
+        /// 預期丟出的錯誤；預期不丟出時為 nil
+        let expectedError: LKAIChatInputError?
     }
 
     /// `rawValue` 轉換的一列範例：`--provider` 的值，以及預期的供應商
