@@ -230,7 +230,7 @@
 
 來源：2026-12-06 第五輪審查的三份報告。`/spectra-review` 沒有發現問題；opus-xhigh-reviewer 有 2 項 Suggestion；fable-arch-reviewer 有 2 項 Suggestion 與 1 則附註。三份都沒有 Critical 與 Warning，程式與測試也沒有問題，要改的全是文件的文字。兩份的第一項是同一句：第 10 節把「新供應商沒有 effort 欄位」補進第 4 章、第 7 章與 design，第 3 章指向第 7 章的那一句沒有跟上。主對話已逐項打開原文核對；fable 附註中「proposal 的影響清單也漏列」不成立，其餘屬實，依使用者「全部修正」的決定處理。delta spec 不改。design 已在這次 ingest 更新一處：Implementation Contract 的「範圍內」補上 `LKAnthropicClient` 的說明、手冊第 5 章與第 7 章、`AGENTS.md`，和 proposal 的影響清單一致。
 
-- [ ] 11.1 手冊第 3 章 effort 那一條的觸發條件與同步範圍，和第 4 章、第 7 章一致。以下各點都在 `docs/adding-a-provider.md`，`README.md` 不改：
+- [x] 11.1 手冊第 3 章 effort 那一條的觸發條件與同步範圍，和第 4 章、第 7 章一致。以下各點都在 `docs/adding-a-provider.md`，`README.md` 不改：
   - 「不支援的等級照原樣送出」那一條的結尾：條件改成和第 4 章「effort」一列的註記同一組、同一順序：「服務不拒絕不支援的等級、等級名稱由模型自訂，或新供應商沒有 effort 欄位時」；後半寫明不在 client 擋下、換值或自行略過，先看第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列。項目名稱不改。
   - 「每家的請求內容型別以窮舉的 `switch` 把 `LKAIEffort` 對應成自己的欄位值」那一條的「新增供應商時，在自己的請求內容型別照這個做法對應」之後補一句：新供應商沒有 effort 欄位時，不自己做一個對應或略過，先看第 7 章同一列。
   - 反向義務（「跨供應商可用的子集是從第 4 章『effort』一列導出的摘要」那一條）：
@@ -244,6 +244,8 @@
   - `grep -n '新供應商沒有 effort 欄位' docs/adding-a-provider.md` 在第 3 章「不支援的等級照原樣送出」那一條、窮舉 `switch` 那一條、反向義務、第 4 章「effort」一列與第 7 章那一列都有結果。
   - `grep -n '不再以 400' docs/adding-a-provider.md` 沒有結果；反向義務那一條沒有「四家都實測接受」。
   - 第 7 章每列都是 5 個 `|`，第 4 章每列都是 6 個 `|`，和各自的表頭相同。
+
+  驗證紀錄（2026-12-06）：sonnet-xhigh-implementer 實作，只改 `docs/adding-a-provider.md`。主對話以字元層級的 diff 逐點對照本任務的四點，都已寫入且正確，沒有動到其他段落；反向義務的前提句寫成「某家不以 400 拒絕不支援的等級（改成無聲換值或忽略），或新供應商沒有 effort 欄位時，不能因此把那家沒被拒絕或根本送不出的等級算成『沒有實測被拒絕』而放進子集」，兩種情形都導向第 7 章那一列。`grep -n '新供應商沒有 effort 欄位'` 在窮舉 `switch` 那一條、「不支援的等級照原樣送出」那一條、反向義務、第 4 章「effort」一列與第 7 章那一列都有結果；`不再以 400` 沒有結果，反向義務那一條沒有「四家」；第 7 章 49 列都是 5 個 `|`，第 4 章 31 列都是 6 個 `|`。
 - [ ] 11.2 [after: 11.1] 整體檢查與第六輪審查：
   - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
   - 第六輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 11 節的改動（包括這次 ingest 對 design 的修改），以及它和整份手冊、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
