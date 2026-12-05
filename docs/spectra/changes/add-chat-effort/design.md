@@ -93,7 +93,7 @@ client 不維護「這家接受哪些等級」的清單：App 選的等級一律
 `LKAnthropicMessagesRequestBody` 新增 `outputConfig`，編碼成 `"output_config": {"effort": <等級>}`；`effort` 為 nil 時沒有 `output_config` 這個鍵。不送 `thinking`，也不加 `anthropic-beta` 標頭：effort 是 GA 功能。
 
 - effort 控制的是思考深度與整體的 token 用量，不必另外開啟 thinking；要不要思考由模型的預設決定（Claude Opus 5.5 不送 `thinking` 時以 adaptive 執行）。`thinking` 的設定依模型差異很大（Claude Opus 5.5 不能關閉，Claude Sonnet 5.5 要用 `between_tools`），不在這個 change 的範圍。
-- `output_config` 與拒答備援的 `fallbacks` 是不同的欄位，可以同時出現，彼此不影響。
+- `output_config` 與拒答備援的 `fallbacks` 是不同的欄位，可以同時出現，編碼上互不影響；兩者同時使用沒有實測：服務切到備援模型時，若該模型不支援請求的等級會怎樣，沒有測過（`docs/adding-a-provider.md` 第 4 章「effort」一列）。
 
 ### Responses API 的請求內容加上 reasoning.effort
 
@@ -136,7 +136,7 @@ client 不維護「這家接受哪些等級」的清單：App 選的等級一律
 
 四個實際 API 測試的 suite 各加一個測試函式，以既有的模型與 `effort: .low` 送出非串流請求，檢查以完成結束、文字不為空：`LKAnthropicClientLiveTests`（`claude-opus-5-5`）、`LKOpenAIClientLiveTests`（`gpt-6-luna`）、`LKGeminiClientLiveTests`（`gemini-3.5-flash-lite`）、`LKOpenAICodexClientLiveTests`（`gpt-6-luna`）。
 
-- `low` 是四個模型都支援的等級：Claude Opus 5.5 支援 `low` 到 `max`，`gemini-3.5-flash-lite` 支援 `minimal` 到 `high`，`gpt-6-luna` 在 OpenAI 與 Codex 都實測接受 `minimal` 以外的六個等級，`low` 在其中。
+- `low` 是四個模型都接受的等級：Anthropic 的錯誤訊息列出 `low` 到 `max`（實測用 `claude-haiku-5-5`，`low` 實測接受）；`gemini-3.5-flash-lite` 的錯誤訊息列出 `minimal` 到 `xhigh`，實測接受 `low`、拒絕 `xhigh`；`gpt-6-luna` 在 OpenAI 與 Codex 都實測接受 `minimal` 以外的六個等級，`low` 在其中。Anthropic 與 Gemini 實測接受的只有 `low`。
 - 只測非串流：請求內容和串流相同（兩者都送 `stream: true`），多一個串流測試只是多一次費用。
 - 執行方式依 `docs/adding-a-provider.md` 第 3 章「測試」那一節，主對話以 Keychain 的金鑰與 `auth.json` 的 access token 執行。
 
@@ -191,12 +191,13 @@ Anthropic 與 OpenAI 的欄位值是物件（`output_config`、`reasoning`），
 ## Risks / Trade-offs
 
 - [App 選了不支援的等級，要多一次網路往返才知道] → 服務的訊息多半列出可用的值（Gemini 拒絕 `xhigh` 時沒有列出）；`LKAIEffort` 的說明寫明支援依供應商與模型而定、跨供應商可用的等級，並指向 `docs/adding-a-provider.md` 第 4 章「effort」一列的各家可用值。
-- [同一個請求換供應商或模型時可能變成無效請求] → 2026-12-05 查證時，四家都列為可用、也沒有實測被拒絕的只有 `low`、`medium`、`high`，四家都實際送過的只有 `low`；其他等級都有供應商或模型不接受：`none` 被 Anthropic 與 Gemini 拒絕，`minimal` 被 Anthropic 與 `gpt-6-luna`（OpenAI 與 Codex）拒絕，`xhigh` 被 `gemini-3.5-flash-lite` 拒絕，Gemini 的錯誤訊息列出的值不含 `max`。`LKAIEffort` 的說明與 README 寫出這個跨供應商的子集，App 要在換供應商時保留等級，就選這三個之一。服務拒絕時 App 只收到一般的 `.invalidRequest`，程式分不出是 effort 被拒絕，見 Open Questions。
+- [同一個請求換供應商或模型時可能變成無效請求] → 2026-12-05 查證時，四家都列為可用、也沒有實測被拒絕的只有 `low`、`medium`、`high`，其中四家都實測接受的只有 `low`；其他等級都有供應商或模型不接受：`none` 被 Anthropic 與 Gemini 拒絕，`minimal` 被 Anthropic 與 `gpt-6-luna`（OpenAI 與 Codex）拒絕，`xhigh` 被 `gemini-3.5-flash-lite` 拒絕，Gemini 的錯誤訊息列出的值不含 `max`。`LKAIEffort` 的說明與 README 寫出這個跨供應商的子集，App 要在換供應商時保留等級，就選這三個之一。這個子集是從 `docs/adding-a-provider.md` 第 4 章「effort」一列導出的摘要，新增供應商或重新查證時要重新導出，同步的地方記在手冊第 3 章。服務拒絕時 App 只收到一般的 `.invalidRequest`，程式分不出是 effort 被拒絕，見 Open Questions。
 - [Swift 的 case 名稱 `noReasoning` 和送出的 `none` 不同，讀程式的人要多對照一次] → `LKAIEffort` 與 case 的說明寫出 raw value 與改名的原因。
 - [較高的 effort 會用掉更多輸出 token，可能先撞到 `maxOutputTokens`] → 照現有的規則回報 `.maxOutputTokens`；`LKAIChatRequest.effort` 的說明提醒思考與推理的 token 算在輸出上限內。
 - [供應商日後改名或移除某個等級] → 各家的 `switch` 是那一家欄位值的唯一來源，只改那一家的對應與 spec，不動 `LKAIEffort`。
 
 ## Open Questions
 
-- 服務拒絕 effort 時，App 無法以程式判斷：拒絕時 App 收到的是一般的 `.invalidRequest(message:)`，和其他無效請求是同一個 case，只能讀訊息文字。現在不加專屬的 `LKAIError` case：只有 OpenAI 與 Codex 的錯誤本文有 `param: reasoning.effort`，Anthropic 與 Gemini 只有訊息文字，判斷要比對文字，服務改字就會失效。觸發條件：App 需要在被拒絕時自動降級，或向使用者提示可用的等級。記在 `docs/adding-a-provider.md` 第 7 章。
+- 服務拒絕 effort 時，App 無法以程式判斷：拒絕時 App 收到的是一般的 `.invalidRequest(message:)`，和其他無效請求是同一個 case，只能讀訊息文字。現在不加專屬的 `LKAIError` case：只有 OpenAI 與 Codex 的錯誤本文有 `param: reasoning.effort`，Anthropic 與 Gemini 只有訊息文字，判斷要比對文字，服務改字就會失效。觸發條件：App 需要在被拒絕時自動降級，或向使用者提示可用的等級。兩個觸發條件導向不同的解法：自動降級要的是可辨識的錯誤；提示可用的等級要的是清單，會重開決策「不支援的等級照原樣送出，由服務拒絕」中 client 不維護清單的部分。遷移也有代價：依 API 演進規則，`.invalidRequest(message:)` 不能加 associated value，只能新增 case，同一種失敗改報新的 case，對已經比對 `.invalidRequest` 的 App 是行為變更。記在 `docs/adding-a-provider.md` 第 7 章。
 - effort 以外的思考設定之後放在哪裡：不送 `thinking` 時，Claude Opus 4.8／4.7 不思考（Context，依 Claude API 參考資料），effort 在這些模型上只影響 token 用量。要讓它們思考需要 `thinking` 設定，而兩個位置都有代價：放 client（比照 `LKAnthropicRefusalFallback`）會撞上「依模型而定」，也就是 effort 放在請求、不放 client 的理由；放 `LKAIChatRequest` 是為單一供應商的格式修改共用公開型別（API 演進規則）。觸發條件：App 要讓這類模型思考。記在 `docs/adding-a-provider.md` 第 7 章。
+- 服務不拒絕不支援的等級，或等級名稱由模型自訂：決策「不支援的等級照原樣送出，由服務拒絕」假設服務會以 400 拒絕。2026-12-05 以 Context7 查 Ollama 官方文件（`docs/capabilities/thinking.mdx`、`docs/api/anthropic-compatibility.mdx`、`docs/api/openai-compatibility.mdx`，只有文件、沒有實測）：`think` 可以是 boolean 或字串，字串值由模型自訂、以 `/api/show` 查詢；模型以 metadata 解析等級時，不支援的名稱改用模型的預設值，不拒絕；沒有 metadata 的模型，Anthropic 相容端點把 `xhigh` 對應成 `high`，OpenAI 相容端點把 `minimal` 對應成 `low`、`xhigh` 對應成 `max`。這類供應商照原樣送出時，App 設的等級會被無聲忽略，收不到 `.invalidRequest`；要在 client 擋下又違反 chat-client 的「A chat client SHALL NOT reject a request because of its effort level」；模型自訂的名稱也放不進固定 case 的 enum。觸發條件：下一家核對 `docs/adding-a-provider.md` 第 4 章「effort」一列時，發現服務不拒絕不支援的等級，或等級名稱由模型自訂；到時一起決定 chat-client 的 SHALL NOT 要不要加條件、對應不到的等級怎麼處理、`LKAIEffort` 是否還夠用。記在 `docs/adding-a-provider.md` 第 7 章。
