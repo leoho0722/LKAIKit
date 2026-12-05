@@ -112,5 +112,6 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 ## 改之前先讀
 
 - 新增供應商，或修改 chat-client spec、任一供應商 spec、`LKAICore` 的共同流程、`lkai`：開始前讀 `docs/adding-a-provider.md`，封存前把新的查證結果與決定更新回去。
+- 修改 `LKAIOpenAI` 中與 Codex 共用的四個型別（`LKOpenAIResponsesRequestBody`、`LKOpenAIStreamEvent`、`LKOpenAIStreamState`、`LKOpenAIErrorBody`）：開始前讀 `docs/adding-a-provider.md` 第 3 章「沿用那一家的實作」那一條的反向義務，Codex 沒有自己的一份，它們一改，Codex 的行為跟著改。
 - 修改 release-automation spec、`release.yml` 或 `.github/scripts/release/`：開始前讀 `docs/releasing.md`，封存前更新它。
 - 權威順序：spec（`docs/spectra/specs/`）優先於這兩份手冊，手冊優先於封存的 design（`docs/spectra/changes/archive/`）。
