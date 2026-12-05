@@ -305,7 +305,7 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 - owner 同意後，主對話以 `auth.json` 的 access token 執行 `LKOpenAICodexClientLiveTests` 與 `LKAICommandLiveTests` 的 codex 測試，兩者通過。
 - 改了 String Catalog 之後，說明以 `COLUMNS=80` 與兩種語言產生時都含 `tokens.access_token`。
 - `bash .github/scripts/release/tests/run-tests.sh` 通過；在設定了 `LKAI_OPENAI_API_KEY=stale-value` 與 `LKAI_CODEX_ACCESS_TOKEN=stale-value` 的 shell 執行也通過；`actionlint` 與 `shellcheck -x -s bash` 沒有問題。
-- `ci.yml` 沒有定義任何 `LKAI_` 開頭的環境變數，`git diff .github/workflows/ci.yml` 只有註解行。
+- `ci.yml` 沒有定義 `LKAI_*_API_KEY` 與 `LKAI_CODEX_ACCESS_TOKEN`，也沒有引用 repository secret（`LKAI_VERSION`、`LKAI_PATH` 是 setup action 的輸出，不是憑證）；`git diff .github/workflows/ci.yml` 只有註解行。
 - `grep -rn 'case 401, 402, 403, 429' Sources` 沒有結果；openai-provider、gemini-provider 既有錯誤測試的名稱、期望值與測試數不變。
 
 **範圍**
