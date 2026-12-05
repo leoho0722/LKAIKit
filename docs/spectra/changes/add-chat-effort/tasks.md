@@ -262,12 +262,14 @@
 - design「範圍內」改成「三個請求內容型別、`LKAnthropicClient` 的說明」，避免讀成請求內容型別只改了說明；README 改成「範例、說明與選項表」，和 proposal 同義。
 - design Open Questions 第三項「到時一起決定」的事項補上第四件：跨供應商的子集怎麼導出（這家算不算進「各家」），以及 `LKAIEffort.swift` 型別說明與 `README.md` 中子集的那一句怎麼寫。手冊第 3 章的反向義務把「子集怎麼算」交給第 7 章那一列，那一列和 design 卻沒有列出子集。
 
-- [ ] 12.1 手冊第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列「到時一起決定」的事項補上子集，和 design Open Questions 第三項一字一致：在「`LKAIEffort` 是否還夠用」之後接「，以及跨供應商的子集怎麼導出（這家算不算進「各家」）、`LKAIEffort.swift` 型別說明與 `README.md` 中子集的那一句怎麼寫」。只改 `docs/adding-a-provider.md` 的這一格，項目名稱與其他欄不改。
+- [x] 12.1 手冊第 7 章「服務不拒絕不支援的等級，或等級名稱由模型自訂」那一列「到時一起決定」的事項補上子集，和 design Open Questions 第三項一字一致：在「`LKAIEffort` 是否還夠用」之後接「，以及跨供應商的子集怎麼導出（這家算不算進「各家」）、`LKAIEffort.swift` 型別說明與 `README.md` 中子集的那一句怎麼寫」。只改 `docs/adding-a-provider.md` 的這一格，項目名稱與其他欄不改。
 
   驗證：
   - 主對話對照 design Open Questions 第三項審查。
   - `grep -c '跨供應商的子集怎麼導出' docs/adding-a-provider.md` 是 1，`docs/spectra/changes/add-chat-effort/design.md` 也是 1，兩處「到時一起決定」之後的文字相同。
   - 第 7 章每列都是 5 個 `|`，和表頭相同。
+
+  驗證紀錄（2026-12-06）：haiku-max-implementer 實作，只改 `docs/adding-a-provider.md` 第 7 章那一格。主對話以字元層級的 diff 確認只在「`LKAIEffort` 是否還夠用」之後加上指定的文字；`grep -c '跨供應商的子集怎麼導出'` 在手冊與 design 都是 1，兩處「到時一起決定」之後的文字（去掉表格格尾的空白）相同；第 7 章 49 列都是 5 個 `|`。
 - [ ] 12.2 [after: 12.1] 整體檢查與第七輪審查：
   - 整體檢查：`swift test` 通過；`spectra validate add-chat-effort` 通過；`spectra coverage add-chat-effort` 沒有缺漏。
   - 第七輪審查：同時執行 `/spectra-review add-chat-effort`，並交給 opus-xhigh-reviewer 與 fable-arch-reviewer，範圍是第 12 節的改動（包括這次 ingest 對 proposal 與 design 的修改），以及它和整份手冊、proposal、design 是否一致。有問題時依同樣的流程新增修正任務，全部修完才封存。
