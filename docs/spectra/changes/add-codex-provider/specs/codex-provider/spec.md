@@ -1,0 +1,154 @@
+## Purpose
+
+The codex-provider capability defines how `LKOpenAICodexClient` fulfils the chat-client contract against the Codex Responses endpoint with a ChatGPT access token taken from the `auth.json` of the Codex CLI: the HTTP request it sends, what it reads from the access token, how it maps streamed events and errors, how it keeps the token out of diagnostic output, and that it stays available only inside the LKAIKit package, for `lkai` in CI and not for apps.
+
+## ADDED Requirements
+
+### Requirement: Codex Responses request
+
+`LKOpenAICodexClient` SHALL send every chat call, streaming or non-streaming, as exactly one POST request to `https://chatgpt.com/backend-api/codex/responses`, and SHALL NOT send any other HTTP request, so it never refreshes the access token. The request SHALL carry the header `Authorization` set to `Bearer ` followed by the configured access token and the header `content-type` set to `application/json`. When the access token yields an account ID as the access token requirement defines, the request SHALL also carry the header `chatgpt-account-id` set to that account ID; otherwise it SHALL NOT carry that header. The request SHALL NOT carry the headers `originator`, `version`, `session-id`, or `OpenAI-Beta`. The JSON body SHALL be the body that the openai-provider capability's "Responses API request" requirement defines for the same chat request with response storage disabled, so it always carries `"store": false`, carries `instructions` only when the request has a system prompt, and carries the maximum number of output tokens unchanged.
+
+#### Scenario: Send a request with a system prompt
+
+- **GIVEN** an `LKOpenAICodexClient` configured with the access token `codex-test-token`
+- **WHEN** it sends a request with the model `gpt-6-luna`, the system prompt "Be brief.", the maximum output tokens 1024, and one user message "Hi"
+- **THEN** the recorded requests are exactly one POST to `https://chatgpt.com/backend-api/codex/responses`
+- **AND** its headers include `Authorization: Bearer codex-test-token` and `content-type: application/json`
+- **AND** its headers include none of `chatgpt-account-id`, `originator`, `version`, `session-id`, and `OpenAI-Beta`
+- **AND** its body, compared as a JSON value, equals `{"model":"gpt-6-luna","instructions":"Be brief.","input":[{"role":"user","content":"Hi"}],"max_output_tokens":1024,"stream":true,"store":false}`
+
+#### Scenario: Send the conversation without a system prompt
+
+- **GIVEN** an `LKOpenAICodexClient` configured with the access token `codex-test-token`
+- **WHEN** it sends a request without a system prompt whose messages are the user message "Hi", the assistant message "Hello!", and the user message "How are you?", with the maximum output tokens 8
+- **THEN** the recorded JSON body has no `instructions` key
+- **AND** its `input` equals `[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello!"},{"role":"user","content":"How are you?"}]`
+- **AND** its `max_output_tokens` equals 8 and its `store` is the JSON boolean `false`
+
+#### Scenario: Send the account ID read from the access token
+
+- **GIVEN** an `LKOpenAICodexClient` configured with an access token
+- **WHEN** it sends a request
+- **THEN** the recorded `chatgpt-account-id` header matches the expected value for that token
+
+##### Example: account ID header
+
+| Access token | `chatgpt-account-id` header |
+| ------------ | --------------------------- |
+| `eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDAsImh0dHBzOi8vYXBpLm9wZW5haS5jb20vYXV0aCI6eyJjaGF0Z3B0X2FjY291bnRfaWQiOiJhY2N0LXRlc3QtMTIzIn19.c2ln` (payload `{"exp":4102444800,"https://api.openai.com/auth":{"chatgpt_account_id":"acct-test-123"}}`) | `acct-test-123` |
+| `eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln` (payload `{"exp":4102444800}`) | absent |
+| `codex-test-token` | absent |
+
+### Requirement: Access token claims
+
+`LKOpenAICodexAccessToken` SHALL read two values from an access token without validating its signature: the expiration, which is the payload's `exp` number interpreted as seconds since 1970-01-01T00:00:00Z, and the account ID, which is the `chatgpt_account_id` string inside the payload's `https://api.openai.com/auth` object. The payload SHALL be the second of the three parts that the token splits into at `.`, decoded as base64url without padding and then as a JSON object. When the token does not split into three parts, the payload cannot be decoded, or a value is absent or of another JSON type, that value SHALL be absent, and reading the token SHALL NOT fail. `String(describing:)`, `String(reflecting:)`, and `dump(_:)` of an `LKOpenAICodexAccessToken` SHALL contain neither the token nor the account ID.
+
+#### Scenario: Read the expiration and the account ID
+
+- **GIVEN** an access token
+- **WHEN** `LKOpenAICodexAccessToken` reads it
+- **THEN** its expiration and account ID are the expected values
+
+##### Example: access tokens
+
+| Access token | Expiration | Account ID |
+| ------------ | ---------- | ---------- |
+| `eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDAsImh0dHBzOi8vYXBpLm9wZW5haS5jb20vYXV0aCI6eyJjaGF0Z3B0X2FjY291bnRfaWQiOiJhY2N0LXRlc3QtMTIzIn19.c2ln` | 2100-01-01T00:00:00Z | `acct-test-123` |
+| `eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln` (payload `{"exp":1}`) | 1970-01-01T00:00:01Z | absent |
+| `eyJhbGciOiJub25lIn0.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYWNjdC10ZXN0LTEyMyJ9fQ.c2ln` (payload without `exp`) | absent | `acct-test-123` |
+| `eyJhbGciOiJub25lIn0.eyJleHAiOiJzb29uIn0.c2ln` (payload `{"exp":"soon"}`) | absent | absent |
+| `codex-test-token` | absent | absent |
+| `a.%%%.b` | absent | absent |
+| `eyJhbGciOiJub25lIn0.c2ln.c2ln` (payload is not JSON) | absent | absent |
+
+#### Scenario: Describe the claims without the token
+
+- **GIVEN** an `LKOpenAICodexAccessToken` read from the access token whose account ID is `acct-test-123` in the "access tokens" example
+- **WHEN** its `String(describing:)` text, its `String(reflecting:)` text, and its `dump(_:)` output are produced
+- **THEN** none of them contains the token or `acct-test-123`
+
+### Requirement: Codex stream mapping
+
+`LKOpenAICodexClient` SHALL map the streamed events of the Codex Responses endpoint exactly as the openai-provider capability's requirements "Stream text mapping", "Finish and refusal mapping", "Responding model", and "Usage mapping" define for `LKOpenAIClient`. The `response.metadata` event that the Codex endpoint sends SHALL produce no event.
+
+#### Scenario: Map a stream recorded from the Codex endpoint
+
+- **GIVEN** a stream with the events, in order: `response.created`; `response.in_progress`; `response.metadata`; `response.output_item.added`; `response.content_part.added`; `response.output_text.delta` with delta "OK"; `response.output_text.done`; `response.content_part.done`; `response.output_item.done`; `response.completed` whose response has the model `gpt-6-luna` and the usage `{"input_tokens":23,"input_tokens_details":{"cached_tokens":0},"output_tokens":5,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":28}`
+- **WHEN** an app iterates the streaming call
+- **THEN** it receives text-delta "OK" and then a finished event whose finish reason is completed, whose responding model is `gpt-6-luna`, and whose usage is total input 23, cached input 0, total output 5, reasoning output 0
+
+#### Scenario: Map an answer that reached the output limit
+
+- **GIVEN** a stream with the events `response.created`, `response.in_progress`, `response.metadata`, and `response.incomplete` whose `incomplete_details.reason` is `max_output_tokens`
+- **WHEN** an app awaits the non-streaming call
+- **THEN** the result's text is empty and its finish reason is max output tokens
+
+### Requirement: Codex error mapping
+
+`LKOpenAICodexClient` SHALL classify an HTTP response whose status code is outside 200-299 by applying the first rule that matches: when the body is decodable as the openai-provider capability's "Error mapping" requirement defines and its `error.type` is `usage_limit_reached` or `usage_not_included`, the error SHALL be quota exceeded; when the body is decodable in that way and the openai-provider HTTP rules produce an error, the error SHALL be that error; when the body is a JSON object whose `detail` is a string and the status code is a 4xx status other than 401, 402, 403, and 429, the error SHALL be invalid request carrying `detail`. Every other response SHALL fall back to the default HTTP status classification of the chat-client capability. An `error` event, and the `response.error` of a `response.failed` event, SHALL be classified exactly as the openai-provider capability's "Error mapping" requirement defines for streams.
+
+#### Scenario: Classify HTTP error responses
+
+- **GIVEN** an HTTP error response from the Codex Responses endpoint
+- **WHEN** an app awaits the non-streaming call
+- **THEN** the call fails with the expected error for that response
+
+##### Example: error responses
+
+| Status | Body | Other response data | Expected error |
+| ------ | ---- | ------------------- | -------------- |
+| 400 | `{"detail":"Store must be set to false"}` | none | invalid request, message "Store must be set to false" |
+| 400 | `{"detail":"The 'gpt-0' model is not supported when using Codex with a ChatGPT account.","error":{"type":"invalid_request_error","code":"model_not_found","message":"The 'gpt-0' model is not supported when using Codex with a ChatGPT account.","subreason":"model_not_in_accessible_catalog"}}` | none | invalid request, message "The 'gpt-0' model is not supported when using Codex with a ChatGPT account." |
+| 400 | `{"error":{"message":"Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got 8 instead.","type":"invalid_request_error","param":"max_output_tokens","code":"integer_below_min_value"}}` | none | invalid request, message "Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got 8 instead." |
+| 401 | `{"detail":"Could not parse your authentication token. Please try signing in again."}` | none | invalid API key |
+| 403 | `{"detail":"Forbidden."}` | none | permission denied |
+| 429 | `{"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","plan_type":"plus","resets_at":1797048172,"limit_window_minutes":10080}}` | header `retry-after: 20` | quota exceeded |
+| 429 | `{"error":{"type":"usage_not_included","message":"Your plan does not include Codex."}}` | none | quota exceeded |
+| 429 | `{"error":{"message":"You exceeded your current quota.","type":"insufficient_quota","code":"insufficient_quota"}}` | none | quota exceeded |
+| 429 | `{"error":{"message":"Rate limit reached for requests","type":"requests","code":"rate_limit_exceeded"}}` | header `retry-after: 20` | rate limited, retry delay 20 seconds |
+| 429 | `{"detail":"Too many requests."}` | header `retry-after: 20` | rate limited, retry delay 20 seconds |
+| 503 | `{"detail":"Service unavailable."}` | header `retry-after: 5` | service unavailable, status 503, retry delay 5 seconds |
+| 502 | body is not JSON | none | service unavailable, status 502, no retry delay |
+
+#### Scenario: Error in the middle of a stream
+
+- **GIVEN** a Codex stream that delivers the text delta "Hel" and then an `error` event or a `response.failed` event
+- **WHEN** an app iterates the streaming call
+- **THEN** it receives text-delta "Hel"
+- **AND** the stream then fails with the expected error for that event
+
+##### Example: stream errors
+
+| Event | Error data | Expected error |
+| ----- | ---------- | -------------- |
+| `error` | `code` `rate_limit_exceeded`, `message` "Rate limit reached." | rate limited, no retry delay |
+| `error` | `code` `usage_not_included`, `message` "Your plan does not include Codex." | invalid response whose description contains "usage_not_included" and "Your plan does not include Codex." |
+| `response.failed` | `response.error` `{"code":"server_error","message":"The model failed to generate a response."}` | service unavailable, status 500, no retry delay |
+
+### Requirement: Access token secrecy
+
+`LKOpenAICodexClient` SHALL NOT include its access token or the account ID read from it in the text produced by `String(describing:)`, `String(reflecting:)`, or `dump(_:)` for the client, nor in the description of the error it reports for an HTTP 401 response, whose body text it does not keep. Its `String(describing:)` and `String(reflecting:)` text SHALL be `LKOpenAICodexClient()`, and its `Mirror` SHALL have no children.
+
+#### Scenario: Describe a configured client
+
+- **GIVEN** an `LKOpenAICodexClient` configured with the access token whose account ID is `acct-test-123` in the "access tokens" example of the access token claims requirement
+- **WHEN** its `String(describing:)` text, its `String(reflecting:)` text, and its `dump(_:)` output are produced
+- **THEN** the `String(describing:)` and `String(reflecting:)` texts are `LKOpenAICodexClient()`
+- **AND** none of the three contains the token or `acct-test-123`
+- **AND** the `String(describing:)` text of the error reported for an HTTP 401 response whose body is `{"detail":"Could not parse your authentication token: codex-secret-123."}` from a client configured with the access token `codex-secret-123` does not contain `codex-secret-123`
+
+### Requirement: Availability inside the package only
+
+`LKOpenAICodexClient`, `LKOpenAICodexAccessToken`, and every other type that serves only this capability SHALL be declared with at most `package` access and SHALL have no `public` declaration, so code in the LKAIKit package, such as `lkai`, can create the client, and an app that depends on the `LKAIKit` library product cannot refer to it. Code in the package SHALL be able to create an `LKOpenAICodexClient` from an access token and a `URLSession` and use it as a value of type `any LKAIChatClientProtocol`.
+
+#### Scenario: Keep the Codex types out of the public API
+
+- **GIVEN** the source files of the `LKAIOpenAI` target whose names start with `LKOpenAICodex`
+- **WHEN** their declarations are listed, excluding documentation comments
+- **THEN** none of them contains the `public` modifier
+
+#### Scenario: Create the client inside the package
+
+- **GIVEN** a source file of the `LKAIKitCLI` target whose only LKAIKit-related import statement is `import LKAIKit`
+- **WHEN** the file creates an `LKOpenAICodexClient` with an access token and a `URLSession` and assigns it to a value of type `any LKAIChatClientProtocol`
+- **THEN** the file compiles
