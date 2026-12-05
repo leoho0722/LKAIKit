@@ -38,19 +38,19 @@
       }
     },
     "cli.help.discussion" : {
-      "comment" : "lkai 說明畫面的補充說明，含環境變數與四個退出碼；%@ 代入各供應商讀取金鑰的環境變數名稱，以逗號分隔",
+      "comment" : "lkai 說明畫面的補充說明，含環境變數與四個退出碼；%@ 代入各供應商讀取金鑰的環境變數名稱，以逗號分隔。codex 那一段的 tokens.access_token 是 spec 與測試要求的字面值，翻譯時須原樣保留。",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sends the prompt to an AI service as one request and prints the answer to standard output. Errors and warnings go to standard error.\n\nWithout --apiKey, the API key is read from the environment variable of the selected provider, one of: %@\n\nExit codes:\n0: The answer is complete.\n1: The chat did not succeed: the AI service returned an error, the network failed or timed out, the stream stopped before it finished, or the answer could not be written to standard output.\n2: The answer did not finish normally, for example because it reached --max-output-tokens. The answer is still printed.\n64: The input is invalid."
+            "value" : "Sends the prompt to an AI service as one request and prints the answer to standard output. Errors and warnings go to standard error.\n\nWithout --apiKey, the API key is read from the environment variable of the selected provider, one of: %@\n\nFor codex, the value is the access token: tokens.access_token in the auth.json of Codex.\n\nExit codes:\n0: The answer is complete.\n1: The chat did not succeed: the AI service returned an error, the network failed or timed out, the stream stopped before it finished, or the answer could not be written to standard output.\n2: The answer did not finish normally, for example because it reached --max-output-tokens. The answer is still printed.\n64: The input is invalid."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將提示詞作為一次請求送給 AI 服務，回答印到標準輸出，錯誤與警告印到標準錯誤。\n\n沒有給 --apiKey 時，從所選供應商的環境變數讀取 API 金鑰，可用的環境變數：%@\n\n退出碼：\n0：回答完整。\n1：對話沒有成功：AI 服務回報錯誤、網路失敗或逾時、串流在結束前停止，或回答無法寫到標準輸出。\n2：回答沒有正常完成，例如達到 --max-output-tokens；回答仍會印出。\n64：輸入有誤。"
+            "value" : "將提示詞作為一次請求送給 AI 服務，回答印到標準輸出，錯誤與警告印到標準錯誤。\n\n沒有給 --apiKey 時，從所選供應商的環境變數讀取 API 金鑰，可用的環境變數：%@\n\ncodex 的值是 access token，也就是 Codex 的 auth.json 中的 tokens.access_token。\n\n退出碼：\n0：回答完整。\n1：對話沒有成功：AI 服務回報錯誤、網路失敗或逾時、串流在結束前停止，或回答無法寫到標準輸出。\n2：回答沒有正常完成，例如達到 --max-output-tokens；回答仍會印出。\n64：輸入有誤。"
           }
         }
       }
@@ -289,6 +289,24 @@
         }
       }
     },
+    "error.cli.expiredCodexAccessToken" : {
+      "comment" : "供應商是 codex，而 --apiKey 或環境變數給的 access token 已經到期，或距離到期不到 5 分鐘時顯示；第一個 %@ 代入 ISO 8601 的 UTC 到期時間，例如 1970-01-01T00:00:01Z，第二個 %@ 代入環境變數名稱；訊息要寫出已經過了或距離現在不到 5 分鐘，含環境變數名稱與 tokens.access_token，並寫出更新方式",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Codex access token expires at %@, which has passed or is less than 5 minutes away. On the computer signed in to Codex, run codex so that it updates ~/.codex/auth.json, then set %@ to the new tokens.access_token."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 的 access token 在 %@ 到期，已經過了或距離現在不到 5 分鐘。請在登入 Codex 的電腦執行 codex 更新 ~/.codex/auth.json，再把新的 tokens.access_token 設定到環境變數 %@。"
+          }
+        }
+      }
+    },
     "error.cli.invalidMaxOutputTokens" : {
       "comment" : "--max-output-tokens 小於 1 時顯示；訊息要含 --max-output-tokens",
       "extractionState" : "manual",
@@ -339,6 +357,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有可用的 API 金鑰。請以 --apiKey 傳入，或設定環境變數 %@。"
+          }
+        }
+      }
+    },
+    "error.cli.missingCodexAccessToken" : {
+      "comment" : "供應商是 codex，沒有給 --apiKey，環境變數也沒有值時顯示；%@ 代入環境變數名稱；訊息要含 --apiKey、環境變數名稱與 tokens.access_token，稱這個值為 access token，不稱 API 金鑰",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Codex access token is available. Pass --apiKey, or set the environment variable %@ to tokens.access_token in the auth.json of Codex."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有可用的 Codex access token。請以 --apiKey 傳入，或把 Codex 的 auth.json 中的 tokens.access_token 設定到環境變數 %@。"
           }
         }
       }

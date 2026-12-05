@@ -13,6 +13,8 @@ import LKAICore
 /// - Note: 不認得的 `type`、不需要對應的事件都解成 `.ignored`，API 之後新增事件時串流不會失敗
 /// - Note: 只宣告用得到的欄位，`obfuscation`、`logprobs` 這類沒有宣告的欄位自動略過
 /// - Note: 認得的 `type` 欄位格式不符時解碼失敗；JSON 的鍵是 snake_case，請用 `init(data:)` 解碼
+/// - Note: `LKOpenAIClient` 與 `LKOpenAICodexClient` 共用，修改前見 `docs/adding-a-provider.md` 第 3 章
+///   「沿用那一家的實作」那一條的反向義務
 enum LKOpenAIStreamEvent {
 
     /// `response.output_text.delta`：一段新產生的回答文字

@@ -13,7 +13,8 @@ import LKAIKit
 /// - Note: 每個 case 在 `en` 與 `zh-Hant` 都要有值，由 `CaseIterable` 讓測試逐一檢查
 /// - Note: 說明的 key 是 `cli.help.<項目>`，警告是 `warning.cli.<case>`；`error.cli.<case>` 用於輸入錯誤，
 ///   也用於寫回答到標準輸出失敗的訊息（`error.cli.answerWriteFailed`）
-/// - Note: String Catalog 不寫供應商與環境變數的名稱，需要時以 `%@` 代入
+/// - Note: 環境變數名稱一律以 `%@` 代入，不寫進 String Catalog；只描述單一供應商的文字
+///   （例如 codex 的說明、缺少 access token 與到期訊息）可以寫供應商名稱
 enum LKAICLIText: String, CaseIterable {
 
     /// 指令的簡介，說明 `lkai` 是做什麼的
@@ -94,6 +95,21 @@ enum LKAICLIText: String, CaseIterable {
     ///
     /// - Note: 帶一個 `%@`，代入所選供應商讀取金鑰的環境變數名稱
     case errorMissingAPIKey = "error.cli.missingAPIKey"
+
+    /// 供應商是 `codex`，沒有給 `--apiKey`，環境變數也沒有值
+    ///
+    /// - Note: 帶一個 `%@`，代入 `codex` 讀取金鑰的環境變數名稱
+    /// - Note: 訊息要含 `--apiKey`、環境變數名稱與 `tokens.access_token`，稱這個值為 access token，
+    ///   不稱 API 金鑰
+    case errorMissingCodexAccessToken = "error.cli.missingCodexAccessToken"
+
+    /// 供應商是 `codex`，而金鑰（access token）已經到期，或距離到期不到 5 分鐘
+    ///
+    /// - Note: 帶兩個 `%@`，依序代入 ISO 8601 的 UTC 到期時間（例如 `1970-01-01T00:00:01Z`）與
+    ///   環境變數名稱；兩種語言的順序相同
+    /// - Note: 訊息要寫出已經過了或距離現在不到 5 分鐘，含環境變數名稱與 `tokens.access_token`，
+    ///   並寫出更新的方式
+    case errorExpiredCodexAccessToken = "error.cli.expiredCodexAccessToken"
 
     /// 回答無法寫到標準輸出，例如把輸出導向的檔案已經寫滿
     case errorAnswerWriteFailed = "error.cli.answerWriteFailed"

@@ -13,6 +13,8 @@ import LKAICore
 /// - Note: `error` 事件是平的 JSON，沒有巢狀的 `error` 物件，整個事件直接解成 `Detail`；`type` 固定是 `error`，分類不讀它
 /// - Note: `response.failed` 的 `response.error` 只有 `code` 與 `message`，也解成 `Detail`
 /// - Note: `message`、`type`、`code` 都是 Optional，缺少或為 null 都能解碼，所以缺 `message` 的額度錯誤仍能判斷成額度用完
+/// - Note: `LKOpenAIClient` 與 `LKOpenAICodexClient` 共用，修改前見 `docs/adding-a-provider.md` 第 3 章
+///   「沿用那一家的實作」那一條的反向義務
 struct LKOpenAIErrorBody: Decodable {
 
     // MARK: - Properties
@@ -122,8 +124,11 @@ extension LKOpenAIErrorBody {
         /// 依 HTTP 狀態碼與錯誤內容對應成錯誤，依序套用第一條符合的規則；都不符合時為 nil，由呼叫端改用預設的狀態碼分類
         ///
         /// - Parameter statusCode: HTTP 回應的狀態碼
-        /// - Returns: 政策性阻擋為拒答；額度用完為 `quotaExceeded`；401、402、403、429 以外的 4xx 為帶訊息的無效請求；其餘為 nil
+        /// - Returns: 政策性阻擋為拒答；額度用完為 `quotaExceeded`；
+        ///   預設分類歸為無效請求的狀態碼為帶訊息的無效請求；其餘為 nil
         /// - Note: 政策性阻擋與額度優先於狀態碼，所以 403 與 429 也可能是拒答或額度用完
+        /// - Note: 無效請求交給 `LKAIError.defaultInvalidRequest(httpStatusCode:message:)`，
+        ///   狀態碼依預設分類判斷，這裡不再列出
         /// - Note: 額度用完不讀 `retry-after`，OpenAI 寫明它不表示額度或帳務問題可以靠重試解決
         func httpError(statusCode: Int) -> LKAIError? {
             if isPolicyViolation {
@@ -132,16 +137,7 @@ extension LKOpenAIErrorBody {
             if isQuotaExhausted || type == "insufficient_quota" {
                 return .quotaExceeded
             }
-            switch statusCode {
-            case 401, 402, 403, 429:
-                return nil
-
-            case 400...499:
-                return .invalidRequest(message: message)
-
-            default:
-                return nil
-            }
+            return LKAIError.defaultInvalidRequest(httpStatusCode: statusCode, message: message)
         }
     }
 }

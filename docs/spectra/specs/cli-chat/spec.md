@@ -74,6 +74,7 @@ When the input passes validation, `lkai` SHALL send exactly one chat request thr
 | `anthropic` | `LKAnthropicClient` | `LKAnthropicClient(refusalFallback: disabled)` |
 | `openai` | `LKOpenAIClient` | `LKOpenAIClient(shouldStoreResponses: false)` |
 | `google` | `LKGeminiClient` | `LKGeminiClient(shouldStoreResponses: false)` |
+| `codex` | `LKOpenAICodexClient` | `LKOpenAICodexClient()` |
 
 #### Scenario: Build the request from the options
 
@@ -92,39 +93,54 @@ When the input passes validation, `lkai` SHALL send exactly one chat request thr
 
 
 <!-- @trace
-source: add-cli-chat-command
-updated: 2026-11-23
+source: add-codex-provider
+updated: 2026-12-05
 code:
-  - Package.swift
+  - .github/workflows/ci.yml
+  - AGENTS.md
+  - README.md
   - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/LKAILocalization.swift
   - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIGemini/LKGeminiClient.swift
+  - Sources/LKAIGemini/LKGeminiErrorBody.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
-  - Sources/LKAIKitCLI/LKAIChatRunner.swift
-  - Sources/LKAIKitCLI/LKAICommand.swift
-  - Sources/LKAIKitCLI/LKAICommandOutput.swift
-  - Sources/LKAIKitCLI/LKAIError+Details.swift
-  - Sources/LKAIKitCLI/LKAIOutputLanguage.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAILocalizationTests.swift
-  - Tests/LKAIKitCLITests/ChatRunRecorder.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAIChatRunnerTests.swift
   - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandOutputTests.swift
   - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
   - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIKitCLITests/LKAIErrorDetailsTests.swift
-  - Tests/LKAIKitCLITests/LKAIOutputLanguageTests.swift
-  - Tests/LKAIKitCLITests/MockChatClient.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientTestSupport.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexAccessTokenTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientStreamTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTestSupport.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
+  - Tests/LKAITestSupportTests/LKAIMockHTTPClientTests.swift
   - docs/adding-a-provider.md
+  - docs/releasing.md
+tests:
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---
@@ -232,7 +248,7 @@ code:
 ---
 ### Requirement: API key resolution
 
-`lkai` SHALL use the `--apiKey` value as the API key when it is not empty. Otherwise it SHALL use the value of the environment variable listed for the selected provider when that value is not empty. When neither is available, the input SHALL be rejected with a message that names both `--apiKey` and that environment variable. The help of `lkai` SHALL list the environment variable of every provider in both output languages. The text that `lkai` writes itself, namely the help, the messages of the input validation failures, the warnings, and the `Error: ` and `Details: ` lines it writes for service failures and answer write failures, SHALL NOT contain the API key. The error messages that swift-argument-parser generates repeat an argument it cannot parse as given, so a key passed as a stray argument appears in that message. The answer text SHALL be written as received, without redaction, so an answer that repeats a key contained in the prompt reaches stdout unchanged.
+`lkai` SHALL use the `--apiKey` value as the API key when it is not empty. Otherwise it SHALL use the value of the environment variable listed for the selected provider when that value is not empty. For the provider `codex`, the API key is the ChatGPT access token found as `tokens.access_token` in the `auth.json` of the Codex CLI. When neither is available, the input SHALL be rejected with a message that names both `--apiKey` and that environment variable. The help of `lkai` SHALL list the environment variable of every provider in both output languages, and SHALL state in both output languages that the value for `codex` is `tokens.access_token`. The text that `lkai` writes itself, namely the help, the messages of the input validation failures, the warnings, and the `Error: ` and `Details: ` lines it writes for service failures and answer write failures, SHALL NOT contain the API key. The error messages that swift-argument-parser generates repeat an argument it cannot parse as given, so a key passed as a stray argument appears in that message. The answer text SHALL be written as received, without redaction, so an answer that repeats a key contained in the prompt reaches stdout unchanged.
 
 #### Scenario: Choose the API key source
 
@@ -253,7 +269,7 @@ code:
 #### Scenario: Read the environment variable of the selected provider
 
 - **GIVEN** `--apiKey` is not given
-- **AND** `LKAI_ANTHROPIC_API_KEY`, `LKAI_OPENAI_API_KEY` and `LKAI_GEMINI_API_KEY` are all set, each to a different value
+- **AND** `LKAI_ANTHROPIC_API_KEY`, `LKAI_OPENAI_API_KEY`, `LKAI_GEMINI_API_KEY` and `LKAI_CODEX_ACCESS_TOKEN` are all set, each to a different value
 - **WHEN** `lkai` runs with `--provider <provider>`
 - **THEN** the API key is the value of the environment variable listed for that provider
 
@@ -264,12 +280,19 @@ code:
 | `anthropic` | `LKAI_ANTHROPIC_API_KEY` |
 | `openai` | `LKAI_OPENAI_API_KEY` |
 | `google` | `LKAI_GEMINI_API_KEY` |
+| `codex` | `LKAI_CODEX_ACCESS_TOKEN` |
 
 #### Scenario: List every environment variable in the help
 
 - **GIVEN** the output language `en-US` or `zh-TW`
 - **WHEN** the help of `lkai` is generated
 - **THEN** it contains the environment variable of every `--provider` value listed in "environment variables"
+
+#### Scenario: Describe the Codex value in the help
+
+- **GIVEN** the output language `en-US` or `zh-TW`
+- **WHEN** the help of `lkai` is generated
+- **THEN** it contains `tokens.access_token`
 
 #### Scenario: Keep the key out of error output
 
@@ -289,39 +312,54 @@ code:
 
 
 <!-- @trace
-source: add-cli-chat-command
-updated: 2026-11-23
+source: add-codex-provider
+updated: 2026-12-05
 code:
-  - Package.swift
+  - .github/workflows/ci.yml
+  - AGENTS.md
+  - README.md
   - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/LKAILocalization.swift
   - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIGemini/LKGeminiClient.swift
+  - Sources/LKAIGemini/LKGeminiErrorBody.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
-  - Sources/LKAIKitCLI/LKAIChatRunner.swift
-  - Sources/LKAIKitCLI/LKAICommand.swift
-  - Sources/LKAIKitCLI/LKAICommandOutput.swift
-  - Sources/LKAIKitCLI/LKAIError+Details.swift
-  - Sources/LKAIKitCLI/LKAIOutputLanguage.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAILocalizationTests.swift
-  - Tests/LKAIKitCLITests/ChatRunRecorder.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAIChatRunnerTests.swift
   - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandOutputTests.swift
   - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
   - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIKitCLITests/LKAIErrorDetailsTests.swift
-  - Tests/LKAIKitCLITests/LKAIOutputLanguageTests.swift
-  - Tests/LKAIKitCLITests/MockChatClient.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientTestSupport.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexAccessTokenTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientStreamTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTestSupport.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
+  - Tests/LKAITestSupportTests/LKAIMockHTTPClientTests.swift
   - docs/adding-a-provider.md
+  - docs/releasing.md
+tests:
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---
@@ -394,7 +432,7 @@ When at least one chat option is given and the input is invalid, `lkai` SHALL ch
 
 #### Scenario: Report the first failing rule
 
-- **GIVEN** the `lkai` executable built on macOS 26 or later and no `LKAI_*_API_KEY` environment variable set
+- **GIVEN** the `lkai` executable built on macOS 26 or later and none of the environment variables listed in "environment variables" set
 - **WHEN** `lkai` runs with input that breaks a rule listed below
 - **THEN** stderr's first line starts with `Error: ` and contains the named token
 - **AND** stdout is empty
@@ -414,6 +452,7 @@ When at least one chat option is given and the input is invalid, `lkai` SHALL ch
 | 8 | `--max-output-tokens` is less than 1 | `--provider openai -m x -p hi --max-output-tokens 0` | `--max-output-tokens` |
 | 9 | `--timeout` is less than 1 | `--provider openai -m x -p hi --timeout 0` | `--timeout` |
 | 10 | no API key is available | `--provider openai -m x -p hi` | `LKAI_OPENAI_API_KEY` |
+| 11 | the Codex access token has expired or expires within 5 minutes | `--provider codex -m x -p hi --apiKey eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln` | `LKAI_CODEX_ACCESS_TOKEN` |
 
 #### Scenario: Reject a value the parser does not accept
 
@@ -425,38 +464,22 @@ When at least one chat option is given and the input is invalid, `lkai` SHALL ch
 
 
 <!-- @trace
-source: add-cli-chat-command
-updated: 2026-11-23
+source: fix-codex-review-findings
+updated: 2026-12-05
 code:
-  - Package.swift
-  - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/LKAILocalization.swift
-  - Sources/LKAICore/Networking/LKAIAPIKey.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
-  - Sources/LKAIKitCLI/LKAIChatRunner.swift
-  - Sources/LKAIKitCLI/LKAICommand.swift
-  - Sources/LKAIKitCLI/LKAICommandOutput.swift
-  - Sources/LKAIKitCLI/LKAIError+Details.swift
-  - Sources/LKAIKitCLI/LKAIOutputLanguage.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
-  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAILocalizationTests.swift
-  - Tests/LKAIKitCLITests/ChatRunRecorder.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAIChatRunnerTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandOutputTests.swift
   - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
-  - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIKitCLITests/LKAIErrorDetailsTests.swift
-  - Tests/LKAIKitCLITests/LKAIOutputLanguageTests.swift
-  - Tests/LKAIKitCLITests/MockChatClient.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
   - docs/adding-a-provider.md
 -->
 
@@ -840,5 +863,106 @@ code:
   - Tests/LKAIKitCLITests/LKAIErrorDetailsTests.swift
   - Tests/LKAIKitCLITests/LKAIOutputLanguageTests.swift
   - Tests/LKAIKitCLITests/MockChatClient.swift
+  - docs/adding-a-provider.md
+-->
+
+---
+### Requirement: Codex access token expiry check
+
+For the provider `codex`, `lkai` SHALL read the resolved API key as an access token, as the codex-provider capability's "Access token claims" requirement defines, and SHALL report rule 11 of "Input validation failures" when the token has an expiration that is not later than 5 minutes after the current time, so that a token that expires while the request reaches the service is rejected before it is sent. The message SHALL state that the token has expired or expires within 5 minutes, and SHALL contain the expiration as an ISO 8601 UTC date and time without fractional seconds, such as `1970-01-01T00:00:01Z`, the environment variable `LKAI_CODEX_ACCESS_TOKEN`, and `tokens.access_token`, in both output languages, and SHALL NOT contain the token. When the token has no expiration, `lkai` SHALL send the request and leave the decision to the service. For every other provider, `lkai` SHALL NOT check the API key for an expiration. `lkai` SHALL NOT read any file of the Codex CLI and SHALL NOT refresh the access token.
+
+#### Scenario: Check the expiration of the Codex access token
+
+- **GIVEN** valid input with the model `gpt-6-luna` and the prompt `hi`
+- **WHEN** `lkai` runs with the `--provider` value and the `--apiKey` value listed
+- **THEN** the outcome is the one listed
+
+##### Example: access token expiry
+
+| `--provider` | `--apiKey` | Outcome |
+| ------------ | ---------- | ------- |
+| `codex` | `eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln` (expires 1970-01-01T00:00:01Z) | no request is sent; stderr's first line starts with `Error: ` and contains `1970-01-01T00:00:01Z`, `LKAI_CODEX_ACCESS_TOKEN` and `tokens.access_token`; stderr does not contain the token; exit status 64 |
+| `codex` | `eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln` (expires 2100-01-01T00:00:00Z) | the request is sent through `LKOpenAICodexClient` |
+| `codex` | `codex-test-token` (no expiration) | the request is sent through `LKOpenAICodexClient` |
+| `openai` | `eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln` | the request is sent through `LKOpenAIClient` |
+
+#### Scenario: Reject a token that expires within 5 minutes
+
+- **GIVEN** the provider `codex` and the access token `eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln`, which expires at 2100-01-01T00:00:00Z
+- **WHEN** `lkai` checks the token at the current time listed
+- **THEN** the outcome is the one listed
+
+##### Example: expiry margin
+
+| Current time | Outcome |
+| ------------ | ------- |
+| 2099-12-31T23:55:01Z (299 seconds before the expiration) | rule 11 is reported with the expiration 2100-01-01T00:00:00Z |
+| 2099-12-31T23:55:00Z (300 seconds before the expiration) | rule 11 is reported with the expiration 2100-01-01T00:00:00Z |
+| 2099-12-31T23:54:59Z (301 seconds before the expiration) | the token is accepted |
+
+
+<!-- @trace
+source: fix-codex-review-findings
+updated: 2026-12-05
+code:
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
+  - docs/adding-a-provider.md
+-->
+
+---
+### Requirement: Missing Codex access token message
+
+For the provider `codex`, when neither `--apiKey` nor `LKAI_CODEX_ACCESS_TOKEN` has a value, `lkai` SHALL report rule 10 of "Input validation failures" with a message that, in both output languages, names `--apiKey` and `LKAI_CODEX_ACCESS_TOKEN`, says that a Codex access token is missing, and contains `tokens.access_token`. The message SHALL NOT call the missing value an API key. For every other provider, the message of rule 10 SHALL stay as "API key resolution" defines.
+
+#### Scenario: Report a missing Codex access token
+
+- **GIVEN** the `lkai` executable built on macOS 26 or later and none of the environment variables listed in "environment variables" set
+- **WHEN** `lkai --provider codex -m gpt-6-luna -p hi` runs
+- **THEN** stderr's first line starts with `Error: ` and contains `LKAI_CODEX_ACCESS_TOKEN`, `--apiKey` and `tokens.access_token`
+- **AND** stdout is empty
+- **AND** the process exits with status 64
+
+#### Scenario: Translate the missing Codex access token message
+
+- **GIVEN** the provider `codex` and no value for `--apiKey` or `LKAI_CODEX_ACCESS_TOKEN`
+- **WHEN** the message of the input validation failure is produced in the output language listed
+- **THEN** it contains the text listed
+
+##### Example: missing token messages
+
+| Output language | Contains |
+| --------------- | -------- |
+| `en` | `access token`, `--apiKey`, `LKAI_CODEX_ACCESS_TOKEN`, `tokens.access_token` |
+| `zh-Hant` | `access token`, `--apiKey`, `LKAI_CODEX_ACCESS_TOKEN`, `tokens.access_token` |
+
+<!-- @trace
+source: fix-codex-review-findings
+updated: 2026-12-05
+code:
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
   - docs/adding-a-provider.md
 -->

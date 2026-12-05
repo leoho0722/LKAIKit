@@ -3,8 +3,10 @@
 #
 # - 每個函式在自己的 subshell 與暫存資料夾中執行，互不影響。
 # - 執行前設定 GIT_CONFIG_GLOBAL=/dev/null 與 GIT_CONFIG_NOSYSTEM=1，測試不受本機的 git 設定影響。
-# - 每個測試開始前，清掉 GitHub Actions 的變數、GH_*、LKAI_RELEASE_* 與 LKAI_*_API_KEY，
-#   由測試自己設定需要的值，這樣在 GitHub Actions 內外的結果相同。
+# - 每個測試開始前，清掉 GitHub Actions 的變數、GH_*、LKAI_RELEASE_*、LKAI_*_API_KEY 與
+#   LKAI_CODEX_ACCESS_TOKEN，由測試自己設定需要的值，這樣在 GitHub Actions 內外的結果相同。
+#   環境變數符合 LKAI_<名稱>_API_KEY 的供應商不必修改這裡，不符合的（例如 LKAI_CODEX_ACCESS_TOKEN）
+#   要加在 clear_test_environment。
 # - 每個測試的輸出（stdout 與 stderr）都收進檔案，失敗時才印出，而且每一行前面加兩個空格，
 #   不讓任何一行以 :: 開頭而成為 job log 的 workflow command。
 # - 每個測試的 PATH 最前面都是 fakes 資料夾（假的 lkai、gh、swift）：忘了呼叫 use_fakes 的測試
@@ -39,10 +41,11 @@ results_dir="$(mktemp -d "${TMPDIR:-/tmp}/lkai-release-tests.XXXXXX")" || {
 trap 'rm -rf "$results_dir"' EXIT
 
 # 清掉會影響測試結果的環境變數。LKAI_RELEASE_* 與 LKAI_*_API_KEY 以樣式比對 env 列出的名稱，
-# 不逐一列出，新增供應商時這裡不必修改。
+# 不逐一列出：環境變數符合 LKAI_<名稱>_API_KEY 的供應商不必修改這裡，不符合的要加在這裡，
+# 例如下面的 LKAI_CODEX_ACCESS_TOKEN。
 clear_test_environment() {
   local name
-  unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY GH_REPO GH_TOKEN
+  unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY GH_REPO GH_TOKEN LKAI_CODEX_ACCESS_TOKEN
   for name in $(env | sed -n \
     -e 's/^\(LKAI_RELEASE_[A-Za-z0-9_]*\)=.*$/\1/p' \
     -e 's/^\(LKAI_[A-Za-z0-9_]*_API_KEY\)=.*$/\1/p'); do

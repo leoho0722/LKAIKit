@@ -130,11 +130,12 @@
   ```
 - **供應商與金鑰**：`--provider` 的值要是 `lkai` 認得的值。每個供應商讀不同的環境變數，在 workflow 中對應同名的 repository secret：
 
-  | `--provider` 的值 | 金鑰的環境變數（與 repository secret 同名） |
+  | `--provider` 的值 | 金鑰的環境變數（用得到的與 repository secret 同名） |
   | --- | --- |
   | `anthropic` | `LKAI_ANTHROPIC_API_KEY` |
   | `openai` | `LKAI_OPENAI_API_KEY` |
   | `google` | `LKAI_GEMINI_API_KEY` |
+  | `codex` | `LKAI_CODEX_ACCESS_TOKEN`（本 repo 的發版不使用，沒有對應的 repository secret） |
 
   用到的供應商要先有對應的 secret。`gh secret set` 從標準輸入讀值，不要把金鑰放在命令列引數：
 
@@ -144,7 +145,8 @@
   # 或從剪貼簿（macOS）
   pbpaste | gh secret set LKAI_OPENAI_API_KEY
   ```
-- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有三處：`release.yml` 的 `env` 加上這家的 secret、release-automation spec 中列出 secret 的那一句，以及 GitHub 上的 repository secret。
+- **codex 不用於本 repo 的發版**：`lkai` 認得 `--provider codex`（值是 Codex 的 access token，用 ChatGPT 方案的額度，只給私有 repo 的 CI 使用，見 `README.md`），但 Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo，而本 repo 是公開 repo。所以 `release.yml` 不傳入 `LKAI_CODEX_ACCESS_TOKEN`，也不要建立這個 repository secret。把預設供應商（`LKAI_RELEASE_DEFAULT_PROVIDER`）或手動觸發的 `provider` 設成 `codex` 時，`lkai` 在送出請求前以缺少憑證拒絕，這次執行在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）；改回其他供應商後重跑即可。
+- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有三處：`release.yml` 的 `env` 加上這家的 secret、release-automation spec 中列出 secret 的那一句，以及 GitHub 上的 repository secret。不打算用在本 repo 的發版時（例如 codex）可以不改這三處，但要像上面那樣在供應商表註明。
 - 供應商與模型的變數都原樣傳進 `release.sh`，workflow 不組合也不給預設值。
 
 ### 3.6 看報告
@@ -181,7 +183,7 @@
 | 建立 Release | 升版時 remote 多了版號 commit 與 tag，照原樣發佈時多了 tag；沒有 Release。SwiftPM 只看 tag，App 不受影響 | 下一次執行會先補建這個 Release；一直失敗時見 4.2 |
 
 - 除了最後一列，失敗時 remote 的 `main` 與 tag 都沒有動，重跑是安全的；最後一列重跑時，會先補建那個 Release，再照常判斷之後的計畫。
-- AI 請求失敗（`lkai` 以非 0 結束，包含逾時、輸出被截斷、不認得的供應商、缺少金鑰）、AI 的升級等級回答不是三個字之一，或 Release Notes 是空的，都算這一步失敗，stderr 會保留 `lkai` 的訊息（在 GitHub Actions 中包在標記之間，見 3.6）。
+- AI 請求失敗（`lkai` 以非 0 結束，包含逾時、輸出被截斷、不認得的供應商、缺少金鑰）、AI 的升級等級回答不是三個字之一，或 Release Notes 是空的，都算這一步失敗，stderr 會保留 `lkai` 的訊息（在 GitHub Actions 中包在標記之間，見 3.6）。供應商選了 `codex` 時也是這一種：本 repo 沒有 Codex 的憑證，`lkai` 以缺少憑證拒絕（見 3.5）。
 - 版本 tag 沒有指向 commit（例如指向 tree），或列不出 tag（`git tag --list` 失敗）時，在「讀取版號」失敗；補建 Release 時找上一版遇到這種 tag，失敗的步驟是「補建 Release」。修正那個 tag 後重跑。
 - 被拒絕的升級等級回答最多印出前 200 bytes；在 GitHub Actions 中，它包在 `::stop-commands::<token>` 與 `::<token>::` 之間。
 
@@ -265,7 +267,7 @@ gh workflow enable release.yml
   - `test-release.sh` 會讀出 `paths-ignore` 的每一條，逐條確認 `release.sh` 判斷為沒有可發佈的變更；只改了 `paths-ignore`、忘了改 `release.sh` 時，這個測試會失敗，並寫出是哪一條與要改的地方。它不檢查順序，也不檢查 `release.sh` 多出來的 pattern：多出來的只會讓那些 push 多開一次 runner，以沒有可發佈的變更結束。`paths-ignore` 的清單中不放註解與空行，寫成同一行的清單（`paths-ignore: [...]`）或測試認不得的寫法時，測試也會失敗。
 - 「檢查 Release」只看目前版號的 tag，而且只看最近 100 個 Release。建立 Release 失敗後，下一次會觸發的合併（見 3.1）剛好是人工指定版號的 PR（照原樣發佈）時，舊 tag 的 Release 不會再被補建，由 owner 手動建立（4.2）。
 - 同一次執行最多建立兩個 Release：補建的那一個，以及這次發佈的版號。
-- `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗。`lkai` 改了這些選項或退出碼時，要一起檢查 `release.sh` 的 `ask_lkai` 與它的三個呼叫處（補建 Release、判斷升級等級、撰寫 Release Notes）。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列）。
+- `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗。`lkai` 改了這些選項或退出碼時，要一起檢查 `release.sh` 的 `ask_lkai` 與它的三個呼叫處（補建 Release、判斷升級等級、撰寫 Release Notes）。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
 - `--timeout 180`、`--max-output-tokens 8192` 與 diff 的上限 200,000 bytes 都是估計值，輸入比 `lkai` 的實際 API 測試大很多。逾時（`lkai` 以 1 結束）或輸出被截斷（以 2 結束）時，這次執行失敗，不會發出不完整的 Release Notes；調整的地方：`--timeout` 在 `release.sh` 的 `ask_lkai`，`--max-output-tokens` 在撰寫 Release Notes 與補建 Release 的兩個呼叫處，diff 的上限是 `make-prompt.sh` 的預設值（讀 `LKAI_RELEASE_DIFF_LIMIT`，預設 200000；測試以它改小）。
 
 ## 6. 第一次發版後的確認

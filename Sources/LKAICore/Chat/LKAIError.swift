@@ -160,6 +160,26 @@ extension LKAIError {
 
 extension LKAIError {
 
+    /// 預設分類歸為無效請求的狀態碼，把供應商給的訊息帶進 `.invalidRequest`；其他狀態碼回傳 nil
+    ///
+    /// - Parameters:
+    ///   - httpStatusCode: 回應的 HTTP 狀態碼
+    ///   - message: 供應商給的錯誤訊息；沒有時為 nil
+    /// - Returns: `init(httpStatusCode:retryAfter:)` 把狀態碼分類為 `.invalidRequest` 時，
+    ///   回傳帶 `message` 的 `.invalidRequest`；其餘為 nil，呼叫端回傳 nil，交給共同流程的預設分類
+    /// - Note: 供應商的錯誤格式在處理完自己的專屬錯誤（例如拒答與額度）之後呼叫它，
+    ///   讓預設分類歸為無效請求的狀態碼也能帶上供應商的訊息
+    /// - Note: 只看 `init(httpStatusCode:retryAfter:)` 的分類，狀態碼只寫在那一處；
+    ///   之後修改預設分類時，各供應商帶訊息的規則會一起跟著改
+    /// - Note: `message` 為 nil 時，同樣回傳 `.invalidRequest(message: nil)`，結果與預設分類相同
+    package static func defaultInvalidRequest(httpStatusCode: Int, message: String?) -> LKAIError? {
+        let defaultError = LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)
+        guard case .invalidRequest = defaultError else {
+            return nil
+        }
+        return .invalidRequest(message: message)
+    }
+
     /// 把串流來源丟出的錯誤轉成要交給 App 的錯誤，`LKAIChatStream` 與 `LKAIHTTPLines` 共用同一套規則
     ///
     /// - Parameters:

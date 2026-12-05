@@ -328,7 +328,7 @@ code:
 
 In this requirement, the policy codes are `cyber_policy`, `bio_policy`, and `misalignment_policy_violation`, and the quota codes are `insufficient_quota`, `billing_hard_limit_reached`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, and `organization_usage_limit_exceeded`.
 
-`LKOpenAIClient` SHALL classify an HTTP response whose status code is outside 200-299 by the `error` object in its JSON body, applying the first rule that matches: a policy code in `error.code` SHALL be reported as refused with the code as detail; a quota code in `error.code`, or `error.type` equal to `insufficient_quota`, SHALL be reported as quota exceeded; any other decodable body whose status code is a 4xx status other than 401, 402, 403, and 429 SHALL be reported as invalid request carrying `error.message`. Every other response, including a body it cannot decode, SHALL fall back to the default HTTP status classification of the chat-client capability. The body SHALL count as decodable when it holds an `error` object whose `message`, `type`, and `code`, when present, are strings or null, even when none of them is present.
+`LKOpenAIClient` SHALL classify an HTTP response whose status code is outside 200-299 by the `error` object in its JSON body, applying the first rule that matches: a policy code in `error.code` SHALL be reported as refused with the code as detail; a quota code in `error.code`, or `error.type` equal to `insufficient_quota`, SHALL be reported as quota exceeded; any other decodable body whose status code the default HTTP status classification of the chat-client capability reports as invalid request SHALL be reported as invalid request carrying `error.message`. Every other response, including a body it cannot decode, SHALL fall back to the default HTTP status classification of the chat-client capability. The body SHALL count as decodable when it holds an `error` object whose `message`, `type`, and `code`, when present, are strings or null, even when none of them is present.
 
 An `error` event, and the `response.error` of a `response.failed` event, SHALL be classified by its `code`: a policy code as refused with the code as detail; `rate_limit_exceeded` and `slow_down` as rate limited with no retry delay; a quota code as quota exceeded; `server_is_overloaded` as service unavailable with status 503, and `server_error` and `vector_store_timeout` as service unavailable with status 500, all three with no retry delay because a stream carries no headers; `invalid_prompt` and `data_residency_mismatch` as invalid request carrying the `message`; and, following the unrecognized stream errors requirement of the chat-client capability with `code` as the error code, any other code that is not null as an invalid-response error whose description contains the code and the `message`, and a null or absent code, or a `response.failed` event without `response.error`, as service unavailable with status 500 and no retry delay. The data of an `error` event SHALL count as decodable when it is a JSON object whose `code` and `message`, when present, are strings or null, even when it has neither `code` nor `message`; any other data SHALL be reported as an invalid-response error.
 
@@ -410,24 +410,54 @@ An `error` event, and the `response.error` of a `response.failed` event, SHALL b
 
 
 <!-- @trace
-source: 03-revise-chat-client-contract
-updated: 2026-11-22
+source: add-codex-provider
+updated: 2026-12-05
 code:
-  - Sources/LKAIAnthropic/LKAnthropicClient.swift
-  - Sources/LKAIAnthropic/LKAnthropicErrorBody.swift
-  - Sources/LKAIAnthropic/LKAnthropicStreamState.swift
+  - .github/workflows/ci.yml
+  - AGENTS.md
+  - README.md
   - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/Chat/LKAIFinishReason.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIGemini/LKGeminiClient.swift
+  - Sources/LKAIGemini/LKGeminiErrorBody.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
   - Sources/LKAIOpenAI/LKOpenAIClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
   - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
-  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientStreamTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientTestSupport.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexAccessTokenTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientStreamTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTestSupport.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
+  - Tests/LKAITestSupportTests/LKAIMockHTTPClientTests.swift
   - docs/adding-a-provider.md
+  - docs/releasing.md
+tests:
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---

@@ -207,6 +207,24 @@ struct LKAICommandTests {
         }
     }
 
+    // spectra-scenario: cli-chat / Describe the Codex value in the help
+    /// 驗證兩種輸出語言的說明，都寫明 codex 的值是 Codex CLI 的 `auth.json` 中的 `tokens.access_token`
+    ///
+    /// - Parameter language: 輸出語言
+    @Test(arguments: LKAIOutputLanguage.allCases)
+    func helpMessage_各輸出語言_說明寫明codex的值是tokensAccessToken(language: LKAIOutputLanguage) {
+        // Given
+        let expectedText = "tokens.access_token"
+
+        // When
+        let message = LKAIOutputLanguage.$current.withValue(language) {
+            LKAICommand.helpMessage(columns: LKAICommandTestSupport.helpColumns)
+        }
+
+        // Then
+        #expect(message.contains(expectedText))
+    }
+
     // spectra-scenario: cli-chat / Name the alternatives in the prompt help
     // spectra-scenario: cli-chat / Name the alternatives in the prompt help / help languages
     /// 驗證兩種輸出語言的說明，都含 `--prompt` 的說明，而且那則說明寫明 `--prompt=` 與 `--prompt-file`
@@ -254,23 +272,37 @@ struct LKAICommandTests {
     }
 
     // spectra-scenario: cli-chat / Map the provider to its client
-    /// 驗證 `--provider` 的三種值，交給 `makeClient` 的輸入的供應商與金鑰都正確
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token / access token expiry
+    /// 驗證 `--provider` 的四種值，交給 `makeClient` 的輸入的供應商與金鑰都正確；
+    /// codex 與 openai 另外各有一列帶 `exp` 的 JWT 金鑰
     ///
     /// - Parameters:
     ///   - providerValue: `--provider` 的值
     ///   - expectedProvider: 預期的供應商
+    ///   - expectedKey: 以 `--apiKey` 傳入、預期原樣成為輸入金鑰的值
     /// - Note: 範例表的 client 型別與 `description` 由 `LKAIChatProviderTests` 驗證，這裡確認選項接到正確的供應商
+    /// - Note: codex 有兩列：不是 JWT 的假值（沒有到期時間），以及 `exp` 是 2100-01-01T00:00:00Z
+    ///   的 JWT（沒到期）；openai 的最後一列是 `exp` 為 1970-01-01T00:00:01Z 的 JWT
+    /// - Note: 後兩列對應到期範例表的第 2、4 列，確認沒到期的 codex token 與帶 `exp` 的 openai
+    ///   金鑰會走到 `makeClient`；client 型別由 `LKAIChatProviderTests` 驗證
     @Test(arguments: [
-        ("anthropic", .anthropic),
-        ("openai", .openai),
-        ("google", .google),
-    ] as [(String, LKAIChatProvider)])
+        ("anthropic", .anthropic, "sk-test"),
+        ("openai", .openai, "sk-test"),
+        ("google", .google, "sk-test"),
+        ("codex", .codex, "codex-test-token"),
+        ("codex", .codex, "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln"),
+        ("openai", .openai, "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln"),
+    ] as [(String, LKAIChatProvider, String)])
     func execute_指定供應商_交給makeClient的輸入有對應的供應商與金鑰(
         providerValue: String,
-        expectedProvider: LKAIChatProvider
+        expectedProvider: LKAIChatProvider,
+        expectedKey: String
     ) async throws {
         // Given
-        let arguments = ["--provider", providerValue, "-m", "x", "-p", "hi", "--apiKey", "sk-test"]
+        let arguments = [
+            "--provider", providerValue, "-m", "x", "-p", "hi", "--apiKey", expectedKey,
+        ]
 
         // When
         let inputs = try await executeCommand(arguments, client: makeSucceedingClient())
@@ -279,7 +311,7 @@ struct LKAICommandTests {
         let input = try #require(inputs.first)
         #expect(inputs.count == 1)
         #expect(input.provider == expectedProvider)
-        #expect(input.apiKey.unredactedValue == "sk-test")
+        #expect(input.apiKey.unredactedValue == expectedKey)
     }
 
     // spectra-scenario: cli-chat / Configure the timeout

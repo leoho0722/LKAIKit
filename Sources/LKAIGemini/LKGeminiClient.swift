@@ -142,12 +142,12 @@ extension LKGeminiClient: LKAIServerSentEventChatStreaming {
     /// 依 Gemini 的兩種錯誤格式分類非 2xx 的回應，先試 Interactions 格式，再試 Google 通用格式
     ///
     /// - Parameters:
-    ///   - statusCode: 回應的 HTTP 狀態碼，用來判斷是不是 401、402、403、429 以外的 4xx
+    ///   - statusCode: 回應的 HTTP 狀態碼，用來判斷是不是預設分類歸為無效請求的狀態碼
     ///   - headers: 回應標頭，這裡不使用
     ///   - body: Gemini 的錯誤 JSON，格式見 `LKGeminiErrorBody` 與 `LKGeminiGoogleErrorBody`
     /// - Returns: 對應的錯誤；內容解析不了，或規則都不符合時為 nil，改用預設分類
     /// - Note: Interactions 格式依序套用：被擋下的代碼為拒答、額度代碼為額度用完、
-    ///   401、402、403、429 以外的 4xx 為帶訊息的無效請求
+    ///   預設分類歸為無效請求的狀態碼為帶訊息的無效請求
     /// - Note: Google 通用格式的外層可以是物件或陣列，`details` 有 `API_KEY_INVALID` 的是金鑰無效
     /// - Note: 額度用完不讀 `retry-after`；走預設分類的 429 限流與 5xx 服務不可用，才由共同流程讀它
     package func httpError(statusCode: Int, headers: [String: String], body: String) -> LKAIError? {

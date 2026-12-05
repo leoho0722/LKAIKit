@@ -112,6 +112,17 @@ extension LKAIMockHTTPClient {
 
 extension LKAIMockHTTPClient {
 
+    /// 建立替身，把事件分框後逐行推送，然後正常結束逐行內容
+    ///
+    /// - Parameter events: 依序排列的 SSE 事件，以 `LKAIServerSentEventTestSupport.lines(of:)` 分框
+    /// - Returns: 逐行內容已推送並結束的替身，供測試注入 client 的 `httpClient`
+    package static func replaying(_ events: [LKAIServerSentEvent]) -> LKAIMockHTTPClient {
+        let mock = LKAIMockHTTPClient()
+        mock.yield(lines: LKAIServerSentEventTestSupport.lines(of: events))
+        mock.finish()
+        return mock
+    }
+
     /// 讓之後的 `fetch` 在回傳回應前直接丟出指定的錯誤，模擬連線失敗
     ///
     /// - Parameter error: `fetch` 要丟出的錯誤
