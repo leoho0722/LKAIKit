@@ -128,19 +128,20 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 新增 `package struct LKOpenAICodexAccessToken`，以 `LKAIAPIKey` 建立，讀出 `expiration: Date?`（payload 的 `exp`，epoch 秒）與 `accountID: String?`（payload 的 `https://api.openai.com/auth` 物件中的 `chatgpt_account_id`）。
 
 - 讀取寬鬆：token 不是三段以 `.` 分隔的 JWT、payload 不是 base64url 或不是 JSON、欄位不存在或型別不對時，對應的值是 nil，不丟出錯誤。理由是 OpenAI 之後換成不透明的 token 時，`lkai` 不該因此無法送出；讀不到時就跳過到期檢查、不送帳號 ID，交給服務判斷。
-- 解碼經 `LKAISnakeCaseJSON`。`https://api.openai.com/auth` 沒有底線，snake_case 轉換不改它，所以這個鍵要寫 raw value；這是第 3 章「手寫的鍵不寫 raw value」的例外，原因寫在型別的說明。內層的 `chatgpt_account_id` 照規則寫成 `chatgptAccountId`、不寫 raw value。
+- 解碼經 `LKAISnakeCaseJSON`。`https://api.openai.com/auth` 含 `:`、`/`、`.`，不能寫成 Swift 的 case 名稱，case 名稱只能和鍵不同，所以這個鍵要寫 raw value；它沒有底線，snake_case 轉換不改它，raw value 才比對得到。這是第 3 章「手寫的鍵不寫 raw value」的例外，原因寫在型別的說明；`exp` 能直接寫成 case 名稱，所以不寫 raw value。內層的 `chatgpt_account_id` 照規則寫成 `chatgptAccountId`、不寫 raw value。
 - 它不保存 token、只保存讀出的兩個值；三個描述遵循不含帳號 ID，description 固定為 `LKOpenAICodexAccessToken(redacted)`。
 - 讀 `unredactedValue` 的位置多一處：`LKOpenAICodexAccessToken` 的 init。第 3 章 grep 檢查的預期結果要加上它；`lkai` 本身不新增讀取的位置。
-- `LKAIAPIKey`（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）的型別說明與 `unredactedValue` 的說明都寫「只有三種用途可以讀原始值」：組 HTTP 請求、把金鑰交給 client、遮蔽輸出中的金鑰。讀出 access token 的 claims 不屬於這三種，所以兩段註解都補上第四種用途；只改 `///` 註解，程式與存取層級不變。owner 於 2026-12-05 決定改註解：不改的話，註解會和實際的讀取位置不一致。
+- `LKAIAPIKey`（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）的型別說明與 `unredactedValue` 的說明都寫「只有三種用途可以讀原始值」：組 HTTP 請求、把金鑰交給 client、遮蔽輸出中的金鑰。讀出 access token 的 claims 不屬於這三種，所以兩段註解都補上第四種用途；只改 `///` 註解，程式與存取層級不變。owner 於 2026-12-05 決定改註解：不改的話，註解會和實際的讀取位置不一致。同一天審查後（fable 指出 `LKAICore` 的說明點名了 `LKAIOpenAI` 的型別，允許清單從用途類別變成呼叫點清單），owner 決定第四種用途改寫成類別「讀出憑證內容中的資訊（例如 JWT 的 claims），只保留讀出的值」，不點名任何供應商的型別；具體的位置只留在 `docs/adding-a-provider.md` 第 3 章的 grep 允許清單（任務 6.1；任務 4.3 以點名型別的寫法完成）。
 - 替代方案：在 `makeURLRequest(for:)`（已允許讀取的位置）讀帳號 ID、在 `lkai` 自己解析到期時間：解析 JWT 的程式會有兩份，`lkai` 也會多一處讀取。不採用。
 
 ### lkai 在送出前拒絕已過期的 access token
 
-`LKAIChatInput` 在第 10 條規則（有憑證）之後加第 11 條：`--provider codex`，而且 `LKOpenAICodexAccessToken` 讀得到的 `expiration` 不晚於目前時間時，以 `LKAIChatInputError.expiredCodexAccessToken(expiration: Date)` 拒絕，退出碼 64。
+`LKAIChatInput` 在第 10 條規則（有憑證）之後加第 11 條：`--provider codex`，而且 `LKOpenAICodexAccessToken` 讀得到的 `expiration` 不晚於目前時間時，以 `LKAIChatInputError.expiredCodexAccessToken(expiration: Date)` 拒絕，退出碼 64。判斷寫在 `LKAIChatProvider` 的 `validateCredential(_:now:)`，`LKAIChatInput.init` 解析出憑證後呼叫它。
 
 - 訊息寫出到期時間（ISO 8601 的 UTC 格式，例如 `1970-01-01T00:00:01Z`）、`LKAI_CODEX_ACCESS_TOKEN`，以及更新的方式：在登入 Codex 的電腦執行 `codex` 讓它更新 `~/.codex/auth.json`，再把新的 `tokens.access_token` 放進環境變數。
 - 放在 `lkai` 而不是 client：client 回報錯誤只能用 `LKAIError`，`.invalidAPIKey` 沒有訊息，App 與使用者分不出是過期還是放錯；`lkai` 的輸入錯誤可以寫出完整的處理方式。client 不檢查到期時間，過期的 token 由服務回 401，經預設分類成為 `.invalidAPIKey`。
-- 目前時間由 `LKAIChatInput` 以 `Date()` 取得，不另外注入：測試用 `exp` 為 1（1970 年）與 4102444800（2100 年）的 token，結果不受執行時間影響；「剛好等於目前時間」的邊界不另外測試。
+- 放在 `LKAIChatProvider` 的窮舉 `switch`：`anthropic`、`openai`、`google` 直接返回，`codex` 檢查到期時間。下一家有到期時間的憑證加 case 時，編譯器會要求決定它的檢查，不必靠人記得。任務 3.3 原本以 `provider == .codex` 寫在 `LKAIChatInput.init`；2026-12-05 審查後（fable 指出等號比對不會被編譯器提醒，`LKAIChatProvider` 的「新增供應商時只改這個型別」也不再成立），owner 決定收進來（任務 6.2），行為不變。
+- 目前時間由呼叫端以 `now` 傳入：`LKAIChatInput` 傳 `Date()`。`LKAIChatInput` 的測試用 `exp` 為 1（1970 年）與 4102444800（2100 年）的 token，結果不受執行時間影響；`validateCredential(_:now:)` 的測試以固定的 `now` 確認「`exp` 剛好等於 `now`」時拒絕。
 
 ### chatgpt-account-id 標頭在讀得到帳號 ID 時才送
 
@@ -164,7 +165,7 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 
 1. 內容是 OpenAI 格式（`LKOpenAIErrorBody` 解得出來），而且 `error.type` 是 `usage_limit_reached` 或 `usage_not_included`：回報 `.quotaExceeded`。
 2. 內容是 OpenAI 格式：回傳 `LKOpenAIErrorBody.Detail.httpError(statusCode:)` 的結果，不是 nil 時就用它。
-3. 內容是帶字串 `detail` 的 JSON 物件（`LKOpenAICodexErrorBody`）：回傳 `LKAIError.invalidRequest(httpStatusCode:message:)` 帶 `detail` 的結果，也就是預設分類把狀態碼歸為無效請求（目前是 401、402、403、429 以外的 4xx）時，回報帶 `detail` 的 `.invalidRequest`，其餘為 nil。
+3. 內容是帶字串 `detail` 的 JSON 物件（`LKOpenAICodexErrorBody`）：回傳 `LKAIError.defaultInvalidRequest(httpStatusCode:message:)` 帶 `detail` 的結果，也就是預設分類把狀態碼歸為無效請求（目前是 401、402、403、429 以外的 4xx）時，回報帶 `detail` 的 `.invalidRequest`，其餘為 nil。
 4. 其餘回傳 nil，交給共同流程的預設分類。
 
 - `usage_limit_reached` 回報 `.quotaExceeded`、不是 `.rateLimited`：Plus 的視窗是 7 天（實測標頭），重試沒有意義；`usage_not_included` 是方案不含 Codex，同樣不能重試。這兩個 `error.type` 只依原始碼，形狀不符時落到第 2 步或預設分類，429 成為 `.rateLimited`，CI 仍然失敗、只是被標成可重試。
@@ -173,14 +174,14 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 
 ### 4xx 帶訊息的規則收成 LKAIError 的 package 函式，依預設分類判斷
 
-`Sources/LKAICore/Chat/LKAIError.swift` 新增 `package static func invalidRequest(httpStatusCode: Int, message: String?) -> LKAIError?`：`LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)` 是 `.invalidRequest` 時，回傳 `.invalidRequest(message: message)`；其餘為 nil，由呼叫端回傳 nil、交給共同流程的預設分類。`LKOpenAIErrorBody.Detail.httpError(statusCode:)`、`LKGeminiErrorBody` 的 `httpError(statusCode:)` 與 `LKOpenAICodexClient.httpError(statusCode:headers:body:)` 的第 3 步，都把 `case 401, 402, 403, 429` 的 `switch` 換成呼叫它。
+`Sources/LKAICore/Chat/LKAIError.swift` 新增 `package static func defaultInvalidRequest(httpStatusCode: Int, message: String?) -> LKAIError?`：`LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)` 是 `.invalidRequest` 時，回傳 `.invalidRequest(message: message)`；其餘為 nil，由呼叫端回傳 nil、交給共同流程的預設分類。`LKOpenAIErrorBody.Detail.httpError(statusCode:)`、`LKGeminiErrorBody` 的 `httpError(statusCode:)` 與 `LKOpenAICodexClient.httpError(statusCode:headers:body:)` 的第 3 步，都把 `case 401, 402, 403, 429` 的 `switch` 換成呼叫它。
 
 - 觸發：`docs/adding-a-provider.md` 第 7 章的這一項寫明「第三家也寫這條時，收成 `LKAICore` 的一個 `package` 函式，並同時修改兩家的 spec」，Codex 是第三家。使用者在 2026-12-05 決定在本 change 處理。
 - 依預設分類判斷，而不是在函式裡再列一次 401、402、403、429：這條規則其實是「預設分類歸為無效請求的狀態碼，供應商有訊息時帶上訊息」。狀態碼只寫在 `init(httpStatusCode:retryAfter:)` 一處，之後修改預設分類（例如讓 408 可重試）時，三家的帶訊息規則一起跟著改，不會出現預設分類說可重試、供應商卻回報無效請求的情形。`init(httpStatusCode:retryAfter:)` 本身不變。
 - spec：openai-provider 與 gemini-provider 的「Error mapping」把「a 4xx status other than 401, 402, 403, and 429」改成「the default HTTP status classification of the chat-client capability reports as invalid request」，codex-provider 的第 3 步同樣這樣寫。目前預設分類把 401、402、403、429 以外的 4xx 都歸為無效請求，所以三家的行為不變，既有測試的名稱、期望值與測試數都不變。chat-client spec 不變：預設分類本身沒有改。
 - Anthropic 不使用它：anthropic-provider 的「Error mapping」依 `error.type` 分類，不看狀態碼。
 - 不違反「供應商的 change 不得為了自己的格式修改 LKAICore 的共用公開型別」（`docs/spectra/config.yaml`）：新函式是 `package` 存取層級，`LKAIError` 的公開 API 不變；它也不是 Codex 自己的格式，而是三家共用的規則。
-- 名稱和 `case invalidRequest(message:)` 共用 `invalidRequest`，以 `httpStatusCode:` 標籤區分，和 `init(httpStatusCode:retryAfter:)` 的寫法一致；回傳值是 Optional，說明寫出 nil 的意思。Swift 6 允許 static 函式和 enum case 共用名稱、只差標籤（2026-12-05 以 `swiftc -swift-version 6` 編譯確認）。
+- 名稱是 `defaultInvalidRequest`：它回傳的是「預設分類的無效請求，帶上供應商的訊息」，名稱帶 default，呼叫端讀得出它依預設分類判斷、其他狀態碼為 nil；說明也寫出 nil 的意思。任務 2.5 以 `invalidRequest(httpStatusCode:message:)` 完成，和 `case invalidRequest(message:)` 同名，呼叫端的 `return LKAIError.invalidRequest(...)` 讀起來像「其餘一律是無效請求」；2026-12-05 審查後（fable 指出）owner 決定改名（任務 6.1），行為不變。
 - 替代方案：
   - 函式裡寫死 401、402、403、429，spec 不改：修改預設分類時，三家仍然會把那個狀態碼回報成無效請求，蓋過預設分類，正是第 7 章擔心的情形。不採用。
   - 維持三份、只在第 7 章記下第三份：使用者選擇收成一份。
@@ -273,18 +274,18 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 
 - `LKAIChatProvider` 新增 `case codex`（`rawValue` 為 `codex`，排在 `google` 之後）；`apiKeyEnvironmentName` 回傳 `LKAI_CODEX_ACCESS_TOKEN`；`makeClient(apiKey:urlSession:)` 回傳 `LKOpenAICodexClient(accessToken: apiKey, urlSession: urlSession)`。
 - `LKAIChatInputError` 新增 `case expiredCodexAccessToken(expiration: Date)`；訊息的 String Catalog key 是 `error.cli.expiredCodexAccessToken`，en 與 zh-Hant 都寫出到期時間（`Date.ISO8601FormatStyle()` 的格式）、`LKAI_CODEX_ACCESS_TOKEN` 與更新方式。
-- `LKAIChatInput.init` 在解析出憑證之後檢查第 11 條規則，見決策「lkai 在送出前拒絕已過期的 access token」。
+- `LKAIChatProvider` 新增 `func validateCredential(_ credential: LKAIAPIKey, now: Date) throws(LKAIChatInputError)`，以窮舉的 `switch self` 實作：`anthropic`、`openai`、`google` 直接返回；`codex` 在 `LKOpenAICodexAccessToken(credential).expiration` 不是 nil 且不晚於 `now` 時丟出 `.expiredCodexAccessToken(expiration:)`。`LKAIChatInput.init` 在解析出憑證之後呼叫 `provider.validateCredential(resolvedAPIKey, now: Date())`，這是第 11 條規則，見決策「lkai 在送出前拒絕已過期的 access token」。
 - `cli.help.discussion` 在環境變數清單之後加一句，en：`For codex, the value is the access token: tokens.access_token in the auth.json of Codex.`，zh-Hant：`codex 的值是 access token，也就是 Codex 的 auth.json 中的 tokens.access_token。`
 - `lkai` 沒有新增讀取 `unredactedValue` 的位置。
 
 **`LKAIAPIKey` 的註解**（`Sources/LKAICore/Networking/LKAIAPIKey.swift`）
 
-- 型別說明的 `- Note: 只有三種用途可以讀 unredactedValue…` 與 `unredactedValue` 的 doc comment，改成四種用途，第四種是讀出 Codex access token 的 claims（`LKOpenAICodexAccessToken` 的 init）。只改 `///` 行。
+- 型別說明的 `- Note: 只有三種用途可以讀 unredactedValue…` 與 `unredactedValue` 的 doc comment，改成四種用途，第四種是「讀出憑證內容中的資訊（例如 JWT 的 claims），只保留讀出的值」，不點名任何供應商的型別。只改 `///` 行。
 
-**`LKAIError.invalidRequest(httpStatusCode:message:)`**（`Sources/LKAICore/Chat/LKAIError.swift`）
+**`LKAIError.defaultInvalidRequest(httpStatusCode:message:)`**（`Sources/LKAICore/Chat/LKAIError.swift`）
 
-- `package static func invalidRequest(httpStatusCode: Int, message: String?) -> LKAIError?`，放在 `init(httpStatusCode:retryAfter:)` 之後；`LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)` 是 `.invalidRequest` 時回傳 `.invalidRequest(message: message)`，其餘為 nil。`init(httpStatusCode:retryAfter:)` 不變。
-- 呼叫端：`LKOpenAIErrorBody.Detail.httpError(statusCode:)` 與 `LKGeminiErrorBody` 的 `httpError(statusCode:)` 在拒答與額度之後回傳 `.invalidRequest(httpStatusCode: statusCode, message: message)`；`LKOpenAICodexClient.httpError(statusCode:headers:body:)` 的第 3 步回傳它帶 `codexBody.detail` 的結果。三處的 `- Returns:`、`- Note:` 把「401、402、403、429 以外的 4xx」改成「預設分類歸為無效請求的狀態碼」。
+- `package static func defaultInvalidRequest(httpStatusCode: Int, message: String?) -> LKAIError?`，放在 `init(httpStatusCode:retryAfter:)` 之後；`LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)` 是 `.invalidRequest` 時回傳 `.invalidRequest(message: message)`，其餘為 nil。`init(httpStatusCode:retryAfter:)` 不變。
+- 呼叫端：`LKOpenAIErrorBody.Detail.httpError(statusCode:)` 與 `LKGeminiErrorBody` 的 `httpError(statusCode:)` 在拒答與額度之後回傳 `.defaultInvalidRequest(httpStatusCode: statusCode, message: message)`；`LKOpenAICodexClient.httpError(statusCode:headers:body:)` 的第 3 步回傳它帶 `codexBody.detail` 的結果。三處的 `- Returns:`、`- Note:` 把「401、402、403、429 以外的 4xx」改成「預設分類歸為無效請求的狀態碼」。
 
 **失敗模式**
 
@@ -310,14 +311,14 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 
 **範圍**
 
-- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`LKAIAPIKey.swift` 的兩段註解、`LKAIError.invalidRequest(httpStatusCode:message:)` 與它的測試、`LKOpenAIErrorBody` 與 `LKGeminiErrorBody` 改呼叫它、openai-provider 與 gemini-provider spec「Error mapping」中 4xx 帶訊息的那一句、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`。
+- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`LKAIAPIKey.swift` 的兩段註解、`LKAIError.defaultInvalidRequest(httpStatusCode:message:)` 與它的測試、`LKOpenAIErrorBody` 與 `LKGeminiErrorBody` 改呼叫它、openai-provider 與 gemini-provider spec「Error mapping」中 4xx 帶訊息的那一句、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`；以及 2026-12-05 verify 與 review 之後的審查修正（任務 6.1 到 6.6）：函式改名、`LKAIAPIKey` 註解改成類別、`LKAIChatProvider.validateCredential(_:now:)`、補測試缺口與文件的錯誤。
 - 範圍外：見 Non-Goals；另外 openai-provider 與 gemini-provider spec 只改「Error mapping」中 4xx 帶訊息的那一句（行為不變），不修改 lkai-setup-action、package-distribution、chat-client、anthropic-provider 的 spec，也不修改 Anthropic 與 Gemini 其他的程式；continuous-integration 與 release-automation 只改決策「CI 與發版 script 測試的憑證規則補上 LKAI_CODEX_ACCESS_TOKEN」中的兩條 requirement。
 
 ## Risks / Trade-offs
 
 - [Codex 的 `backend-api` 沒有公開文件，OpenAI 可能修改格式或封鎖非 Codex CLI 的呼叫] → 影響只限 `--provider codex`；失敗時 `lkai` 以退出碼 1 結束、印出服務的錯誤。換用其他供應商即可繼續。實際 API 測試可以快速確認端點是否仍可用。
 - [OpenAI 給第三方的官方路線是「Sign in with ChatGPT」，文件要求第三方不要呼叫 `backend-api`；以 Codex CLI 的 token 呼叫屬於沒有明文允許的用法] → 使用者在 2026-12-05 知情後選擇；`lkai` 不冒用 Codex CLI 的身分標頭。若 OpenAI 明確禁止，移除 `codex` 這個值即可，不影響其他供應商。
-- [access token 最多約 10 天就過期，CI 的 secret 要手動更新] → 過期時 `lkai` 在送出前失敗並寫出更新方式；`docs/releasing.md` 與 `README.md` 寫明更新的指令（`jq -r .tokens.access_token ~/.codex/auth.json | gh secret set LKAI_CODEX_ACCESS_TOKEN`）。
+- [access token 最多約 10 天就過期，CI 的 secret 要手動更新] → 過期時 `lkai` 在送出前失敗並寫出更新方式；`README.md` 寫明更新的指令（`jq -r .tokens.access_token ~/.codex/auth.json | gh secret set LKAI_CODEX_ACCESS_TOKEN`），`docs/releasing.md` 註明本 repo 不建立這個 secret。
 - [開發機上的 Codex CLI 更新 token 後，CI 那份舊的 access token 是否在 `exp` 之前就失效，沒有驗證] → 失效時服務回 401、`lkai` 回報金鑰無效；重新放入最新的 access token。遇到時記回 `docs/adding-a-provider.md`。
 - [從 GitHub-hosted runner 呼叫 `chatgpt.com` 是否被擋，沒有驗證] → 本 repo 是公開 repo，不能在這裡驗證；見 Open Questions。
 - [CI 與開發者自己使用 Codex 共用方案的 7 天額度] → 用完時回報 `.quotaExceeded`；`README.md` 註明額度共用。
