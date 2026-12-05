@@ -13,6 +13,8 @@ import LKAICore
 /// - Note: `error` 事件是平的 JSON，沒有巢狀的 `error` 物件，整個事件直接解成 `Detail`；`type` 固定是 `error`，分類不讀它
 /// - Note: `response.failed` 的 `response.error` 只有 `code` 與 `message`，也解成 `Detail`
 /// - Note: `message`、`type`、`code` 都是 Optional，缺少或為 null 都能解碼，所以缺 `message` 的額度錯誤仍能判斷成額度用完
+/// - Note: `LKOpenAIClient` 與 `LKOpenAICodexClient` 共用，修改前見 `docs/adding-a-provider.md` 第 3 章
+///   「沿用那一家的實作」那一條的反向義務
 struct LKOpenAIErrorBody: Decodable {
 
     // MARK: - Properties

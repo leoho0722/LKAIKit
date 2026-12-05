@@ -20,6 +20,8 @@ import LKAICore
 /// - Note: 拒答文字不為空時，結束事件不論是 `response.completed` 或 `response.incomplete` 都丟出拒答錯誤，原因是拒答文字
 /// - Note: OpenAI 不回報 context window 塞滿，生成途中塞滿時回報的原因是 `max_output_tokens`
 /// - Note: 結束事件的結束原因因此不會是 `.contextWindowExceeded`
+/// - Note: `LKOpenAIClient` 與 `LKOpenAICodexClient` 共用，修改前見 `docs/adding-a-provider.md` 第 3 章
+///   「沿用那一家的實作」那一條的反向義務
 struct LKOpenAIStreamState {
 
     // MARK: - Properties
