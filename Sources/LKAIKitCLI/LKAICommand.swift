@@ -55,6 +55,10 @@ struct LKAICommand {
     @Option(help: ArgumentHelp(LKAICLIText.helpMaxOutputTokens.string(in: .current)))
     var maxOutputTokens: Int = 4096
 
+    /// `--effort`：請模型投入多少思考與推理；沒給為 nil，由服務套用模型的預設值
+    @Option(help: ArgumentHelp(LKAICLIText.helpEffort.string(in: .current)))
+    var effort: LKAIEffort?
+
     /// `--timeout`：多久沒有收到任何資料就放棄，單位為秒
     @Option(help: ArgumentHelp(LKAICLIText.helpTimeout.string(in: .current)))
     var timeout: Int = 60
@@ -197,6 +201,7 @@ extension LKAICommand {
                 promptFile: promptFile,
                 apiKey: apiKey,
                 maxOutputTokens: maxOutputTokens,
+                effort: effort,
                 timeout: timeout,
                 environment: environment
             )
@@ -229,6 +234,17 @@ extension LKAICommand {
 /// 讓 `--provider` 接受 `LKAIChatProvider`；`String` raw value 加上 `CaseIterable`，
 /// 預設實作就提供轉換與說明中的 `(values: …)`
 extension LKAIChatProvider: ExpressibleByArgument {
+
+}
+
+// MARK: - LKAIEffort
+
+/// 讓 `--effort` 接受 `LKAIEffort`；`String` raw value 加上 `CaseIterable`，
+/// 預設實作就提供轉換與說明中的 `(values: …)`
+///
+/// - Note: 值就是 raw value：`none` 對應 `noReasoning`；不認得的值由解析器拒絕，
+///   退出碼 64，和不認得的 `--provider` 相同，所以它不是 `LKAIChatInput` 的輸入規則
+extension LKAIEffort: ExpressibleByArgument {
 
 }
 

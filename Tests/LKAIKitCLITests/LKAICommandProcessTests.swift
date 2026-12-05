@@ -596,6 +596,55 @@ struct LKAICommandProcessTests {
         #expect(output.terminationStatus == 64)
     }
 
+    // spectra-scenario: cli-chat / Reject an unknown effort value
+    /// 驗證 `--effort` 的值解析器不接受時，標準錯誤第一行以 `Error: ` 開頭並含該值，
+    /// 標準輸出為空，退出碼為 64
+    ///
+    /// - Note: 沒有送出對話請求，由退出碼 64 與標準輸出為空確認：值在解析時就被拒絕，
+    ///   請求若真的送出，會是別的退出碼，或標準輸出有內容
+    /// - Note: 這是回歸防護：往後若 `--effort` 的值不再由解析器檢查（例如改成接受任何字串，
+    ///   到後面才丟出別的錯誤），這個測試會失敗
+    @Test
+    func lkai_effort的值不被接受_錯誤含該值且退出碼為64() throws {
+        // Given
+        let arguments = [
+            "--provider", "openai", "-m", "x", "-p", "hi", "--apiKey", "sk-test",
+            "--effort", "bogus",
+        ]
+
+        // When
+        let output = try LKAICommandTestSupport.runLKAI(arguments: arguments)
+
+        // Then
+        let lines = output.standardError.split(separator: "\n", omittingEmptySubsequences: false)
+        let firstLine = try #require(lines.first)
+        #expect(firstLine.hasPrefix("Error: "))
+        #expect(firstLine.contains("bogus"))
+        #expect(output.standardOutput.isEmpty)
+        #expect(output.terminationStatus == 64)
+    }
+
+    // spectra-scenario: cli-chat / List the effort values in the help
+    /// 驗證 `--help` 的標準輸出列出 `--effort <effort>`，以及它的七個值，退出碼為 0
+    ///
+    /// - Note: 七個值以 `(values: none, minimal, low, medium, high, xhigh, max)` 一整段比對，
+    ///   順序也要一致；`--provider` 的值清單不同，所以這一段只可能來自 `--effort`
+    /// - Note: 說明以固定的寬度產生，`(values: …)` 不會被折行切開
+    @Test
+    func lkai_要求說明_列出effort選項與七個值且退出碼為0() throws {
+        // Given
+        let expectedOption = "--effort <effort>"
+        let expectedValues = "(values: none, minimal, low, medium, high, xhigh, max)"
+
+        // When
+        let output = try LKAICommandTestSupport.runLKAI(arguments: ["--help"])
+
+        // Then
+        #expect(output.standardOutput.contains(expectedOption))
+        #expect(output.standardOutput.contains(expectedValues))
+        #expect(output.terminationStatus == 0)
+    }
+
     // spectra-scenario: cli-chat / Pass a prompt that begins with a dash
     // spectra-scenario: cli-chat / Pass a prompt that begins with a dash / dash-prefixed prompt text
     /// 驗證以 `-` 開頭的提示詞，以獨立的引數傳給 `-p` 時被解析器拒絕：標準錯誤第一行與範例表逐字相同，
