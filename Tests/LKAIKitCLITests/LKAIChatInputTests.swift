@@ -330,14 +330,16 @@ struct LKAIChatInputTests {
     // spectra-scenario: cli-chat / Check the expiration of the Codex access token
     // spectra-scenario: cli-chat / Check the expiration of the Codex access token / access token expiry
     /// 驗證供應商是 codex 而且 access token 已經到期時，丟出帶到期時間的 `expiredCodexAccessToken`，
-    /// 訊息在兩種語言都含 ISO 8601 的到期時間、`LKAI_CODEX_ACCESS_TOKEN` 與 `tokens.access_token`，
-    /// 而且不含 token；沒到期、沒有到期時間，或供應商不是 codex 時，建立成功
+    /// 訊息在兩種語言都含 ISO 8601 的到期時間、「已經過了或不到 5 分鐘」的說明、
+    /// `LKAI_CODEX_ACCESS_TOKEN` 與 `tokens.access_token`，而且不含 token；
+    /// 沒到期、沒有到期時間，或供應商不是 codex 時，建立成功
     ///
     /// - Parameter testCase: 一列範例：供應商與 `--apiKey` 的值，以及預期的供應商或錯誤
     /// - Note: 四列就是範例表的四列；token 的 `exp` 是 1（1970-01-01T00:00:01Z）與 4102444800
-    ///   （2100-01-01T00:00:00Z），結果不受執行時間影響
-    /// - Note: 到期時間連同它前後的字一起檢查（en 是 `expired at <時間>`，zh-Hant 是
-    ///   `已在 <時間> 到期`），所以任一種語言的兩個 `%@` 對調時，這個測試會失敗；
+    ///   （2100-01-01T00:00:00Z），結果不受執行時間影響；5 分鐘邊界的三個時間點，
+    ///   由 `LKAIChatProviderTests` 的 `validateCredential` 測試檢查
+    /// - Note: 到期時間連同它前後的字一起檢查（en 是 `expires at <時間>`，zh-Hant 是
+    ///   `在 <時間> 到期`），所以任一種語言的兩個 `%@` 對調時，這個測試會失敗；
     ///   若只檢查各個詞有沒有出現，抓不到對調
     /// - Note: 期望的到期時間、訊息要含有的詞與片段都寫字面值，不用受測的程式算出來
     @Test(arguments: [
@@ -351,8 +353,8 @@ struct LKAIChatInputTests {
                 "tokens.access_token",
             ],
             expectedMessageFragments: [
-                .enUS: "expired at 1970-01-01T00:00:01Z",
-                .zhTW: "已在 1970-01-01T00:00:01Z 到期",
+                .enUS: ["expires at 1970-01-01T00:00:01Z", "less than 5 minutes"],
+                .zhTW: ["在 1970-01-01T00:00:01Z 到期", "不到 5 分鐘"],
             ]
         ),
         ExpiryCase(
@@ -406,14 +408,73 @@ struct LKAIChatInputTests {
                 for token in testCase.expectedMessageTokens {
                     #expect(message.contains(token), "訊息沒有含 \(token)：\(message)")
                 }
-                let fragment = try #require(testCase.expectedMessageFragments[language])
-                #expect(
-                    message.contains(fragment),
-                    "\(language) 的訊息沒有含 \(fragment)：\(message)"
-                )
+                let fragments = try #require(testCase.expectedMessageFragments[language])
+                for fragment in fragments {
+                    #expect(
+                        message.contains(fragment),
+                        "\(language) 的訊息沒有含 \(fragment)：\(message)"
+                    )
+                }
                 #expect(!message.contains(testCase.apiKey))
             }
         }
+    }
+
+    // spectra-scenario: cli-chat / Translate the missing Codex access token message
+    // spectra-scenario: cli-chat / Translate the missing Codex access token message / missing token messages
+    /// 驗證供應商是 codex，`--apiKey` 與環境變數都沒有值時，丟出 `missingCodexAccessToken`，
+    /// 它的訊息在各輸出語言都含範例表指定的詞，而且 en 不稱它為 `API key`、zh-Hant 不稱它為 `API 金鑰`
+    ///
+    /// - Parameter testCase: 一列範例：輸出語言、訊息要含有的詞，以及不可以含有的稱呼
+    /// - Note: 兩列就是範例表 missing token messages 的兩列；訊息要含有的詞與不可以含有的稱呼
+    ///   都寫字面值，不用受測的程式算出來
+    @Test(arguments: [
+        MissingTokenMessageCase(
+            language: .enUS,
+            expectedTokens: [
+                "access token",
+                "--apiKey",
+                "LKAI_CODEX_ACCESS_TOKEN",
+                "tokens.access_token",
+            ],
+            forbiddenText: "API key"
+        ),
+        MissingTokenMessageCase(
+            language: .zhTW,
+            expectedTokens: [
+                "access token",
+                "--apiKey",
+                "LKAI_CODEX_ACCESS_TOKEN",
+                "tokens.access_token",
+            ],
+            forbiddenText: "API 金鑰"
+        ),
+    ])
+    func message_缺少codex的access_token_訊息含指定的詞且不稱它為API金鑰(
+        testCase: MissingTokenMessageCase
+    ) throws {
+        // Given
+        let arguments = InputArguments(provider: .codex, apiKey: nil, environment: [:])
+        var actualError: LKAIChatInputError?
+
+        // When
+        do {
+            _ = try makeInput(arguments)
+        } catch {
+            actualError = error
+        }
+
+        // Then
+        let error = try #require(actualError)
+        let message = error.message(in: testCase.language)
+        #expect(error == .missingCodexAccessToken)
+        for token in testCase.expectedTokens {
+            #expect(message.contains(token), "訊息沒有含 \(token)：\(message)")
+        }
+        #expect(
+            !message.contains(testCase.forbiddenText),
+            "訊息不應含 \(testCase.forbiddenText)：\(message)"
+        )
     }
 
     // spectra-scenario: cli-chat / Configure the timeout
@@ -454,6 +515,9 @@ struct LKAIChatInputTests {
     ///   `init_access_token的到期時間_…` 驗證，它與前面規則的先後由 `init_同時違反多條規則_…` 確認
     /// - Note: 其他是多加的列：空字串的模型、提示詞是空字串時仍算「兩個都給」、
     ///   輸出上限與逾時為負數，以及另外三家供應商缺少金鑰時，訊息要寫出各自的環境變數
+    /// - Note: 最後一列是 codex 缺少 access token：錯誤是 `missingCodexAccessToken`，
+    ///   不是 `missingAPIKey`，訊息要含 `tokens.access_token`；兩種語言的詳細內容由
+    ///   `message_缺少codex的access_token_…` 檢查
     @Test(arguments: [
         RuleCase(
             arguments: InputArguments(provider: nil),
@@ -540,8 +604,8 @@ struct LKAIChatInputTests {
         ),
         RuleCase(
             arguments: InputArguments(provider: .codex, apiKey: nil),
-            expectedError: .missingAPIKey(environmentName: "LKAI_CODEX_ACCESS_TOKEN"),
-            expectedTokens: ["--apiKey", "LKAI_CODEX_ACCESS_TOKEN"]
+            expectedError: .missingCodexAccessToken,
+            expectedTokens: ["--apiKey", "LKAI_CODEX_ACCESS_TOKEN", "tokens.access_token"]
         ),
     ])
     func init_違反一條規則_丟出該規則的錯誤且訊息含指定的詞(testCase: RuleCase) throws {
@@ -749,8 +813,22 @@ extension LKAIChatInputTests {
         let expectedMessageTokens: [String]
 
         /// 預期被拒絕時，各語言的訊息要含有的片段：到期時間連同它前後的字，
-        /// 兩個 `%@` 對調時片段就不成立；預期被拒絕時每一種語言都要有，預期建立成功時為空
-        var expectedMessageFragments: [LKAIOutputLanguage: String] = [:]
+        /// 兩個 `%@` 對調時片段就不成立，以及「不到 5 分鐘」的說明；預期被拒絕時每一種語言都要有，
+        /// 預期建立成功時為空
+        var expectedMessageFragments: [LKAIOutputLanguage: [String]] = [:]
+    }
+
+    /// codex 缺少 access token 的訊息的一列範例：輸出語言、訊息要含有的詞，以及不可以含有的稱呼
+    struct MissingTokenMessageCase: Sendable {
+
+        /// 訊息的輸出語言
+        let language: LKAIOutputLanguage
+
+        /// 訊息要含有的詞，每一個都要含有
+        let expectedTokens: [String]
+
+        /// 訊息不可以含有的稱呼：這個語言稱 API 金鑰的寫法，因為缺少的是 access token
+        let forbiddenText: String
     }
 
     /// 一條規則被破壞的一列範例：輸入、預期的錯誤，以及兩種語言的訊息都要含有的詞

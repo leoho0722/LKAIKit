@@ -290,19 +290,19 @@
       }
     },
     "error.cli.expiredCodexAccessToken" : {
-      "comment" : "供應商是 codex，而 --apiKey 或環境變數給的 access token 已經到期時顯示；第一個 %@ 代入 ISO 8601 的 UTC 到期時間，例如 1970-01-01T00:00:01Z，第二個 %@ 代入環境變數名稱；訊息要含環境變數名稱與 tokens.access_token，並寫出更新方式",
+      "comment" : "供應商是 codex，而 --apiKey 或環境變數給的 access token 已經到期，或距離到期不到 5 分鐘時顯示；第一個 %@ 代入 ISO 8601 的 UTC 到期時間，例如 1970-01-01T00:00:01Z，第二個 %@ 代入環境變數名稱；訊息要寫出已經過了或距離現在不到 5 分鐘，含環境變數名稱與 tokens.access_token，並寫出更新方式",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Codex access token expired at %@. On the computer signed in to Codex, run codex so that it updates ~/.codex/auth.json, then set %@ to the new tokens.access_token."
+            "value" : "The Codex access token expires at %@, which has passed or is less than 5 minutes away. On the computer signed in to Codex, run codex so that it updates ~/.codex/auth.json, then set %@ to the new tokens.access_token."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Codex 的 access token 已在 %@ 到期。請在登入 Codex 的電腦執行 codex 更新 ~/.codex/auth.json，再把新的 tokens.access_token 設定到環境變數 %@。"
+            "value" : "Codex 的 access token 在 %@ 到期，已經過了或距離現在不到 5 分鐘。請在登入 Codex 的電腦執行 codex 更新 ~/.codex/auth.json，再把新的 tokens.access_token 設定到環境變數 %@。"
           }
         }
       }
@@ -357,6 +357,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有可用的 API 金鑰。請以 --apiKey 傳入，或設定環境變數 %@。"
+          }
+        }
+      }
+    },
+    "error.cli.missingCodexAccessToken" : {
+      "comment" : "供應商是 codex，沒有給 --apiKey，環境變數也沒有值時顯示；%@ 代入環境變數名稱；訊息要含 --apiKey、環境變數名稱與 tokens.access_token，稱這個值為 access token，不稱 API 金鑰",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Codex access token is available. Pass --apiKey, or set the environment variable %@ to tokens.access_token in the auth.json of Codex."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有可用的 Codex access token。請以 --apiKey 傳入，或把 Codex 的 auth.json 中的 tokens.access_token 設定到環境變數 %@。"
           }
         }
       }

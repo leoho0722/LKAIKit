@@ -24,6 +24,7 @@ struct LKAICLITextTests {
         .errorUnreadablePromptFile,
         .errorBlankPromptFile,
         .errorMissingAPIKey,
+        .errorMissingCodexAccessToken,
     ]
 
     // spectra-scenario: cli-output-language / Provide both translations for every CLI string

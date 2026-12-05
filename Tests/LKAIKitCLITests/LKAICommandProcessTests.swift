@@ -417,6 +417,34 @@ struct LKAICommandProcessTests {
         }
     }
 
+    // spectra-scenario: cli-chat / Report a missing Codex access token
+    /// 驗證 `--provider codex` 沒有給 `--apiKey`，環境變數也沒有值時，標準錯誤第一行以 `Error: ` 開頭並含
+    /// `LKAI_CODEX_ACCESS_TOKEN`、`--apiKey` 與 `tokens.access_token`，而且不稱缺少的值為 API key，
+    /// 標準輸出為空，退出碼為 64
+    ///
+    /// - Note: 預設的環境沒有任何一家供應商讀取金鑰的環境變數，所以 codex 才一定缺少 access token
+    /// - Note: 這是範例表 validation rules in order 第十列（沒有 API 金鑰）在 codex 的情況；
+    ///   第十列在 openai 的情況由 `lkai_違反輸入規則_…` 驗證
+    @Test
+    func lkai_codex沒有給access_token_錯誤含環境變數與tokens_access_token且退出碼為64() throws {
+        // Given
+        let arguments = ["--provider", "codex", "-m", "gpt-6-luna", "-p", "hi"]
+
+        // When
+        let output = try LKAICommandTestSupport.runLKAI(arguments: arguments)
+
+        // Then
+        let lines = output.standardError.split(separator: "\n", omittingEmptySubsequences: false)
+        let firstLine = try #require(lines.first)
+        #expect(firstLine.hasPrefix("Error: "))
+        for token in ["LKAI_CODEX_ACCESS_TOKEN", "--apiKey", "tokens.access_token"] {
+            #expect(firstLine.contains(token), "第一行沒有含 \(token)：\(firstLine)")
+        }
+        #expect(!firstLine.contains("API key"))
+        #expect(output.standardOutput.isEmpty)
+        #expect(output.terminationStatus == 64)
+    }
+
     // spectra-scenario: cli-chat / Reject a blank prompt
     // spectra-scenario: cli-chat / Reject a blank prompt / blank prompt sources
     /// 驗證提示詞檔案只有空格與 LF（`\n`）時，標準錯誤第一行以 `Error: ` 開頭並含檔名 `blank.md`，

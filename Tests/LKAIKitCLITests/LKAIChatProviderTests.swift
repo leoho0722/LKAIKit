@@ -63,18 +63,22 @@ struct LKAIChatProviderTests {
 
     // spectra-scenario: cli-chat / Check the expiration of the Codex access token
     // spectra-scenario: cli-chat / Check the expiration of the Codex access token / access token expiry
-    /// 驗證只有供應商是 codex，而且 access token 的到期時間不晚於 `now`（剛好相等也算）時，
-    /// 丟出帶到期時間的 `expiredCodexAccessToken`；其他供應商，以及沒到期或沒有到期時間的
-    /// codex token，都不丟出
+    // spectra-scenario: cli-chat / Reject a token that expires within 5 minutes
+    // spectra-scenario: cli-chat / Reject a token that expires within 5 minutes / expiry margin
+    /// 驗證只有供應商是 codex，而且 access token 的到期時間不晚於 `now` 加 5 分鐘（300 秒，
+    /// 剛好相等也算）時，丟出帶到期時間的 `expiredCodexAccessToken`；其他供應商，以及到期時間
+    /// 晚於 `now` 加 5 分鐘或沒有到期時間的 codex token，都不丟出
     ///
     /// - Parameter testCase: 一列範例：供應商、token 與 `now`，以及預期丟出的錯誤
-    /// - Note: 四家供應商各搭配三種 token 共 12 列，再加兩列 codex：`exp` 與 `now` 都是 1，
-    ///   以及 `exp` 與 `now` 都是 4102444800
+    /// - Note: 前 14 列的結果不因 5 分鐘的緩衝改變：四家供應商各搭配三種 token 共 12 列，
+    ///   再加兩列 codex：`exp` 與 `now` 都是 1，以及 `exp` 與 `now` 都是 4102444800
     /// - Note: token 的 `exp` 是 1（1970-01-01T00:00:01Z）與 4102444800（2100-01-01T00:00:00Z），
-    ///   除了最後兩列，`now` 都固定在 2001-09-09（1_000_000_000），介於兩者之間，
-    ///   結果不受執行時間影響
-    /// - Note: 最後一列的用途：`now` 晚於執行時間，實作忽略 `now`（改用 `Date()`），
-    ///   或把 `<=` 寫成 `<` 時都會失敗
+    ///   前 12 列的 `now` 固定在 2001-09-09（1_000_000_000），介於兩者之間，結果不受執行時間影響
+    /// - Note: 最後三列是 spec 的 expiry margin 範例表：`now` 比 `exp` 早 299、300、301 秒，
+    ///   前兩列要拒絕、第三列要接受；由 300 秒那一列把關邊界（剛好相等也拒絕），
+    ///   299 與 301 秒兩列把關緩衝正好是 300 秒，不是別的值
+    /// - Note: 最後三列的 `now` 在 2099 年，晚於執行時間，所以實作忽略 `now`（改用 `Date()`）時
+    ///   也會失敗
     /// - Note: 期望的到期時間寫字面值，不用受測的程式算出來
     @Test(arguments: [
         CredentialCase(
@@ -163,8 +167,32 @@ struct LKAIChatProviderTests {
                 expiration: Date(timeIntervalSince1970: 4_102_444_800)
             )
         ),
+        CredentialCase(
+            provider: .codex,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 4_102_444_501),
+            expectedError: .expiredCodexAccessToken(
+                expiration: Date(timeIntervalSince1970: 4_102_444_800)
+            )
+        ),
+        CredentialCase(
+            provider: .codex,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 4_102_444_500),
+            expectedError: .expiredCodexAccessToken(
+                expiration: Date(timeIntervalSince1970: 4_102_444_800)
+            )
+        ),
+        CredentialCase(
+            provider: .codex,
+            token: "eyJhbGciOiJub25lIn0.eyJleHAiOjQxMDI0NDQ4MDB9.c2ln",
+            now: Date(timeIntervalSince1970: 4_102_444_499),
+            expectedError: nil
+        ),
     ])
-    func validateCredential_供應商與token的到期時間_只有codex不晚於now的被拒絕(testCase: CredentialCase) {
+    func validateCredential_供應商與token的到期時間_只有codex不晚於now加5分鐘的被拒絕(
+        testCase: CredentialCase
+    ) {
         // Given
         let credential = LKAIAPIKey(testCase.token)
         var actualError: LKAIChatInputError?
