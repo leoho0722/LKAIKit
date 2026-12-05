@@ -325,54 +325,68 @@ struct LKAICommandProcessTests {
 
     // spectra-scenario: cli-chat / Report the first failing rule
     // spectra-scenario: cli-chat / Report the first failing rule / validation rules in order
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token
+    // spectra-scenario: cli-chat / Check the expiration of the Codex access token / access token expiry
     /// 驗證十一條輸入規則各自被破壞時，標準錯誤第一行以 `Error: ` 開頭並含範例表指定的詞，
     /// 標準錯誤有一行以 `Usage: lkai ` 開頭，標準輸出為空，退出碼為 64
     ///
-    /// - Parameter testCase: 一列範例：傳給 `lkai` 的引數、錯誤訊息要含有的詞，
-    ///   以及標準錯誤不可以含有的文字（有給才檢查）
+    /// - Parameter testCase: 一列範例：傳給 `lkai` 的引數、錯誤訊息要含有的詞（可以有多個，
+    ///   每一個都要含有），以及標準錯誤不可以含有的文字（有給才檢查）
     /// - Note: 用法那一行以 `Usage: lkai ` 開頭，含結尾的空格；2026-11-23 實測，輸入錯誤時標準錯誤的
     ///   第二行是 `Usage: lkai --provider <provider> ...`，說明畫面的 `USAGE:` 是全大寫，不是這一行
     /// - Note: 行程在新建的空資料夾內執行，第六列的 `missing.txt` 才一定不存在
     /// - Note: 預設的環境沒有任何一家供應商讀取金鑰的環境變數，第十列才會缺少金鑰
-    /// - Note: 第十一列以 `--apiKey` 給一個已經到期的 Codex access token，標準錯誤不可以含有這個 token
+    /// - Note: 第十一列以 `--apiKey` 給一個已經到期的 Codex access token，標準錯誤不可以含有這個 token；
+    ///   第一行要同時含有到期時間、`LKAI_CODEX_ACCESS_TOKEN` 與 `tokens.access_token`，
+    ///   所以訊息中途被換行切開時，這個測試會失敗
     @Test(arguments: [
-        ValidationCase(arguments: ["-m", "x", "-p", "hi"], expectedToken: "--provider"),
-        ValidationCase(arguments: ["--provider", "openai", "-p", "hi"], expectedToken: "--model"),
+        ValidationCase(arguments: ["-m", "x", "-p", "hi"], expectedTokens: ["--provider"]),
+        ValidationCase(
+            arguments: ["--provider", "openai", "-p", "hi"],
+            expectedTokens: ["--model"]
+        ),
         ValidationCase(
             arguments: ["--provider", "openai", "-m", "x", "-p", "hi", "-f", "a.txt"],
-            expectedToken: "--prompt-file"
+            expectedTokens: ["--prompt-file"]
         ),
-        ValidationCase(arguments: ["--provider", "openai", "-m", "x"], expectedToken: "--prompt"),
+        ValidationCase(
+            arguments: ["--provider", "openai", "-m", "x"],
+            expectedTokens: ["--prompt"]
+        ),
         ValidationCase(
             arguments: ["--provider", "openai", "-m", "x", "-f", "a.json"],
-            expectedToken: "--prompt-file"
+            expectedTokens: ["--prompt-file"]
         ),
         ValidationCase(
             arguments: ["--provider", "openai", "-m", "x", "-f", "missing.txt"],
-            expectedToken: "missing.txt"
+            expectedTokens: ["missing.txt"]
         ),
         ValidationCase(
             arguments: ["--provider", "openai", "-m", "x", "-p", " "],
-            expectedToken: "--prompt"
+            expectedTokens: ["--prompt"]
         ),
         ValidationCase(
             arguments: ["--provider", "openai", "-m", "x", "-p", "hi", "--max-output-tokens", "0"],
-            expectedToken: "--max-output-tokens"
+            expectedTokens: ["--max-output-tokens"]
         ),
         ValidationCase(
             arguments: ["--provider", "openai", "-m", "x", "-p", "hi", "--timeout", "0"],
-            expectedToken: "--timeout"
+            expectedTokens: ["--timeout"]
         ),
         ValidationCase(
             arguments: ["--provider", "openai", "-m", "x", "-p", "hi"],
-            expectedToken: "LKAI_OPENAI_API_KEY"
+            expectedTokens: ["LKAI_OPENAI_API_KEY"]
         ),
         ValidationCase(
             arguments: [
                 "--provider", "codex", "-m", "x", "-p", "hi",
                 "--apiKey", "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln",
             ],
-            expectedToken: "LKAI_CODEX_ACCESS_TOKEN",
+            expectedTokens: [
+                "1970-01-01T00:00:01Z",
+                "LKAI_CODEX_ACCESS_TOKEN",
+                "tokens.access_token",
+            ],
             forbiddenText: "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln"
         ),
     ])
@@ -392,7 +406,9 @@ struct LKAICommandProcessTests {
         let firstLine = try #require(lines.first)
         let hasUsageLine = lines.contains { $0.hasPrefix("Usage: lkai ") }
         #expect(firstLine.hasPrefix("Error: "))
-        #expect(firstLine.contains(testCase.expectedToken))
+        for token in testCase.expectedTokens {
+            #expect(firstLine.contains(token), "第一行沒有含 \(token)：\(firstLine)")
+        }
         #expect(hasUsageLine)
         #expect(output.standardOutput.isEmpty)
         #expect(output.terminationStatus == 64)
@@ -595,8 +611,8 @@ extension LKAICommandProcessTests {
         /// 傳給 `lkai` 的命令列引數
         let arguments: [String]
 
-        /// 標準錯誤第一行要含有的詞：選項名稱、檔案路徑或環境變數名稱
-        let expectedToken: String
+        /// 標準錯誤第一行要含有的詞，每一個都要含有：選項名稱、檔案路徑、環境變數名稱或到期時間
+        let expectedTokens: [String]
 
         /// 標準錯誤不可以含有的文字，例如 `--apiKey` 給的 token；沒給為 nil，就不檢查
         var forbiddenText: String?
