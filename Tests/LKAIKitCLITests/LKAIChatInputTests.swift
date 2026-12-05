@@ -112,10 +112,8 @@ struct LKAIChatInputTests {
     // spectra-scenario: cli-chat / Leave the effort level absent without the option
     /// 驗證傳入的 effort 等級原樣放進請求，沒有傳入時請求沒有 effort 等級
     ///
-    /// - Parameter effort: `--effort` 解析出的等級；沒給為 nil
-    @Test(arguments: [
-        nil, .noReasoning, .minimal, .low, .medium, .high, .xhigh, .max,
-    ] as [LKAIEffort?])
+    /// - Parameter effort: `--effort` 解析出的等級，沒給為 nil；nil 與 `LKAIEffort` 的每個等級各一列
+    @Test(arguments: [nil] + LKAIEffort.allCases.map(Optional.some))
     func init_傳入effort_原樣放進請求(effort: LKAIEffort?) throws {
         // Given
         let arguments = InputArguments(effort: effort)

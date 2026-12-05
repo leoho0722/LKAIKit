@@ -15,6 +15,19 @@ import Testing
 /// `LKAnthropicClient` 的單元測試，以 `LKAIMockHTTPClient` 記錄送出的請求，不連網
 struct LKAnthropicClientTests {
 
+    // MARK: - Properties
+
+    /// effort 等級的範例表，每一列是一個 effort 等級與預期送出的 `output_config`
+    private static let effortCases = [
+        EffortCase(effort: .noReasoning, outputConfigJSON: #"{"effort":"none"}"#),
+        EffortCase(effort: .minimal, outputConfigJSON: #"{"effort":"minimal"}"#),
+        EffortCase(effort: .low, outputConfigJSON: #"{"effort":"low"}"#),
+        EffortCase(effort: .medium, outputConfigJSON: #"{"effort":"medium"}"#),
+        EffortCase(effort: .high, outputConfigJSON: #"{"effort":"high"}"#),
+        EffortCase(effort: .xhigh, outputConfigJSON: #"{"effort":"xhigh"}"#),
+        EffortCase(effort: .max, outputConfigJSON: #"{"effort":"max"}"#),
+    ] as [EffortCase]
+
     // spectra-scenario: anthropic-provider / Send a request with a system prompt
     /// 驗證送出有系統指示的請求時，記錄到的是對 Messages API 的 POST，帶齊金鑰與版本標頭，內容與規格一致
     ///
@@ -149,18 +162,7 @@ struct LKAnthropicClientTests {
     ///
     /// - Parameter testCase: 一列範例：effort 等級，以及預期送出的 `output_config` JSON 文字
     /// - Note: 只比對 `output_config` 的值；`thinking` 與 `anthropic-beta` 另外確認不存在
-    @Test(
-        .timeLimit(.minutes(1)),
-        arguments: [
-            EffortCase(effort: .noReasoning, outputConfigJSON: #"{"effort":"none"}"#),
-            EffortCase(effort: .minimal, outputConfigJSON: #"{"effort":"minimal"}"#),
-            EffortCase(effort: .low, outputConfigJSON: #"{"effort":"low"}"#),
-            EffortCase(effort: .medium, outputConfigJSON: #"{"effort":"medium"}"#),
-            EffortCase(effort: .high, outputConfigJSON: #"{"effort":"high"}"#),
-            EffortCase(effort: .xhigh, outputConfigJSON: #"{"effort":"xhigh"}"#),
-            EffortCase(effort: .max, outputConfigJSON: #"{"effort":"max"}"#),
-        ] as [EffortCase]
-    )
+    @Test(.timeLimit(.minutes(1)), arguments: LKAnthropicClientTests.effortCases)
     func stream_各種effort等級_送出對應的output_config且沒有thinking鍵與beta標頭(
         testCase: EffortCase
     ) async throws {
@@ -189,6 +191,30 @@ struct LKAnthropicClientTests {
         #expect(recordedBody["output_config"] as? NSDictionary == expectedOutputConfig)
         #expect(recordedBody["thinking"] == nil)
         #expect(recorded.value(forHTTPHeaderField: "anthropic-beta") == nil)
+    }
+
+    // spectra-scenario: anthropic-provider / Send the effort level in the output configuration
+    // spectra-scenario: anthropic-provider / Send the effort level in the output configuration / effort levels
+    /// 驗證 effort 等級範例表的等級集合等於 `LKAIEffort` 的全部等級，沒有漏掉任何等級
+    ///
+    /// - Note: 範例表的預期值依 Anthropic 的對應寫成字面值，不從 `allCases` 產生，
+    ///   所以新增 `LKAIEffort` 的 case 時不會自動多一列；這個測試會失敗，
+    ///   提醒在 `effortCases` 補上那個等級的一列
+    @Test
+    func effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級() {
+        // Given
+        let expectedEfforts = Set(LKAIEffort.allCases)
+
+        // When
+        let actualEfforts = Set(LKAnthropicClientTests.effortCases.map(\.effort))
+
+        // Then
+        let missingEfforts = expectedEfforts.subtracting(actualEfforts)
+        let extraEfforts = actualEfforts.subtracting(expectedEfforts)
+        #expect(
+            actualEfforts == expectedEfforts,
+            "Missing: \(missingEfforts), extra: \(extraEfforts)"
+        )
     }
 
     // spectra-scenario: anthropic-provider / Omit the output configuration without an effort level

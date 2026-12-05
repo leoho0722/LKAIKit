@@ -15,6 +15,40 @@ import Testing
 /// `LKGeminiClient` 的單元測試，以 `LKAIMockHTTPClient` 記錄送出的請求，不連網
 struct LKGeminiClientTests {
 
+    // MARK: - Properties
+
+    /// 思考等級的範例表，每一列是一個 effort 等級與預期的 `generation_config`
+    private static let effortCases = [
+        EffortCase(
+            effort: .noReasoning,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"none"}"#
+        ),
+        EffortCase(
+            effort: .minimal,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"minimal"}"#
+        ),
+        EffortCase(
+            effort: .low,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"low"}"#
+        ),
+        EffortCase(
+            effort: .medium,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"medium"}"#
+        ),
+        EffortCase(
+            effort: .high,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"high"}"#
+        ),
+        EffortCase(
+            effort: .xhigh,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"xhigh"}"#
+        ),
+        EffortCase(
+            effort: .max,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"max"}"#
+        ),
+    ] as [EffortCase]
+
     // spectra-scenario: gemini-provider / Send a request with a system prompt
     /// 驗證送出有系統指示的請求時，串流與非串流呼叫記錄到的都是對 Interactions API 的 POST，
     /// 帶齊金鑰與內容類型標頭，內容與規格一致
@@ -122,39 +156,7 @@ struct LKGeminiClientTests {
     ///
     /// - Parameter testCase: 一列範例：請求帶的思考等級與預期的 `generation_config`
     /// - Note: 比對整個 `generation_config`，多出或少掉任何欄位都會失敗
-    @Test(
-        .timeLimit(.minutes(1)),
-        arguments: [
-            EffortCase(
-                effort: .noReasoning,
-                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"none"}"#
-            ),
-            EffortCase(
-                effort: .minimal,
-                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"minimal"}"#
-            ),
-            EffortCase(
-                effort: .low,
-                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"low"}"#
-            ),
-            EffortCase(
-                effort: .medium,
-                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"medium"}"#
-            ),
-            EffortCase(
-                effort: .high,
-                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"high"}"#
-            ),
-            EffortCase(
-                effort: .xhigh,
-                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"xhigh"}"#
-            ),
-            EffortCase(
-                effort: .max,
-                expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"max"}"#
-            ),
-        ] as [EffortCase]
-    )
+    @Test(.timeLimit(.minutes(1)), arguments: LKGeminiClientTests.effortCases)
     func stream_指定思考等級的請求_generation_config等於範例表的值(testCase: EffortCase) async throws {
         // Given
         let mock = LKAIMockHTTPClient()
@@ -181,6 +183,30 @@ struct LKGeminiClientTests {
         let recorded = try #require(mock.requests.first)
         let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
         #expect(recordedBody["generation_config"] as? NSObject == expectedGenerationConfig)
+    }
+
+    // spectra-scenario: gemini-provider / Send the effort level as the thinking level
+    // spectra-scenario: gemini-provider / Send the effort level as the thinking level / effort levels
+    /// 驗證思考等級範例表的等級集合等於 `LKAIEffort` 的全部等級，沒有漏掉任何等級
+    ///
+    /// - Note: 範例表的預期值依 Gemini 的對應寫成字面值，不從 `allCases` 產生，
+    ///   所以新增 `LKAIEffort` 的 case 時不會自動多一列；這個測試會失敗，
+    ///   提醒在 `effortCases` 補上那個等級的一列
+    @Test
+    func effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級() {
+        // Given
+        let expectedEfforts = Set(LKAIEffort.allCases)
+
+        // When
+        let actualEfforts = Set(LKGeminiClientTests.effortCases.map(\.effort))
+
+        // Then
+        let missingEfforts = expectedEfforts.subtracting(actualEfforts)
+        let extraEfforts = actualEfforts.subtracting(expectedEfforts)
+        #expect(
+            actualEfforts == expectedEfforts,
+            "Missing: \(missingEfforts), extra: \(extraEfforts)"
+        )
     }
 
     // spectra-scenario: gemini-provider / Omit the thinking level without an effort level

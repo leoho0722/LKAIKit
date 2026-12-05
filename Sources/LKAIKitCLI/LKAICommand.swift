@@ -239,8 +239,7 @@ extension LKAIChatProvider: ExpressibleByArgument {
 
 // MARK: - LKAIEffort
 
-/// 讓 `--effort` 接受 `LKAIEffort`；`String` raw value 加上 `CaseIterable`，
-/// 預設實作就提供轉換與說明中的 `(values: …)`
+/// 讓 `--effort` 接受 `LKAIEffort`；`String` raw value 加上 `CaseIterable`，預設實作就提供轉換與說明中的 `(values: …)`
 ///
 /// - Note: 值就是 raw value：`none` 對應 `noReasoning`；不認得的值由解析器拒絕，
 ///   退出碼 64，和不認得的 `--provider` 相同，所以它不是 `LKAIChatInput` 的輸入規則

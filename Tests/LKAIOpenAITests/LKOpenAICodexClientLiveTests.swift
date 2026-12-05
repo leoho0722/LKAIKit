@@ -17,7 +17,7 @@ import Testing
 /// - Note: 執行方式：`LKAI_CODEX_ACCESS_TOKEN="$(jq -r .tokens.access_token ~/.codex/auth.json)"`
 ///   `swift test --filter LKOpenAICodexClientLiveTests`
 /// - Note: 會連線到真實的 Codex 端點，用的是 ChatGPT 方案的額度，不另外計費
-/// - Note: 每次執行送出 2 個請求，`invoke` 與 `stream` 各一個
+/// - Note: 每次執行送出 3 個請求，`invoke` 與 `stream` 各一個，加上 `effort: .low` 的 `invoke`
 /// - Note: access token 只從環境變數讀取，不寫進程式碼，也不放進任何輸出或斷言訊息；測試本身不讀 `~/.codex/auth.json`
 struct LKOpenAICodexClientLiveTests {
 

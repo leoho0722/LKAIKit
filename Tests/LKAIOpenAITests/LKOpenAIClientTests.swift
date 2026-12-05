@@ -15,6 +15,19 @@ import Testing
 /// `LKOpenAIClient` 的單元測試，以 `LKAIMockHTTPClient` 記錄送出的請求，不連網
 struct LKOpenAIClientTests {
 
+    // MARK: - Properties
+
+    /// effort 等級的範例表，每一列是一個 effort 等級與預期送出的 `reasoning`
+    private static let effortCases = [
+        EffortCase(effort: .noReasoning, expectedReasoning: #"{"effort":"none"}"#),
+        EffortCase(effort: .minimal, expectedReasoning: #"{"effort":"minimal"}"#),
+        EffortCase(effort: .low, expectedReasoning: #"{"effort":"low"}"#),
+        EffortCase(effort: .medium, expectedReasoning: #"{"effort":"medium"}"#),
+        EffortCase(effort: .high, expectedReasoning: #"{"effort":"high"}"#),
+        EffortCase(effort: .xhigh, expectedReasoning: #"{"effort":"xhigh"}"#),
+        EffortCase(effort: .max, expectedReasoning: #"{"effort":"max"}"#),
+    ] as [EffortCase]
+
     // spectra-scenario: openai-provider / Send a request with a system prompt
     /// 驗證送出有系統指示的請求時，串流與非串流呼叫記錄到的都是對 Responses API 的 POST，帶齊金鑰與內容類型標頭，內容與規格一致
     ///
@@ -148,18 +161,7 @@ struct LKOpenAIClientTests {
     /// - Parameter testCase: 一列範例：請求指定的 effort 等級，以及預期的 `reasoning`
     /// - Note: 預期值寫成規格範例表中的 JSON 字面值，不用 `rawValue` 或受測程式的對應產生
     /// - Note: `reasoning` 以 JSON 值整個比對，多出其他欄位或沒有這個鍵都會失敗
-    @Test(
-        .timeLimit(.minutes(1)),
-        arguments: [
-            EffortCase(effort: .noReasoning, expectedReasoning: #"{"effort":"none"}"#),
-            EffortCase(effort: .minimal, expectedReasoning: #"{"effort":"minimal"}"#),
-            EffortCase(effort: .low, expectedReasoning: #"{"effort":"low"}"#),
-            EffortCase(effort: .medium, expectedReasoning: #"{"effort":"medium"}"#),
-            EffortCase(effort: .high, expectedReasoning: #"{"effort":"high"}"#),
-            EffortCase(effort: .xhigh, expectedReasoning: #"{"effort":"xhigh"}"#),
-            EffortCase(effort: .max, expectedReasoning: #"{"effort":"max"}"#),
-        ] as [EffortCase]
-    )
+    @Test(.timeLimit(.minutes(1)), arguments: LKOpenAIClientTests.effortCases)
     func stream_各種effort等級_送出預期的reasoning欄位(testCase: EffortCase) async throws {
         // Given
         let mock = LKAIMockHTTPClient()
@@ -184,6 +186,30 @@ struct LKOpenAIClientTests {
         let recorded = try #require(mock.requests.first)
         let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
         #expect(recordedBody["reasoning"] as? NSObject == expectedReasoning)
+    }
+
+    // spectra-scenario: openai-provider / Send the effort level in the reasoning configuration
+    // spectra-scenario: openai-provider / Send the effort level in the reasoning configuration / effort levels
+    /// 驗證 effort 等級範例表的等級集合等於 `LKAIEffort` 的全部等級，沒有漏掉任何等級
+    ///
+    /// - Note: 範例表的預期值依 OpenAI 的對應寫成字面值，不從 `allCases` 產生，
+    ///   所以新增 `LKAIEffort` 的 case 時不會自動多一列；這個測試會失敗，
+    ///   提醒在 `effortCases` 補上那個等級的一列
+    @Test
+    func effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級() {
+        // Given
+        let expectedEfforts = Set(LKAIEffort.allCases)
+
+        // When
+        let actualEfforts = Set(LKOpenAIClientTests.effortCases.map(\.effort))
+
+        // Then
+        let missingEfforts = expectedEfforts.subtracting(actualEfforts)
+        let extraEfforts = actualEfforts.subtracting(expectedEfforts)
+        #expect(
+            actualEfforts == expectedEfforts,
+            "Missing: \(missingEfforts), extra: \(extraEfforts)"
+        )
     }
 
     // spectra-scenario: openai-provider / Omit the reasoning configuration without an effort level
