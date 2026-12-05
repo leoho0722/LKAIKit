@@ -55,6 +55,7 @@
   - 「`makeURLRequest(for:)` 的網址檢查與 `encodeBody(for:)` 各寫一份」，重新評估的時機包含下一家供應商的第一組任務：Codex 的請求內容和 OpenAI 完全相同，本 change 把 OpenAI 的編碼移進 `LKOpenAIResponsesRequestBody`，兩個 client 共用，不收進 `LKAICore`，見決策「請求內容與串流事件沿用 OpenAI 的實作，編碼移進 LKOpenAIResponsesRequestBody」。`.convertToSnakeCase` 的候選方案不在本 change 評估：Codex 沒有新的請求格式，不構成「改編碼設定」。
   - 「三家測試的 `makeClient(events:)` 只差 client 型別」，由下一家供應商的 change 處理：本 change 處理，見決策「推送事件的替身工廠收進 LKAITestSupport」。
   - 「`LKOpenAIStreamEvent` 的 `Response` 不論事件種類都解碼 `error` 與 `incomplete_details`」：實測 Codex 的 `response.completed` 帶 `"error": null`，形狀和 OpenAI 相同，維持「留給之後」。
+  - 「「401、402、403、429 以外的 4xx 帶訊息」的規則在 `LKOpenAIErrorBody` 與 `LKGeminiErrorBody` 各有一份」，觸發條件是「第三家也寫這條時」：Codex 只有 `detail` 的格式要套同一條規則，是第三份。本 change 處理，見決策「4xx 帶訊息的規則收成 LKAIError 的 package 函式，依預設分類判斷」。
   - 其餘項目不屬於這家。
 
 **相關的過去決定**（`spectra decisions`）：
@@ -84,7 +85,7 @@
 - 模型清單：不呼叫 `GET /models`，模型由 `--model` 指定、交給服務檢查。
 - 方案用量的回應標頭（`x-codex-*`）：不讀，不放進結果。
 - WebSocket 傳輸、`prompt_cache_key`、`reasoning`、`include` 等 Codex CLI 會送的欄位：不送。
-- 修改 `LKAICore` 的共用型別或共同流程。唯一的例外是 `LKAIAPIKey.swift` 的註解，程式不變，見決策「access token 的到期時間與帳號 ID 由 LKOpenAICodexAccessToken 讀取」。
+- 修改 `LKAICore` 的公開 API 或共同流程。例外有兩個，都不改公開 API：`LKAIAPIKey.swift` 的註解，程式不變，見決策「access token 的到期時間與帳號 ID 由 LKOpenAICodexAccessToken 讀取」；`LKAIError` 新增一個 `package` 函式，見決策「4xx 帶訊息的規則收成 LKAIError 的 package 函式，依預設分類判斷」。
 
 ## Decisions
 
@@ -163,12 +164,26 @@ client 與 `lkai` 只使用 access token。不讀 refresh token、不呼叫更�
 
 1. 內容是 OpenAI 格式（`LKOpenAIErrorBody` 解得出來），而且 `error.type` 是 `usage_limit_reached` 或 `usage_not_included`：回報 `.quotaExceeded`。
 2. 內容是 OpenAI 格式：回傳 `LKOpenAIErrorBody.Detail.httpError(statusCode:)` 的結果，不是 nil 時就用它。
-3. 內容是帶字串 `detail` 的 JSON 物件（`LKOpenAICodexErrorBody`），而且狀態碼是 401、402、403、429 以外的 4xx：回報帶 `detail` 的 `.invalidRequest`。
+3. 內容是帶字串 `detail` 的 JSON 物件（`LKOpenAICodexErrorBody`）：回傳 `LKAIError.invalidRequest(httpStatusCode:message:)` 帶 `detail` 的結果，也就是預設分類把狀態碼歸為無效請求（目前是 401、402、403、429 以外的 4xx）時，回報帶 `detail` 的 `.invalidRequest`，其餘為 nil。
 4. 其餘回傳 nil，交給共同流程的預設分類。
 
 - `usage_limit_reached` 回報 `.quotaExceeded`、不是 `.rateLimited`：Plus 的視窗是 7 天（實測標頭），重試沒有意義；`usage_not_included` 是方案不含 Codex，同樣不能重試。這兩個 `error.type` 只依原始碼，形狀不符時落到第 2 步或預設分類，429 成為 `.rateLimited`，CI 仍然失敗、只是被標成可重試。
-- 第 3 步的狀態碼條件與 OpenAI 規則的「401、402、403、429 以外的 4xx」相同：401 由預設分類成為 `.invalidAPIKey`，`detail` 的文字不保留，和 OpenAI 一致。
+- 第 3 步的狀態碼條件與 OpenAI 規則相同，兩者呼叫同一個函式：401 由預設分類成為 `.invalidAPIKey`，`detail` 的文字不保留，和 OpenAI 一致。
 - 同時帶 `detail` 與 `error` 的回應（模型不支援）在第 2 步就成為帶 `error.message` 的 `.invalidRequest`，兩者文字相同。
+
+### 4xx 帶訊息的規則收成 LKAIError 的 package 函式，依預設分類判斷
+
+`Sources/LKAICore/Chat/LKAIError.swift` 新增 `package static func invalidRequest(httpStatusCode: Int, message: String?) -> LKAIError?`：`LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)` 是 `.invalidRequest` 時，回傳 `.invalidRequest(message: message)`；其餘為 nil，由呼叫端回傳 nil、交給共同流程的預設分類。`LKOpenAIErrorBody.Detail.httpError(statusCode:)`、`LKGeminiErrorBody` 的 `httpError(statusCode:)` 與 `LKOpenAICodexClient.httpError(statusCode:headers:body:)` 的第 3 步，都把 `case 401, 402, 403, 429` 的 `switch` 換成呼叫它。
+
+- 觸發：`docs/adding-a-provider.md` 第 7 章的這一項寫明「第三家也寫這條時，收成 `LKAICore` 的一個 `package` 函式，並同時修改兩家的 spec」，Codex 是第三家。使用者在 2026-12-05 決定在本 change 處理。
+- 依預設分類判斷，而不是在函式裡再列一次 401、402、403、429：這條規則其實是「預設分類歸為無效請求的狀態碼，供應商有訊息時帶上訊息」。狀態碼只寫在 `init(httpStatusCode:retryAfter:)` 一處，之後修改預設分類（例如讓 408 可重試）時，三家的帶訊息規則一起跟著改，不會出現預設分類說可重試、供應商卻回報無效請求的情形。`init(httpStatusCode:retryAfter:)` 本身不變。
+- spec：openai-provider 與 gemini-provider 的「Error mapping」把「a 4xx status other than 401, 402, 403, and 429」改成「the default HTTP status classification of the chat-client capability reports as invalid request」，codex-provider 的第 3 步同樣這樣寫。目前預設分類把 401、402、403、429 以外的 4xx 都歸為無效請求，所以三家的行為不變，既有測試的名稱、期望值與測試數都不變。chat-client spec 不變：預設分類本身沒有改。
+- Anthropic 不使用它：anthropic-provider 的「Error mapping」依 `error.type` 分類，不看狀態碼。
+- 不違反「供應商的 change 不得為了自己的格式修改 LKAICore 的共用公開型別」（`docs/spectra/config.yaml`）：新函式是 `package` 存取層級，`LKAIError` 的公開 API 不變；它也不是 Codex 自己的格式，而是三家共用的規則。
+- 名稱和 `case invalidRequest(message:)` 共用 `invalidRequest`，以 `httpStatusCode:` 標籤區分，和 `init(httpStatusCode:retryAfter:)` 的寫法一致；回傳值是 Optional，說明寫出 nil 的意思。Swift 6 允許 static 函式和 enum case 共用名稱、只差標籤（2026-12-05 以 `swiftc -swift-version 6` 編譯確認）。
+- 替代方案：
+  - 函式裡寫死 401、402、403、429，spec 不改：修改預設分類時，三家仍然會把那個狀態碼回報成無效請求，蓋過預設分類，正是第 7 章擔心的情形。不採用。
+  - 維持三份、只在第 7 章記下第三份：使用者選擇收成一份。
 
 ### 串流中的錯誤沿用 OpenAI 的規則
 
@@ -266,6 +281,11 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 
 - 型別說明的 `- Note: 只有三種用途可以讀 unredactedValue…` 與 `unredactedValue` 的 doc comment，改成四種用途，第四種是讀出 Codex access token 的 claims（`LKOpenAICodexAccessToken` 的 init）。只改 `///` 行。
 
+**`LKAIError.invalidRequest(httpStatusCode:message:)`**（`Sources/LKAICore/Chat/LKAIError.swift`）
+
+- `package static func invalidRequest(httpStatusCode: Int, message: String?) -> LKAIError?`，放在 `init(httpStatusCode:retryAfter:)` 之後；`LKAIError(httpStatusCode: httpStatusCode, retryAfter: nil)` 是 `.invalidRequest` 時回傳 `.invalidRequest(message: message)`，其餘為 nil。`init(httpStatusCode:retryAfter:)` 不變。
+- 呼叫端：`LKOpenAIErrorBody.Detail.httpError(statusCode:)` 與 `LKGeminiErrorBody` 的 `httpError(statusCode:)` 在拒答與額度之後回傳 `.invalidRequest(httpStatusCode: statusCode, message: message)`；`LKOpenAICodexClient.httpError(statusCode:headers:body:)` 的第 3 步回傳它帶 `codexBody.detail` 的結果。三處的 `- Returns:`、`- Note:` 把「401、402、403、429 以外的 4xx」改成「預設分類歸為無效請求的狀態碼」。
+
 **失敗模式**
 
 | 情況 | 結果 |
@@ -286,11 +306,12 @@ Codex 的 `usage` 欄位與 OpenAI 相同，`LKOpenAIStreamState` 的換算照�
 - 改了 String Catalog 之後，說明以 `COLUMNS=80` 與兩種語言產生時都含 `tokens.access_token`。
 - `bash .github/scripts/release/tests/run-tests.sh` 通過；在設定了 `LKAI_OPENAI_API_KEY=stale-value` 與 `LKAI_CODEX_ACCESS_TOKEN=stale-value` 的 shell 執行也通過；`actionlint` 與 `shellcheck -x -s bash` 沒有問題。
 - `ci.yml` 沒有定義任何 `LKAI_` 開頭的環境變數，`git diff .github/workflows/ci.yml` 只有註解行。
+- `grep -rn 'case 401, 402, 403, 429' Sources` 沒有結果；openai-provider、gemini-provider 既有錯誤測試的名稱、期望值與測試數不變。
 
 **範圍**
 
-- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`LKAIAPIKey.swift` 的兩段註解、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`。
-- 範圍外：見 Non-Goals；另外不修改 openai-provider spec（OpenAI 的行為不變），不修改 lkai-setup-action、package-distribution、chat-client 的 spec；continuous-integration 與 release-automation 只改決策「CI 與發版 script 測試的憑證規則補上 LKAI_CODEX_ACCESS_TOKEN」中的兩條 requirement。
+- 範圍內：上面列的型別與 `lkai` 的修改、它們的測試、`LKAIMockHTTPClient.replaying(_:)` 與三家 `makeClient(events:)` 的改寫、`LKAICommandTestSupport` 的環境變數規則、`run-tests.sh` 的清除規則與註解、新增的 `test-run-tests.sh`、`ci.yml` 的一行註解、`LKAIAPIKey.swift` 的兩段註解、`LKAIError.invalidRequest(httpStatusCode:message:)` 與它的測試、`LKOpenAIErrorBody` 與 `LKGeminiErrorBody` 改呼叫它、openai-provider 與 gemini-provider spec「Error mapping」中 4xx 帶訊息的那一句、`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`。
+- 範圍外：見 Non-Goals；另外 openai-provider 與 gemini-provider spec 只改「Error mapping」中 4xx 帶訊息的那一句（行為不變），不修改 lkai-setup-action、package-distribution、chat-client、anthropic-provider 的 spec，也不修改 Anthropic 與 Gemini 其他的程式；continuous-integration 與 release-automation 只改決策「CI 與發版 script 測試的憑證規則補上 LKAI_CODEX_ACCESS_TOKEN」中的兩條 requirement。
 
 ## Risks / Trade-offs
 

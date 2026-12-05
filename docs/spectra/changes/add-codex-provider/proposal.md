@@ -18,6 +18,7 @@
 - 另外兩條依同一個樣式運作的規則也補上 `LKAI_CODEX_ACCESS_TOKEN`：
   - CI 的單元測試：CI job 不定義它，讀它的實際 API 測試在 CI 顯示為略過。`ci.yml` 本來就沒有定義任何憑證，不用改。
   - 發版 script 的測試：`run-tests.sh` 每個測試開始前也清掉它，新增一個測試確認兩種變數都被清掉；`run-tests.sh` 與 `ci.yml` 描述清除規則的註解跟著改。
+- 「401、402、403、429 以外的 4xx 帶訊息」的規則在 OpenAI、Gemini 各有一份，Codex 會是第三份；依 `docs/adding-a-provider.md` 第 7 章，收成 `LKAIError` 的 `package` 函式 `invalidRequest(httpStatusCode:message:)`：預設分類把狀態碼歸為無效請求時，回報帶供應商訊息的無效請求。三家都改呼叫它，行為不變；openai-provider 與 gemini-provider spec 的這一句改成「預設分類歸為無效請求的狀態碼」，之後修改預設分類時三家一起跟著改。
 - 文件：`docs/adding-a-provider.md` 的對照表加上 Codex 一欄並記下規則的例外；`docs/releasing.md` 註明本 repo 的發版不使用 codex；`README.md` 與 `AGENTS.md` 加上 codex。
 
 ## Capabilities
@@ -31,12 +32,14 @@
 - `cli-chat`: `--provider` 的值與環境變數兩張表加上 `codex`；輸入檢查新增「Codex access token 已過期」一條；說明寫出 codex 的值是 access token。
 - `continuous-integration`: 「Unit tests without real API keys」在 `LKAI_*_API_KEY` 之外明列 `LKAI_CODEX_ACCESS_TOKEN`：CI job 不定義它，讀它的測試顯示為略過。
 - `release-automation`: 「Release script test isolation」每個測試前清掉的變數加上 `LKAI_CODEX_ACCESS_TOKEN`，並新增「每個測試前清掉供應商憑證」的情境；和發版流程有關的規則不變。
+- `openai-provider`: 「Error mapping」中帶 `error.message` 的無效請求，狀態碼條件從列出 401、402、403、429 改成「chat-client 的預設分類歸為無效請求」；行為不變。
+- `gemini-provider`: 「Error mapping」中 Interactions 格式帶 `error.message` 的無效請求，狀態碼條件同樣改成依預設分類；行為不變。
 
 ## Impact
 
 - 新增：`Sources/LKAIOpenAI/LKOpenAICodexClient.swift`、`Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift`、`Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift`，以及 `Tests/LKAIOpenAITests/` 中 Codex 的測試檔。
-- 修改：`Sources/LKAICore/Networking/LKAIAPIKey.swift`（只改註解：可以讀原始值的用途補上讀出 Codex access token 的 claims）、`Sources/LKAIKitCLI/LKAIChatProvider.swift`、`Sources/LKAIKitCLI/LKAIChatInput.swift`、`Sources/LKAIKitCLI/LKAIChatInputError.swift`、`Sources/LKAIKitCLI/LKAICLIText.swift`、`Sources/LKAIKitCLI/Resources/Localizable.xcstrings`，以及 `Tests/LKAIKitCLITests/` 中逐家列出供應商的測試與 `LKAICommandTestSupport.swift`；`.github/scripts/release/tests/run-tests.sh`（清除變數的規則與註解）；`.github/workflows/ci.yml`（只改「執行發版 script 的測試」step 上方的註解）。
+- 修改：`Sources/LKAICore/Networking/LKAIAPIKey.swift`（只改註解：可以讀原始值的用途補上讀出 Codex access token 的 claims）、`Sources/LKAICore/Chat/LKAIError.swift`（新增 `package` 函式 `invalidRequest(httpStatusCode:message:)`）、`Sources/LKAIOpenAI/LKOpenAIErrorBody.swift` 與 `Sources/LKAIGemini/LKGeminiErrorBody.swift`（4xx 帶訊息的判斷改呼叫它）、`Tests/LKAICoreTests/Chat/LKAIErrorTests.swift`、`Sources/LKAIKitCLI/LKAIChatProvider.swift`、`Sources/LKAIKitCLI/LKAIChatInput.swift`、`Sources/LKAIKitCLI/LKAIChatInputError.swift`、`Sources/LKAIKitCLI/LKAICLIText.swift`、`Sources/LKAIKitCLI/Resources/Localizable.xcstrings`，以及 `Tests/LKAIKitCLITests/` 中逐家列出供應商的測試與 `LKAICommandTestSupport.swift`；`.github/scripts/release/tests/run-tests.sh`（清除變數的規則與註解）；`.github/workflows/ci.yml`（只改「執行發版 script 的測試」step 上方的註解）。
 - 新增測試：`.github/scripts/release/tests/test-run-tests.sh`。
 - 文件：`docs/adding-a-provider.md`、`docs/releasing.md`、`README.md`、`AGENTS.md`。
-- 不變：`LKAICore` 的共用型別與共同流程（只改 `LKAIAPIKey.swift` 的註解）、`LKAIKit` 的公開 API、`Package.swift`、`.github/workflows/release.yml`、發版 script（`.github/scripts/release/` 中 `tests/` 以外的檔案）、`ci.yml` 的 step 與設定、setup action（`action.yml`）。
+- 不變：`LKAICore` 的公開 API 與共同流程（只改 `LKAIAPIKey.swift` 的註解，並在 `LKAIError` 新增一個 `package` 函式）、OpenAI 與 Gemini 的錯誤分類結果、chat-client spec、`LKAIKit` 的公開 API、`Package.swift`、`.github/workflows/release.yml`、發版 script（`.github/scripts/release/` 中 `tests/` 以外的檔案）、`ci.yml` 的 step 與設定、setup action（`action.yml`）。
 - 外部依賴：Codex 的 `backend-api` 沒有公開文件，OpenAI 可能不經通知修改或封鎖第三方的呼叫；風險與退路寫在 design。
