@@ -247,7 +247,7 @@ tests:
 ---
 ### Requirement: Codex error mapping
 
-`LKOpenAICodexClient` SHALL classify an HTTP response whose status code is outside 200-299 by applying the first rule that matches: when the body is decodable as the openai-provider capability's "Error mapping" requirement defines and its `error.type` is `usage_limit_reached` or `usage_not_included`, the error SHALL be quota exceeded; when the body is decodable in that way and the openai-provider HTTP rules produce an error, the error SHALL be that error; when the body is a JSON object whose `detail` is a string and the default HTTP status classification of the chat-client capability reports the status code as invalid request, the error SHALL be invalid request carrying `detail`. Every other response SHALL fall back to the default HTTP status classification of the chat-client capability. An `error` event, and the `response.error` of a `response.failed` event, SHALL be classified exactly as the openai-provider capability's "Error mapping" requirement defines for streams.
+`LKOpenAICodexClient` SHALL classify an HTTP response whose status code is outside 200-299 by applying the first rule that matches: when the body is decodable as the openai-provider capability's "Error mapping" requirement defines and its `error.type` is `usage_limit_reached` or `usage_not_included`, the error SHALL be quota exceeded; when the body is decodable in that way and the openai-provider HTTP rules produce an error, the error SHALL be that error; when the body is a JSON object whose `detail` is a string, or a non-empty list of objects that each have a string `msg`, and the default HTTP status classification of the chat-client capability reports the status code as invalid request, the error SHALL be invalid request carrying the detail text. For a string, the detail text SHALL be the string. For a list, each item SHALL be written as its `loc` elements (strings or integers) joined with `.`, followed by `: ` and its `msg`, or as its `msg` alone when `loc` is missing or empty, and the items SHALL be joined with `; `; the other fields of an item, such as `input`, SHALL NOT appear in the error. Every other response SHALL fall back to the default HTTP status classification of the chat-client capability. An `error` event, and the `response.error` of a `response.failed` event, whose `code` is `usage_not_included` SHALL be quota exceeded. Every other `error` event and `response.failed` event SHALL be classified exactly as the openai-provider capability's "Error mapping" requirement defines for streams.
 
 #### Scenario: Classify HTTP error responses
 
@@ -262,6 +262,9 @@ tests:
 | 400 | `{"detail":"Store must be set to false"}` | none | invalid request, message "Store must be set to false" |
 | 400 | `{"detail":"The 'gpt-0' model is not supported when using Codex with a ChatGPT account.","error":{"type":"invalid_request_error","code":"model_not_found","message":"The 'gpt-0' model is not supported when using Codex with a ChatGPT account.","subreason":"model_not_in_accessible_catalog"}}` | none | invalid request, message "The 'gpt-0' model is not supported when using Codex with a ChatGPT account." |
 | 400 | `{"error":{"message":"Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got 8 instead.","type":"invalid_request_error","param":"max_output_tokens","code":"integer_below_min_value"}}` | none | invalid request, message "Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got 8 instead." |
+| 422 | `{"detail":[{"type":"missing","loc":["body","input"],"msg":"Field required","input":null}]}` | none | invalid request, message "body.input: Field required" |
+| 422 | `{"detail":[{"loc":["body","input",0,"content"],"msg":"Field required"},{"loc":[],"msg":"Input should be a valid dictionary"}]}` | none | invalid request, message "body.input.0.content: Field required; Input should be a valid dictionary" |
+| 422 | `{"detail":[{"loc":["body","input"]}]}` | none | invalid request, no message |
 | 401 | `{"detail":"Could not parse your authentication token. Please try signing in again."}` | none | invalid API key |
 | 403 | `{"detail":"Forbidden."}` | none | permission denied |
 | 429 | `{"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","plan_type":"plus","resets_at":1797048172,"limit_window_minutes":10080}}` | header `retry-after: 20` | quota exceeded |
@@ -284,59 +287,30 @@ tests:
 | Event | Error data | Expected error |
 | ----- | ---------- | -------------- |
 | `error` | `code` `rate_limit_exceeded`, `message` "Rate limit reached." | rate limited, no retry delay |
-| `error` | `code` `usage_not_included`, `message` "Your plan does not include Codex." | invalid response whose description contains "usage_not_included" and "Your plan does not include Codex." |
+| `error` | `code` `usage_not_included`, `message` "Your plan does not include Codex." | quota exceeded |
+| `response.failed` | `response.error` `{"code":"usage_not_included","message":"Your plan does not include Codex."}` | quota exceeded |
+| `error` | `code` `usage_limit_reached`, `message` "The usage limit has been reached" | invalid response whose description contains "usage_limit_reached" and "The usage limit has been reached" |
 | `response.failed` | `response.error` `{"code":"server_error","message":"The model failed to generate a response."}` | service unavailable, status 500, no retry delay |
 
 
 <!-- @trace
-source: add-codex-provider
+source: fix-codex-review-findings
 updated: 2026-12-05
 code:
-  - .github/workflows/ci.yml
-  - AGENTS.md
-  - README.md
-  - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/Networking/LKAIAPIKey.swift
-  - Sources/LKAIGemini/LKGeminiClient.swift
-  - Sources/LKAIGemini/LKGeminiErrorBody.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
-  - Sources/LKAIOpenAI/LKOpenAIClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift
   - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
   - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
-  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
-  - Tests/LKAIGeminiTests/LKGeminiClientTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
   - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
-  - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientTestSupport.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexAccessTokenTests.swift
   - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientStreamTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTestSupport.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
-  - Tests/LKAITestSupportTests/LKAIMockHTTPClientTests.swift
   - docs/adding-a-provider.md
-  - docs/releasing.md
-tests:
-  - .github/scripts/release/tests/run-tests.sh
-  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---
