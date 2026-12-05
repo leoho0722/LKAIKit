@@ -8,11 +8,14 @@
 import Foundation
 import Testing
 
+@testable import LKAIKitCLI
+
 /// `lkai` 的測試共用 helper：以行程執行建置出的 `lkai`、說明文字固定的寬度，
 /// 以及測試共用的暫存資料夾
 ///
-/// - Note: 依用途共用：`runLKAI` 與 `defaultEnvironment` 給以行程執行 `lkai` 的測試，
-///   `helpColumns` 給檢查說明文字的測試，`makeTemporaryDirectory()` 給需要暫存檔案的測試
+/// - Note: 依用途共用：`runLKAI`、`defaultEnvironment` 與 `removingProviderCredentials(from:)`
+///   給以行程執行 `lkai` 的測試，`helpColumns` 給檢查說明文字的測試，
+///   `makeTemporaryDirectory()` 給需要暫存檔案的測試
 /// - Note: 和對話替身（`MockChatClient`、`ChatRunRecorder`）是不同的檔案
 enum LKAICommandTestSupport {
 
@@ -56,16 +59,17 @@ extension LKAICommandTestSupport {
 
 extension LKAICommandTestSupport {
 
-    /// 執行 `lkai` 行程時預設使用的環境變數：目前行程的環境變數，移除名稱以 `LKAI_` 開頭、
-    /// 以 `_API_KEY` 結尾的變數，並把 `COLUMNS` 設為 `helpColumns`
+    /// 執行 `lkai` 行程時預設使用的環境變數：目前行程的環境變數，移除每個供應商讀取金鑰的
+    /// 環境變數（`LKAIChatProvider.allCases` 每家的 `apiKeyEnvironmentName`），
+    /// 並把 `COLUMNS` 設為 `helpColumns`
     ///
     /// - Note: 移除金鑰的理由：owner 跑實際 API 測試時會設定這些變數；行程測試若沿用它們，
     ///   原本應該在檢查階段失敗的情境可能會送出真的請求
+    /// - Note: 移除的名稱從 `allCases` 產生，不依名稱的樣式判斷：供應商讀取的變數名稱
+    ///   不必符合 `LKAI_*_API_KEY`，新增供應商時不必修改這裡
     /// - Note: 每次取用都重新讀取目前行程的環境變數；需要金鑰的測試在這個結果上加回需要的那一個
     static var defaultEnvironment: [String: String] {
-        var environment = ProcessInfo.processInfo.environment.filter { name, _ in
-            !(name.hasPrefix("LKAI_") && name.hasSuffix("_API_KEY"))
-        }
+        var environment = removingProviderCredentials(from: ProcessInfo.processInfo.environment)
         environment["COLUMNS"] = String(helpColumns)
         return environment
     }
@@ -74,6 +78,19 @@ extension LKAICommandTestSupport {
 // MARK: - Internal Method
 
 extension LKAICommandTestSupport {
+
+    /// 從環境變數移除每個供應商讀取金鑰的環境變數，其餘的變數原樣保留
+    ///
+    /// - Parameter environment: 原本的環境變數
+    /// - Returns: 不含 `LKAIChatProvider.allCases` 任何一家的 `apiKeyEnvironmentName` 的環境變數
+    static func removingProviderCredentials(
+        from environment: [String: String]
+    ) -> [String: String] {
+        let credentialNames = Set(LKAIChatProvider.allCases.map(\.apiKeyEnvironmentName))
+        return environment.filter { name, _ in
+            !credentialNames.contains(name)
+        }
+    }
 
     /// 以 `Process` 執行建置出的 `lkai`，標準輸出與標準錯誤各接一條 `Pipe` 分開收集
     ///

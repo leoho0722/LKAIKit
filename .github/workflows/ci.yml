@@ -112,7 +112,8 @@ jobs:
 
       # continuous-integration「Release script tests in CI」：在和 release workflow 相同的 runner 標籤上，
       # 以 runner 預設的 bash 測發版 script，測的就是 release workflow 用的 shell 與工具。
-      # run-tests.sh 自己清掉 GitHub Actions、GH_*、LKAI_RELEASE_*、LKAI_*_API_KEY 等變數並收住輸出；
+      # run-tests.sh 自己清掉 GitHub Actions、GH_*、LKAI_RELEASE_*、LKAI_*_API_KEY、
+      # LKAI_CODEX_ACCESS_TOKEN 等變數並收住輸出；
       # 測試在自己的行程內設定的值（例如 sk-test-secret）不是這個 job 定義的金鑰，所以這個 step 不設 env。
       # 不設定讓失敗被忽略的選項，也不吞掉退出碼：run-tests.sh 以非 0 結束時，這個 step 與 job 都會失敗。
       - name: 執行發版 script 的測試

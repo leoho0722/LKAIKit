@@ -167,7 +167,8 @@ private extension LKAICommandLiveTests {
         ProcessInfo.processInfo.environment[name]?.isEmpty == false
     }
 
-    /// 組出執行 `lkai` 的環境變數：預設環境已移除所有 `LKAI_*_API_KEY`，只加回這一家的金鑰
+    /// 組出執行 `lkai` 的環境變數：預設環境已移除每個供應商讀取金鑰的環境變數，
+    /// 只加回這一家的金鑰
     ///
     /// - Parameters:
     ///   - apiKey: 這一家的 API 金鑰
