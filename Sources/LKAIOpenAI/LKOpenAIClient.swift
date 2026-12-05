@@ -132,7 +132,10 @@ extension LKOpenAIClient: LKAIServerSentEventChatStreaming {
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("Bearer \(apiKey.unredactedValue)", forHTTPHeaderField: "Authorization")
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
-        urlRequest.httpBody = try encodeBody(for: request)
+        urlRequest.httpBody = try LKOpenAIResponsesRequestBody.encodedData(
+            for: request,
+            shouldStoreResponses: shouldStoreResponses
+        )
         return urlRequest
     }
 
@@ -154,27 +157,5 @@ extension LKOpenAIClient: LKAIServerSentEventChatStreaming {
     /// - Returns: 還沒有收到任何事件的 `LKOpenAIStreamState`
     package func makeEventMapper() -> any LKAIServerSentEventMapping {
         LKOpenAIStreamState()
-    }
-}
-
-// MARK: - Private Method
-
-private extension LKOpenAIClient {
-
-    /// 把對話請求與保存設定編碼成 Responses API 的 JSON 內容
-    ///
-    /// - Parameter request: 要送出的對話請求
-    /// - Returns: JSON 編碼後的內容
-    /// - Throws: 編碼失敗時丟出 `invalidRequest`
-    func encodeBody(for request: LKAIChatRequest) throws(LKAIError) -> Data {
-        let body = LKOpenAIResponsesRequestBody(
-            request: request,
-            shouldStoreResponses: shouldStoreResponses
-        )
-        do {
-            return try JSONEncoder().encode(body)
-        } catch {
-            throw .invalidRequest(message: "The request body could not be encoded")
-        }
     }
 }

@@ -5,6 +5,7 @@
 //  Created by Leo Ho on 2026/11/22.
 //
 
+import Foundation
 import LKAICore
 
 /// 送給 OpenAI Responses API 的請求內容，編碼成 JSON 後放進 HTTP 請求
@@ -96,6 +97,33 @@ extension LKOpenAIResponsesRequestBody {
                 "assistant"
             }
             content = message.text
+        }
+    }
+}
+
+// MARK: - Internal Method
+
+extension LKOpenAIResponsesRequestBody {
+
+    /// 編碼對話請求與保存設定，產生 Responses API 的 JSON 內容
+    ///
+    /// - Parameters:
+    ///   - request: 要送出的對話請求
+    ///   - shouldStoreResponses: 是否讓 OpenAI 保存回應
+    /// - Returns: 編碼後的 JSON 內容
+    /// - Throws: 編碼失敗時丟出 `invalidRequest`
+    static func encodedData(
+        for request: LKAIChatRequest,
+        shouldStoreResponses: Bool
+    ) throws(LKAIError) -> Data {
+        let body = LKOpenAIResponsesRequestBody(
+            request: request,
+            shouldStoreResponses: shouldStoreResponses
+        )
+        do {
+            return try JSONEncoder().encode(body)
+        } catch {
+            throw .invalidRequest(message: "The request body could not be encoded")
         }
     }
 }
