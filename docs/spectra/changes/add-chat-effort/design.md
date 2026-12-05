@@ -191,7 +191,7 @@ Anthropic 與 OpenAI 的欄位值是物件（`output_config`、`reasoning`），
 ## Risks / Trade-offs
 
 - [App 選了不支援的等級，要多一次網路往返才知道] → 服務的訊息多半列出可用的值（Gemini 拒絕 `xhigh` 時沒有列出）；`LKAIEffort` 的說明寫明支援依供應商與模型而定、跨供應商可用的等級，並指向 `docs/adding-a-provider.md` 第 4 章「effort」一列的各家可用值。
-- [同一個請求換供應商或模型時可能變成無效請求] → 2026-12-05 查證時，四家的清單都列為可用的只有 `low`、`medium`、`high`，四家都實際送過的只有 `low`；`none` 只有 OpenAI 與 Codex 接受，`minimal` 只有 Gemini，`xhigh` 被 `gemini-3.5-flash-lite` 拒絕，Gemini 的錯誤訊息列出的值不含 `max`。`LKAIEffort` 的說明與 README 寫出這個跨供應商的子集，App 要在換供應商時保留等級，就選這三個之一。服務拒絕時 App 只收到一般的 `.invalidRequest`，程式分不出是 effort 被拒絕，見 Open Questions。
+- [同一個請求換供應商或模型時可能變成無效請求] → 2026-12-05 查證時，四家都列為可用、也沒有實測被拒絕的只有 `low`、`medium`、`high`，四家都實際送過的只有 `low`；其他等級都有供應商或模型不接受：`none` 被 Anthropic 與 Gemini 拒絕，`minimal` 被 Anthropic 與 `gpt-6-luna`（OpenAI 與 Codex）拒絕，`xhigh` 被 `gemini-3.5-flash-lite` 拒絕，Gemini 的錯誤訊息列出的值不含 `max`。`LKAIEffort` 的說明與 README 寫出這個跨供應商的子集，App 要在換供應商時保留等級，就選這三個之一。服務拒絕時 App 只收到一般的 `.invalidRequest`，程式分不出是 effort 被拒絕，見 Open Questions。
 - [Swift 的 case 名稱 `noReasoning` 和送出的 `none` 不同，讀程式的人要多對照一次] → `LKAIEffort` 與 case 的說明寫出 raw value 與改名的原因。
 - [較高的 effort 會用掉更多輸出 token，可能先撞到 `maxOutputTokens`] → 照現有的規則回報 `.maxOutputTokens`；`LKAIChatRequest.effort` 的說明提醒思考與推理的 token 算在輸出上限內。
 - [供應商日後改名或移除某個等級] → 各家的 `switch` 是那一家欄位值的唯一來源，只改那一家的對應與 spec，不動 `LKAIEffort`。
