@@ -145,7 +145,7 @@
   # 或從剪貼簿（macOS）
   pbpaste | gh secret set LKAI_OPENAI_API_KEY
   ```
-- **codex 不用於本 repo 的發版**：`lkai` 認得 `--provider codex`（值是 Codex 的 access token，用 ChatGPT 方案的額度，只給私有 repo 的 CI 使用，見 `README.md`），但 Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo，而本 repo 是公開 repo。所以 `release.yml` 不傳入 `LKAI_CODEX_ACCESS_TOKEN`，也不要建立這個 repository secret。把預設供應商（`LKAI_RELEASE_DEFAULT_PROVIDER`）或手動觸發的 `provider` 設成 `codex` 時，`lkai` 在送出請求前以缺少憑證拒絕，這次執行在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（4.1 的第一列）；改回其他供應商後重跑即可。
+- **codex 不用於本 repo 的發版**：`lkai` 認得 `--provider codex`（值是 Codex 的 access token，用 ChatGPT 方案的額度，只給私有 repo 的 CI 使用，見 `README.md`），但 Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo，而本 repo 是公開 repo。所以 `release.yml` 不傳入 `LKAI_CODEX_ACCESS_TOKEN`，也不要建立這個 repository secret。把預設供應商（`LKAI_RELEASE_DEFAULT_PROVIDER`）或手動觸發的 `provider` 設成 `codex` 時，`lkai` 在送出請求前以缺少憑證拒絕，這次執行在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）；改回其他供應商後重跑即可。
 - **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有三處：`release.yml` 的 `env` 加上這家的 secret、release-automation spec 中列出 secret 的那一句，以及 GitHub 上的 repository secret。不打算用在本 repo 的發版時（例如 codex）可以不改這三處，但要像上面那樣在供應商表註明。
 - 供應商與模型的變數都原樣傳進 `release.sh`，workflow 不組合也不給預設值。
 
