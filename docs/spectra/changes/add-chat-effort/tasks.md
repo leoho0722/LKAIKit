@@ -32,8 +32,10 @@
 
 ## 4. 實際 API 測試
 
-- [ ] 4.1 [after: 2.1, 2.2, 2.3] 依 design「實際 API 測試每家多一個帶 effort 的請求」，在 `LKAnthropicClientLiveTests`、`LKOpenAIClientLiveTests`、`LKGeminiClientLiveTests`、`LKOpenAICodexClientLiveTests` 各加一個測試函式：以該 suite 既有的模型與 `effort: .low` 送出非串流請求，檢查以完成結束、文字去掉空白後不為空；啟用條件與逾時照同一個檔案既有的測試。驗證：沒有設定憑證變數時 `swift test --filter LiveTests` 的四個新函式都顯示為略過；主對話做內容審查。
-- [ ] 4.2 [after: 4.1] 主對話以 Keychain 的 `lkai-anthropic-api-key`、`lkai-openai-api-key`、`lkai-gemini-api-key` 與 `~/.codex/auth.json` 的 access token 執行 `LKAnthropicClientLiveTests`、`LKOpenAIClientLiveTests`、`LKGeminiClientLiveTests`、`LKOpenAICodexClientLiveTests`（執行方式見 `docs/adding-a-provider.md` 第 3 章「測試」那一節；執行前以 `security find-generic-password -s <service>` 確認項目存在，輸出以 `grep -F` 確認沒有金鑰）。驗證：四個 suite 的既有與新增測試全部通過，把指令與結果記在本任務下方。
+- [x] 4.1 [after: 2.1, 2.2, 2.3] 依 design「實際 API 測試每家多一個帶 effort 的請求」，在 `LKAnthropicClientLiveTests`、`LKOpenAIClientLiveTests`、`LKGeminiClientLiveTests`、`LKOpenAICodexClientLiveTests` 各加一個測試函式：以該 suite 既有的模型與 `effort: .low` 送出非串流請求，檢查以完成結束、文字去掉空白後不為空；啟用條件與逾時照同一個檔案既有的測試。驗證：沒有設定憑證變數時 `swift test --filter LiveTests` 的四個新函式都顯示為略過；主對話做內容審查。
+- [x] 4.2 [after: 4.1] 主對話以 Keychain 的 `lkai-anthropic-api-key`、`lkai-openai-api-key`、`lkai-gemini-api-key` 與 `~/.codex/auth.json` 的 access token 執行 `LKAnthropicClientLiveTests`、`LKOpenAIClientLiveTests`、`LKGeminiClientLiveTests`、`LKOpenAICodexClientLiveTests`（執行方式見 `docs/adding-a-provider.md` 第 3 章「測試」那一節；執行前以 `security find-generic-password -s <service>` 確認項目存在，輸出以 `grep -F` 確認沒有金鑰）。驗證：四個 suite 的既有與新增測試全部通過，把指令與結果記在本任務下方。
+
+  執行紀錄（2026-12-05）：先以 `security find-generic-password -s <service>`（不加 `-w`）確認三個 Keychain 項目存在、`~/.codex/auth.json` 可讀；金鑰與 token 放進 shell 變數，每個 suite 只帶自己的變數執行 `swift test --skip-build --filter <suite>`，四個 suite 依序是 `LKAnthropicClientLiveTests`、`LKOpenAIClientLiveTests`、`LKGeminiClientLiveTests`、`LKOpenAICodexClientLiveTests`，輸出存到 scratchpad，以 `grep -rlF` 確認沒有金鑰後 `unset`。結果：四個 suite 各 3 個測試全部通過（既有的串流與非串流，加上新的 `invoke_effort為low_結果以完成結束且文字不為空`），共 12 個；新函式在沒有憑證時顯示為略過。
 
 變更紀錄（2026-12-05，apply 開始前）：原 4.3「owner 更新 Keychain 的 `lkai-openai-api-key`」已由 owner 完成（金鑰 164 個字元，`GET /v1/models` 回 200，design Context 的 OpenAI 實測就是用這把金鑰），從清單移除；原 4.4「主對話執行 `LKOpenAIClientLiveTests`」併入 4.2，原本「金鑰沒有更新時標『依文件』」的備案不再需要。
 

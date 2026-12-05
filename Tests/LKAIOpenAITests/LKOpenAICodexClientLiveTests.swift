@@ -33,6 +33,14 @@ struct LKOpenAICodexClientLiveTests {
         maxOutputTokens: 4096
     )
 
+    /// 帶 effort 的測試用的請求：內容與 `request` 相同，另外指定這個模型支援的 `effort: .low`
+    private let lowEffortRequest = LKAIChatRequest(
+        model: "gpt-6-luna",
+        messages: [LKAIMessage(role: .user, text: "Reply with the single word OK.")],
+        maxOutputTokens: 4096,
+        effort: .low
+    )
+
     /// 驗證串流呼叫真實 Codex 端點時，以完成結束，串接出的文字去掉空白後不為空，而且回應的模型不是 nil
     @Test(
         .enabled(if: LKOpenAICodexClientLiveTests.isAccessTokenConfigured),
@@ -93,6 +101,30 @@ struct LKOpenAICodexClientLiveTests {
         #expect(response.completion.finishReason == expectedFinishReason)
         #expect(!response.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         #expect(response.completion.respondingModel != nil)
+    }
+
+    /// 驗證以 `effort: .low` 非串流呼叫真實 Codex 端點時，結果以完成結束，而且文字去掉空白後不為空
+    @Test(
+        .enabled(if: LKOpenAICodexClientLiveTests.isAccessTokenConfigured),
+        .timeLimit(.minutes(2))
+    )
+    func invoke_effort為low_結果以完成結束且文字不為空() async throws {
+        // Given
+        let accessToken = try #require(
+            ProcessInfo.processInfo.environment[Self.accessTokenEnvironmentName]
+        )
+        let client = LKOpenAICodexClient(
+            accessToken: accessToken,
+            urlSession: URLSession(configuration: .ephemeral)
+        )
+        let expectedFinishReason = LKAIFinishReason.completed
+
+        // When
+        let response = try await client.invoke(lowEffortRequest)
+
+        // Then
+        #expect(response.completion.finishReason == expectedFinishReason)
+        #expect(!response.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 }
 
