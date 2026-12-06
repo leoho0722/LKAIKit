@@ -55,6 +55,24 @@
         }
       }
     },
+    "cli.help.effort" : {
+      "comment" : "--effort 選項的說明；必須寫明用途是請模型投入多少思考與推理、沒給時用模型的預設值，支援的等級依供應商與模型而定，以及思考用的 token 會計入 --max-output-tokens；等級的清單由解析器自動附上，這裡不重複",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much the model thinks and reasons; thinking tokens count toward --max-output-tokens. If not given, the model's default is used. Supported levels vary by provider and model; the service rejects others."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請模型投入多少思考與推理；思考用的 token 會計入 --max-output-tokens。沒有給時，使用模型的預設值。支援哪些等級依供應商與模型而定，不支援的等級由 AI 服務拒絕。"
+          }
+        }
+      }
+    },
     "cli.help.maxOutputTokens" : {
       "comment" : "--max-output-tokens 選項的說明；預設值由解析器自動附上，這裡不重複",
       "extractionState" : "manual",

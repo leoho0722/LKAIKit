@@ -14,6 +14,8 @@ import LKAICore
 /// - Note: 端點固定為 Anthropic 官方的 Messages API，`anthropic-version` 固定為 `2026-10-21`
 /// - Note: 非串流呼叫也以 `stream: true` 送出，由 `LKAICore` 的預設實作彙整成完整回答
 /// - Note: 拒答備援預設關閉，由 App 建立 client 時用 `refusalFallback` 選擇要不要開啟
+/// - Note: 請求有 effort 時只送 `output_config.effort`，不送 `thinking`；依 Claude API 參考資料，
+///   Claude Opus 4.8／4.7 不送 `thinking` 時不思考，所以 effort 不會讓它們思考，這一點沒有實測
 public struct LKAnthropicClient: Sendable {
 
     // MARK: - Properties

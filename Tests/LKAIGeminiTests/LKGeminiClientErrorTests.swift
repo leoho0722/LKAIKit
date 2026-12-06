@@ -5,6 +5,7 @@
 //  Created by Leo Ho on 2026/11/22.
 //
 
+import Foundation
 import LKAICore
 import LKAITestSupport
 import Testing
@@ -130,6 +131,28 @@ struct LKGeminiClientErrorTests {
         ),
     ] as [ErrorResponseCase]
 
+    /// 服務拒絕思考等級的範例表，每一列是一個被拒絕的思考等級、服務的錯誤回應與預期的訊息
+    private static let rejectedEffortCases = [
+        RejectedEffortCase(
+            effort: .noReasoning,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"none"}"#,
+            responseBody: #"{"error":{"message":"The value 'none' is not supported for 'generation_config.thinking_level'. Supported values: 'minimal', 'low', 'medium', 'high', 'xhigh'.","code":"invalid_request"}}"#,
+            expectedMessage: """
+                The value 'none' is not supported for 'generation_config.thinking_level'. \
+                Supported values: 'minimal', 'low', 'medium', 'high', 'xhigh'.
+                """
+        ),
+        RejectedEffortCase(
+            effort: .xhigh,
+            expectedGenerationConfig: #"{"max_output_tokens":1024,"thinking_level":"xhigh"}"#,
+            responseBody: #"{"error":{"message":"Thinking level THINKING_LEVEL_XHIGH is not supported for this model. Please retry with other thinking level.","code":"invalid_request"}}"#,
+            expectedMessage: """
+                Thinking level THINKING_LEVEL_XHIGH is not supported for this model. \
+                Please retry with other thinking level.
+                """
+        ),
+    ] as [RejectedEffortCase]
+
     /// 串流中途 `error` 事件的範例表，每一列是 `error` 事件的 data 與它預期的結果
     private static let errorEventCases = [
         ErrorEventCase(
@@ -237,6 +260,55 @@ struct LKGeminiClientErrorTests {
         #expect(error == testCase.expectedError)
     }
 
+    // spectra-scenario: gemini-provider / Report an effort level the API rejects
+    // spectra-scenario: gemini-provider / Report an effort level the API rejects / rejected effort levels
+    /// 驗證服務拒絕思考等級時，串流與非串流呼叫都照原樣送出該等級，並丟出 `invalidRequest`，訊息是服務回傳的原文
+    ///
+    /// - Parameters:
+    ///   - testCase: 一列範例：送出的思考等級、預期送出的 `generation_config`、服務回傳的 400 內容與預期的訊息
+    ///   - mode: 呼叫方式，串流或非串流
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: LKGeminiClientErrorTests.rejectedEffortCases,
+        LKAIChatClientProtocolTestSupport.CallMode.allCases
+    )
+    func stream與invoke_服務拒絕的思考等級_照原樣送出並丟出帶服務原文的invalidRequest(
+        testCase: RejectedEffortCase,
+        mode: LKAIChatClientProtocolTestSupport.CallMode
+    ) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: 400,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(testCase.responseBody)
+        mock.finish()
+        let client = LKGeminiClient(apiKey: "test-key", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "gemini-3.5-flash-lite",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: testCase.effort
+        )
+        let expectedGenerationConfig = try LKAITestJSON.jsonFragment(
+            from: testCase.expectedGenerationConfig
+        )
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: mode
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["generation_config"] as? NSObject == expectedGenerationConfig)
+        let error = try #require(actualError)
+        #expect(error == .invalidRequest(message: testCase.expectedMessage))
+    }
+
     // spectra-scenario: gemini-provider / Error event in the middle of a stream
     // spectra-scenario: gemini-provider / Error event in the middle of a stream / error event data
     /// 驗證串流中途的 `error` 事件依 `error.code` 分類：先交出已收到的文字，再以範例表預期的結果結束
@@ -297,5 +369,21 @@ extension LKGeminiClientErrorTests {
 
         /// 預期的結果
         let expectation: LKAIErrorTestSupport.Expectation
+    }
+
+    /// 服務拒絕思考等級範例表的一列：送出的思考等級、預期送出的 `generation_config`、服務回傳的 HTTP 400 內容，以及預期的訊息
+    struct RejectedEffortCase: Sendable {
+
+        /// 送出的思考等級
+        let effort: LKAIEffort
+
+        /// 預期送出的 `generation_config`，一段 JSON 文字，`thinking_level` 是照原樣送出的等級
+        let expectedGenerationConfig: String
+
+        /// 服務回傳的 HTTP 400 回應內容，一段 JSON 文字
+        let responseBody: String
+
+        /// 預期丟出的 `invalidRequest` 訊息，是服務回傳的原文
+        let expectedMessage: String
     }
 }

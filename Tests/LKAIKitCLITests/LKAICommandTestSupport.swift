@@ -26,8 +26,8 @@ enum LKAICommandTestSupport {
     /// - Note: 說明依終端機寬度折行，比對整段的簡介或選項說明時，結果會隨執行的終端機與 CI 改變，
     ///   所以固定寬度：行程以環境變數 `COLUMNS` 設定，in-process 的測試把它傳給
     ///   `helpMessage(columns:)`、`fullMessage(for:columns:)`
-    /// - Note: 目前最長的一行是 `--output-language` 的英文說明，含框架附加的可選值與預設值；
-    ///   2026-11-23 以 `COLUMNS=300` 實測，這一行是 244 字元，仍小於這個寬度；
+    /// - Note: 目前最長的一行是 `--effort` 的英文說明，含框架附加的可選值；
+    ///   2026-12-05 以 `COLUMNS=300` 實測，這一行是 285 字元，仍小於這個寬度；
     ///   新增更長的說明時要一併調大
     static let helpColumns = 300
 }

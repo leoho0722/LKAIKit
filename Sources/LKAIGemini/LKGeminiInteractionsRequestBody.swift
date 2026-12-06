@@ -9,7 +9,9 @@ import LKAICore
 
 /// 送給 Gemini Interactions API 的請求內容，編碼成 JSON 後放進 HTTP 請求
 ///
-/// - Note: 不放 `temperature`、`top_p`、`top_k` 與思考設定，取樣與思考一律採用 API 預設值
+/// - Note: 不送 `temperature`、`top_p`、`top_k`，取樣一律採用 API 預設值
+/// - Note: 有 `effort` 時送 `thinking_level`，沒有時思考也採用 API 預設值
+/// - Note: 不送 `thinking_budget` 的原因：Gemini 3.x 的文件不再建議使用，與 `thinking_level` 同時送出時會回 400
 /// - Note: Gemini 4 與 3.6 以上的模型，文件寫明會忽略取樣參數
 /// - Note: 以沒有 snake_case 策略的 `JSONEncoder` 編碼，所以多字的鍵都要在 `CodingKeys` 寫出原始值
 struct LKGeminiInteractionsRequestBody: Encodable {
@@ -25,7 +27,7 @@ struct LKGeminiInteractionsRequestBody: Encodable {
     /// 依序排列的對話步驟，每則訊息一個步驟
     let input: [Step]
 
-    /// 生成設定，只放最多輸出的 token 數
+    /// 生成設定，放最多輸出的 token 數，有 `effort` 時再加上思考等級
     let generationConfig: GenerationConfig
 
     /// 是否以串流回應，一律為 `true`，非串流呼叫也一樣，再由呼叫端彙整
@@ -45,7 +47,10 @@ struct LKGeminiInteractionsRequestBody: Encodable {
         model = request.model
         systemInstruction = request.systemPrompt
         input = request.messages.map { Step($0) }
-        generationConfig = GenerationConfig(maxOutputTokens: request.maxOutputTokens)
+        generationConfig = GenerationConfig(
+            maxOutputTokens: request.maxOutputTokens,
+            effort: request.effort
+        )
         store = shouldStoreResponses
     }
 }
@@ -110,17 +115,60 @@ extension LKGeminiInteractionsRequestBody {
         let text: String
     }
 
-    /// 生成設定，只放最多輸出的 token 數
+    /// 生成設定，放最多輸出的 token 數；有 `effort` 時再加上思考等級
     struct GenerationConfig: Encodable {
 
         /// 最多輸出的 token 數，編碼成 `max_output_tokens`，照 App 傳入的值送出
         let maxOutputTokens: Int
 
-        /// JSON 的鍵名；`maxOutputTokens` 與 API 的 `max_output_tokens` 不同
+        /// 思考等級，編碼成 `thinking_level`；App 沒有指定 `effort` 時為 nil，此時內容裡不出現這個鍵
+        let thinkingLevel: String?
+
+        /// 依 App 傳入的輸出上限與 `effort` 建立生成設定
+        ///
+        /// - Parameters:
+        ///   - maxOutputTokens: 最多輸出的 token 數
+        ///   - effort: App 指定的思考等級；沒有指定時為 nil，不送 `thinking_level`
+        /// - Note: 不用 `rawValue`，也不寫 `default` 或 `@unknown default`：
+        ///   同一個 package 內，`@nonexhaustive` 的 enum 視為可窮舉，
+        ///   `LKAIEffort` 新增 case 時這裡會編譯失敗，提醒補上對應
+        init(maxOutputTokens: Int, effort: LKAIEffort?) {
+            self.maxOutputTokens = maxOutputTokens
+            thinkingLevel = switch effort {
+            case nil:
+                nil
+
+            case .noReasoning?:
+                "none"
+
+            case .minimal?:
+                "minimal"
+
+            case .low?:
+                "low"
+
+            case .medium?:
+                "medium"
+
+            case .high?:
+                "high"
+
+            case .xhigh?:
+                "xhigh"
+
+            case .max?:
+                "max"
+            }
+        }
+
+        /// JSON 的鍵名；`maxOutputTokens` 與 `thinkingLevel` 都與 API 的 snake_case 鍵不同
         enum CodingKeys: String, CodingKey {
 
             /// 最多輸出的 token 數
             case maxOutputTokens = "max_output_tokens"
+
+            /// 思考等級
+            case thinkingLevel = "thinking_level"
         }
     }
 }

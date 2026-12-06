@@ -108,6 +108,23 @@ struct LKAIChatInputTests {
         #expect(input.request.maxOutputTokens == maxOutputTokens)
     }
 
+    // spectra-scenario: cli-chat / Set the effort level from the option
+    // spectra-scenario: cli-chat / Leave the effort level absent without the option
+    /// 驗證傳入的 effort 等級原樣放進請求，沒有傳入時請求沒有 effort 等級
+    ///
+    /// - Parameter effort: `--effort` 解析出的等級，沒給為 nil；nil 與 `LKAIEffort` 的每個等級各一列
+    @Test(arguments: [nil] + LKAIEffort.allCases.map(Optional.some))
+    func init_傳入effort_原樣放進請求(effort: LKAIEffort?) throws {
+        // Given
+        let arguments = InputArguments(effort: effort)
+
+        // When
+        let input = try makeInput(arguments)
+
+        // Then
+        #expect(input.request.effort == effort)
+    }
+
     // spectra-scenario: cli-chat / Send the prompt file content unchanged
     /// 驗證提示詞檔案的內容原樣成為訊息文字，包含結尾的 LF（`\n`），不修剪
     @Test
@@ -771,6 +788,9 @@ extension LKAIChatInputTests {
         /// `--max-output-tokens` 的值
         var maxOutputTokens = 4096
 
+        /// `--effort` 的值；沒給為 nil
+        var effort: LKAIEffort?
+
         /// `--timeout` 的值
         var timeout = 60
 
@@ -910,6 +930,7 @@ private extension LKAIChatInputTests {
             promptFile: arguments.promptFile,
             apiKey: arguments.apiKey,
             maxOutputTokens: arguments.maxOutputTokens,
+            effort: arguments.effort,
             timeout: arguments.timeout,
             environment: arguments.environment
         )

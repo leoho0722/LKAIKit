@@ -32,6 +32,14 @@ struct LKGeminiClientLiveTests {
         maxOutputTokens: 64
     )
 
+    /// 帶 effort 的測試用的請求：內容與 `request` 相同，另外指定這個模型支援的 `effort: .low`
+    private let lowEffortRequest = LKAIChatRequest(
+        model: "gemini-3.5-flash-lite",
+        messages: [LKAIMessage(role: .user, text: "Reply with the single word OK.")],
+        maxOutputTokens: 64,
+        effort: .low
+    )
+
     /// 驗證串流呼叫真實 API 時，以完成結束，串接出的文字去掉空白後不為空，而且回報了實際回應的模型
     @Test(.enabled(if: LKGeminiClientLiveTests.isAPIKeyConfigured), .timeLimit(.minutes(2)))
     func stream_要求只回一個詞_以完成結束且文字與回應模型不為空() async throws {
@@ -84,6 +92,25 @@ struct LKGeminiClientLiveTests {
         #expect(!response.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         let model = try #require(response.completion.respondingModel)
         #expect(!model.isEmpty)
+    }
+
+    /// 驗證以 `effort: .low` 非串流呼叫真實 API 時，結果以完成結束，而且文字去掉空白後不為空
+    @Test(.enabled(if: LKGeminiClientLiveTests.isAPIKeyConfigured), .timeLimit(.minutes(2)))
+    func invoke_effort為low_結果以完成結束且文字不為空() async throws {
+        // Given
+        let apiKey = try #require(ProcessInfo.processInfo.environment[Self.apiKeyEnvironmentName])
+        let client = LKGeminiClient(
+            apiKey: apiKey,
+            urlSession: URLSession(configuration: .ephemeral)
+        )
+        let expectedFinishReason = LKAIFinishReason.completed
+
+        // When
+        let response = try await client.invoke(lowEffortRequest)
+
+        // Then
+        #expect(response.completion.finishReason == expectedFinishReason)
+        #expect(!response.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 }
 

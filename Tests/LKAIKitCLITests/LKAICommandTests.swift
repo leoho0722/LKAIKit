@@ -17,6 +17,19 @@ import Testing
 /// - Note: 以行程執行 `lkai` 的測試在 `LKAICommandProcessTests`
 struct LKAICommandTests {
 
+    // MARK: - Properties
+
+    /// `--effort` 的範例表，每一列是 `--effort` 的值與請求預期的 effort 等級
+    private static let effortCases: [(String, LKAIEffort)] = [
+        ("none", .noReasoning),
+        ("minimal", .minimal),
+        ("low", .low),
+        ("medium", .medium),
+        ("high", .high),
+        ("xhigh", .xhigh),
+        ("max", .max),
+    ]
+
     // spectra-scenario: cli-root-command / Run the executable without arguments
     /// 驗證不帶參數解析出的指令執行 `run()` 時，丟出說明請求，訊息有一行以 `USAGE: lkai `（含結尾空格）開頭，
     /// 退出碼為成功
@@ -398,7 +411,7 @@ struct LKAICommandTests {
 
     // spectra-scenario: cli-chat / Build the request from the options
     /// 驗證不給 `--max-output-tokens` 時，送給 client 的請求的 `maxOutputTokens` 是預設的 4096，
-    /// 模型與訊息來自 `-m` 與 `-p`，沒有系統指示
+    /// 模型與訊息來自 `-m` 與 `-p`，沒有系統指示，也沒有 effort 等級
     ///
     /// - Note: 預期的請求以字面值組出，4096 是 spec 與 design 寫的預設值，不從受測的程式碼取值
     @Test
@@ -420,7 +433,79 @@ struct LKAICommandTests {
         try await executeCommand(arguments, client: client)
 
         // Then
-        #expect(client.invokeReceivedRequests.first == expectedRequest)
+        let request = try #require(client.invokeReceivedRequests.first)
+        #expect(request == expectedRequest)
+        #expect(request.effort == nil)
+    }
+
+    // spectra-scenario: cli-chat / Set the effort level from the option
+    // spectra-scenario: cli-chat / Set the effort level from the option / effort values
+    /// 驗證 `--effort` 的每一種值，送給 client 的請求的 effort 等級都是對應的等級，`none` 對應 `noReasoning`
+    ///
+    /// - Parameters:
+    ///   - effortValue: `--effort` 的值
+    ///   - expectedEffort: 預期的 effort 等級，與 `effortValue` 在範例表的同一列
+    @Test(arguments: LKAICommandTests.effortCases)
+    func execute_指定effort選項_請求的effort等級是對應的等級(
+        effortValue: String,
+        expectedEffort: LKAIEffort
+    ) async throws {
+        // Given
+        let arguments = [
+            "--provider", "codex", "-m", "gpt-6-luna", "-p", "Reply with OK.",
+            "--apiKey", "sk-test", "--effort", effortValue,
+        ]
+        let client = makeSucceedingClient()
+
+        // When
+        try await executeCommand(arguments, client: client)
+
+        // Then
+        let request = try #require(client.invokeReceivedRequests.first)
+        #expect(request.effort == expectedEffort)
+    }
+
+    // spectra-scenario: cli-chat / Set the effort level from the option
+    // spectra-scenario: cli-chat / Set the effort level from the option / effort values
+    /// 驗證 `--effort` 範例表的等級集合等於 `LKAIEffort` 的全部等級，沒有漏掉任何等級
+    ///
+    /// - Note: 範例表的預期值依 `--effort` 的值與 `LKAIEffort` 的對應寫成字面值，不從 `allCases` 產生，
+    ///   所以新增 `LKAIEffort` 的 case 時不會自動多一列；這個測試會失敗，
+    ///   提醒在 `effortCases` 補上那個等級的一列
+    @Test
+    func effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級() {
+        // Given
+        let expectedEfforts = Set(LKAIEffort.allCases)
+
+        // When
+        let actualEfforts = Set(LKAICommandTests.effortCases.map { $0.1 })
+
+        // Then
+        let missingEfforts = expectedEfforts.subtracting(actualEfforts)
+        let extraEfforts = actualEfforts.subtracting(expectedEfforts)
+        #expect(
+            actualEfforts == expectedEfforts,
+            "Missing: \(missingEfforts), extra: \(extraEfforts)"
+        )
+    }
+
+    // spectra-scenario: cli-chat / Leave the effort level absent without the option
+    /// 驗證沒給 `--effort` 時，送給 client 的請求沒有 effort 等級
+    @Test
+    func execute_沒給effort選項_請求沒有effort等級() async throws {
+        // Given
+        let arguments = [
+            "--provider", "anthropic", "-m", "claude-opus-5-5", "-p", "Reply with OK.",
+            "--apiKey", "sk-test",
+        ]
+        let client = makeSucceedingClient()
+
+        // When
+        try await executeCommand(arguments, client: client)
+
+        // Then
+        let request = try #require(client.invokeReceivedRequests.first)
+        #expect(request.effort == nil)
     }
 
     // spectra-scenario: cli-chat / Redact the API key in the detail
@@ -587,6 +672,7 @@ struct LKAICommandTests {
         ["--timeout", "5"],
         ["--apiKey", "sk-test"],
         ["--max-output-tokens", "10"],
+        ["--effort", "high"],
         ["--output-language", "zh-TW"],
     ])
     func execute_四個對話選項都沒給_丟出說明請求且不建立client(arguments: [String]) async throws {

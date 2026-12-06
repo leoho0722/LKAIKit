@@ -15,6 +15,19 @@ import Testing
 /// `LKAnthropicClient` 的單元測試，以 `LKAIMockHTTPClient` 記錄送出的請求，不連網
 struct LKAnthropicClientTests {
 
+    // MARK: - Properties
+
+    /// effort 等級的範例表，每一列是一個 effort 等級與預期送出的 `output_config`
+    private static let effortCases = [
+        EffortCase(effort: .noReasoning, outputConfigJSON: #"{"effort":"none"}"#),
+        EffortCase(effort: .minimal, outputConfigJSON: #"{"effort":"minimal"}"#),
+        EffortCase(effort: .low, outputConfigJSON: #"{"effort":"low"}"#),
+        EffortCase(effort: .medium, outputConfigJSON: #"{"effort":"medium"}"#),
+        EffortCase(effort: .high, outputConfigJSON: #"{"effort":"high"}"#),
+        EffortCase(effort: .xhigh, outputConfigJSON: #"{"effort":"xhigh"}"#),
+        EffortCase(effort: .max, outputConfigJSON: #"{"effort":"max"}"#),
+    ] as [EffortCase]
+
     // spectra-scenario: anthropic-provider / Send a request with a system prompt
     /// 驗證送出有系統指示的請求時，記錄到的是對 Messages API 的 POST，帶齊金鑰與版本標頭，內容與規格一致
     ///
@@ -141,6 +154,89 @@ struct LKAnthropicClientTests {
         let recordedStreamFlag = try LKAITestJSON.booleanField("stream", in: recordedData)
         #expect(recordedBody == expectedBody)
         #expect(recordedStreamFlag)
+    }
+
+    // spectra-scenario: anthropic-provider / Send the effort level in the output configuration
+    // spectra-scenario: anthropic-provider / Send the effort level in the output configuration / effort levels
+    /// 驗證每一種 effort 等級送出範例表預期的 `output_config`，內容不含 `thinking`，請求不含 `anthropic-beta` 標頭
+    ///
+    /// - Parameter testCase: 一列範例：effort 等級，以及預期送出的 `output_config` JSON 文字
+    /// - Note: 只比對 `output_config` 的值；`thinking` 與 `anthropic-beta` 另外確認不存在
+    @Test(.timeLimit(.minutes(1)), arguments: LKAnthropicClientTests.effortCases)
+    func stream_各種effort等級_送出對應的output_config且沒有thinking鍵與beta標頭(
+        testCase: EffortCase
+    ) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKAnthropicClient(apiKey: "test-key", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "claude-opus-5-5",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            maxOutputTokens: 1024,
+            effort: testCase.effort
+        )
+        let expectedOutputConfig = try LKAITestJSON.jsonObject(from: testCase.outputConfigJSON)
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["output_config"] as? NSDictionary == expectedOutputConfig)
+        #expect(recordedBody["thinking"] == nil)
+        #expect(recorded.value(forHTTPHeaderField: "anthropic-beta") == nil)
+    }
+
+    // spectra-scenario: anthropic-provider / Send the effort level in the output configuration
+    // spectra-scenario: anthropic-provider / Send the effort level in the output configuration / effort levels
+    /// 驗證 effort 等級範例表的等級集合等於 `LKAIEffort` 的全部等級，沒有漏掉任何等級
+    ///
+    /// - Note: 範例表的預期值依 Anthropic 的對應寫成字面值，不從 `allCases` 產生，
+    ///   所以新增 `LKAIEffort` 的 case 時不會自動多一列；這個測試會失敗，
+    ///   提醒在 `effortCases` 補上那個等級的一列
+    @Test
+    func effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級() {
+        // Given
+        let expectedEfforts = Set(LKAIEffort.allCases)
+
+        // When
+        let actualEfforts = Set(LKAnthropicClientTests.effortCases.map(\.effort))
+
+        // Then
+        let missingEfforts = expectedEfforts.subtracting(actualEfforts)
+        let extraEfforts = actualEfforts.subtracting(expectedEfforts)
+        #expect(
+            actualEfforts == expectedEfforts,
+            "Missing: \(missingEfforts), extra: \(extraEfforts)"
+        )
+    }
+
+    // spectra-scenario: anthropic-provider / Omit the output configuration without an effort level
+    /// 驗證請求沒有 effort 等級時，送出的內容沒有 `output_config` 這個鍵
+    @Test(.timeLimit(.minutes(1)))
+    func stream_沒有effort等級的請求_內容沒有output_config鍵() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKAnthropicClient(apiKey: "test-key", httpClient: mock)
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKAnthropicClientTestSupport.validRequest,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recordedBody["output_config"] == nil)
     }
 
     // spectra-scenario: anthropic-provider / Send the fallback setting
@@ -361,6 +457,16 @@ struct LKAnthropicClientTests {
 // MARK: - Nested Types
 
 extension LKAnthropicClientTests {
+
+    /// effort 等級範例表的一列：等級，以及預期送出的 `output_config`
+    struct EffortCase: Sendable {
+
+        /// 送出請求時帶的 effort 等級
+        let effort: LKAIEffort
+
+        /// 預期送出的 `output_config`，寫成 JSON 文字
+        let outputConfigJSON: String
+    }
 
     /// 備援設定範例表的一列：備援設定，以及預期送出的標頭與欄位
     struct FallbackCase {
