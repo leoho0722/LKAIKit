@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-release.sh：release.sh 的測試，涵蓋流程的第 1 到 9 步與補建 Release：選擇模式、解析供應商與模型、
 # 讀取版號、檢查 Release 與補建、選擇計畫、判斷升級等級、撰寫 Release Notes、dry run、修改版號、重新建置、
-# 建立 commit 與 tag、推送、建立 Release，以及 AI 請求失敗與各步驟失敗時的處理。
+# 建立 commit 與 tag、推送、建立 Release，以及 AI 請求失敗與各步驟失敗時的處理，包含主要供應商沒有回答時改用 fallback 重送。
 # 由 run-tests.sh 載入，不單獨執行。
 #
 # 以假的 lkai、gh、swift 與暫存的 git repo 測試（bare repo 作為 origin），不連網、不送 AI 請求。
@@ -12,6 +12,9 @@
 #   模式：dry-run 或 release
 #   供應商：<供應商>
 #   模型：<模型>
+#   fallback 供應商：<供應商>（只有啟用 fallback 時）
+#   fallback 模型：<模型>（只有啟用 fallback 時）
+#   改用 fallback 的請求：<步驟>、<步驟>（只有請求改用 fallback 時，依發生順序）
 #   計畫：release-as-is、version-bump 或 nothing-to-release
 #   升級等級：major、minor 或 patch（只有升版、回答被接受之後）
 #   上一版：<版號>，照原樣發佈而沒有上一版時是「上一版：（無）」；沒有可發佈的變更時不印；
@@ -368,6 +371,995 @@ test_release_unknown_provider_is_passed_to_lkai_and_its_rejection_fails_the_run(
   assert_has_line "$FAKE_LOG_DIR/lkai-release-notes-1.args" "x"
   assert_file_contains "$TEST_STDERR" "Error: unknown provider gemini" "要保留 lkai 的 stderr"
   assert_failed_with_step "撰寫 Release Notes"
+}
+
+# ---------------------------------------------------------------------------
+# Release provider and model selection：release.yml 傳給 release.sh 的環境變數
+# ---------------------------------------------------------------------------
+#
+# release.yml 以「發版」step 的 env 把 inputs、vars 與 secrets 原樣傳給 release.sh 與 lkai。env 的名稱和 release.sh
+# 讀的名稱分別寫在兩個檔案，沒有編譯器把它們綁在一起，所以這裡讀出真正的 release.yml，以情境給的 inputs、vars 與
+# secrets 算出 release.sh 收到的值；release.sh 讀的是這些名稱，由上面與 fallback 的測試以同樣的名稱設定變數來檢查。
+#
+# 之後的維護：
+# - read_release_step_env 和 Release-neutral files 一節的 read_release_neutral_patterns 骨架相同（剛好一行的起點、
+#   依縮排找區塊的結尾、略過空行與註解），規則卻不同（區塊中能不能有註解），所以先各寫一份。出現第三個讀 workflow
+#   的檢查時，再抽出共用的區塊讀取，連同這一節搬到獨立的測試檔。
+# - assert_release_step_env 刻意只認原樣傳入的寫法。之後要檢查 LKAI_RELEASE_DRY_RUN 那一行時，改用字面比對，
+#   不要擴充成會求值 && 與 || 的寫法。
+
+# lookup_tab_value <檔案> <名稱>：在每行「<名稱><Tab><值>」的檔案找名稱，找到時把值放進 TAB_VALUE 並回傳 0，
+# 找不到時 TAB_VALUE 是空字串、回傳 1
+lookup_tab_value() {
+  local tab=$'\t' line
+  TAB_VALUE=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ "${line%%"$tab"*}" = "$2" ]; then
+      TAB_VALUE="${line#*"$tab"}"
+      return 0
+    fi
+  done <"$1"
+  return 1
+}
+
+# read_release_step_env <workflow 檔案> <輸出檔>：讀出 name 是「發版」的 step 的 env，每個變數在輸出檔寫一行
+# 「<名稱><Tab><值>」，順序和 workflow 相同。
+# - step：整行是 - name: 發版 的那一行（前後只有空白），必須剛好一行；step 到第一個縮排不比那個 - 深、而且不是
+#   空白或註解的行為止。
+# - env：step 之中縮排比 - 深 2 格、整行只有 env: 的那一行，必須剛好一行。區塊到第一個縮排不比 env: 深、而且不是
+#   空白或註解的行為止；區塊中的空白行與註解行略過（YAML 也略過它們，註解掉的變數就是沒有傳入）。
+# - 區塊中其餘每一行都必須是 <名稱>: <值>，名稱不可以重複，至少要有一行。
+# 只看「發版」step 自己的 env：job 與 workflow 層級的 env 也會傳給 release.sh，release.yml 沒有使用它們。
+# 失敗時以 fail 結束，所以要直接在測試函式中呼叫，不放在 $(...) 或管線中（見 helpers.sh 開頭）。
+read_release_step_env() {
+  local workflow="$1" output="$2"
+  local step_re='^[[:space:]]*- name: 發版[[:space:]]*$'
+  local env_re='^[[:space:]]*env:[[:space:]]*$'
+  local entry_re='^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*):[[:space:]]+(.*[^[:space:]])[[:space:]]*$'
+  local step_count line leading indent name value
+  local step_indent=-1 env_indent=-1 env_count=0 count=0 line_number=0
+
+  step_count="$(grep -c -E "$step_re" "$workflow" 2>/dev/null)"
+  if [ "$step_count" != "1" ]; then
+    fail "找不到剛好一行 - name: 發版：$workflow" "符合的行數：${step_count:-0}"
+  fi
+
+  : >"$output" || fail "無法寫入：$output"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line_number=$((line_number + 1))
+    leading="${line%%[![:space:]]*}"
+    if [ "$step_indent" -lt 0 ]; then
+      if [[ $line =~ $step_re ]]; then
+        step_indent=${#leading}
+      fi
+      continue
+    fi
+    case "$line" in
+      "$leading" | "$leading#"*) continue ;;
+    esac
+    indent=${#leading}
+    if [ "$indent" -le "$step_indent" ]; then
+      break
+    fi
+    if [ "$env_indent" -ge 0 ]; then
+      if [ "$indent" -gt "$env_indent" ]; then
+        if [[ ! $line =~ $entry_re ]]; then
+          fail "「發版」step 的 env 有認不得的行（第 ${line_number} 行），每一行都要寫成 <名稱>: <值>" "那一行：$line"
+        fi
+        name="${BASH_REMATCH[1]}"
+        value="${BASH_REMATCH[2]}"
+        if lookup_tab_value "$output" "$name"; then
+          fail "「發版」step 的 env 有兩個 ${name}（第 ${line_number} 行）"
+        fi
+        printf '%s\t%s\n' "$name" "$value" >>"$output" || fail "無法寫入：$output"
+        count=$((count + 1))
+        continue
+      fi
+      env_indent=-1
+    fi
+    if [ "$indent" -eq $((step_indent + 2)) ] && [[ $line =~ $env_re ]]; then
+      env_indent=$indent
+      env_count=$((env_count + 1))
+    fi
+  done <"$workflow"
+
+  if [ "$env_count" -ne 1 ]; then
+    fail "「發版」step 要剛好有一行 env:（縮排比 - 深 2 格），實際有 ${env_count} 行：$workflow"
+  fi
+  if [ "$count" -eq 0 ]; then
+    fail "「發版」step 的 env 底下讀不到任何一個變數：$workflow"
+  fi
+}
+
+# assert_release_step_env_reading_fails <workflow 檔案> <訊息要含有的片段>：在 subshell 中讀取，讀取要以非 0 結束，
+# stderr 要含有片段
+assert_release_step_env_reading_fails() {
+  local rc=0
+  (read_release_step_env "$1" "$TEST_TMP/step-env.txt") >"$TEST_TMP/read-stdout" 2>"$TEST_TMP/read-stderr" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    fail "讀取應該失敗" "workflow（cat -v）：$(show_file "$1")" "讀到的 env（cat -v）：$(show_file "$TEST_TMP/step-env.txt")"
+  fi
+  assert_file_contains "$TEST_TMP/read-stderr" "$2" "失敗的訊息要寫出原因"
+}
+
+# set_release_workflow_context <inputs|vars|secrets> [<名稱> <值>]...：寫出算 env 的值時用的 context 檔
+# （$TEST_TMP/context-<context>.txt，每行「<名稱><Tab><值>」）。沒有列出的名稱是空字串，和 GitHub 對沒有設定的
+# inputs、vars 與 secrets 的處理相同；push 觸發時沒有 inputs。
+set_release_workflow_context() {
+  local file="$TEST_TMP/context-$1.txt"
+  shift
+  : >"$file" || fail "無法寫入：$file"
+  while [ "$#" -ge 2 ]; do
+    printf '%s\t%s\n' "$1" "$2" >>"$file" || fail "無法寫入：$file"
+    shift 2
+  done
+}
+
+# assert_release_step_env <名稱> <預期的值>：在 read_release_step_env 讀出的 $TEST_TMP/step-env.txt 找名稱，以
+# set_release_workflow_context 寫出的三個 context 算出 release.sh 收到的值，和預期比較。只認得
+# ${{ inputs.<名稱> }}、${{ vars.<名稱> }} 與 ${{ secrets.<名稱> }}：spec 要求原樣傳入，其他寫法（組合、預設值、
+# 字面值）都讓斷言失敗。名稱不在 env 中也失敗：release.sh 雖然讀到空字串，但那是 workflow 沒有傳入。
+assert_release_step_env() {
+  local name="$1" expected="$2" expression context
+  local expression_re='^[$][{][{][[:space:]]*(inputs|vars|secrets)[.]([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*[}][}]$'
+  if ! lookup_tab_value "$TEST_TMP/step-env.txt" "$name"; then
+    fail "release.yml 的「發版」step 的 env 沒有 ${name}" "讀到的 env（cat -v）：$(show_file "$TEST_TMP/step-env.txt")"
+  fi
+  expression="$TAB_VALUE"
+  if [[ ! $expression =~ $expression_re ]]; then
+    fail "release.yml 的「發版」step 以這個測試認不得的寫法設定 ${name}：$expression" \
+      "要原樣傳入，寫成 \${{ inputs.<名稱> }}、\${{ vars.<名稱> }} 或 \${{ secrets.<名稱> }}，不組合、不給預設值"
+  fi
+  context="$TEST_TMP/context-${BASH_REMATCH[1]}.txt"
+  if [ ! -f "$context" ]; then
+    fail "測試沒有設定 ${BASH_REMATCH[1]} 的 context：要先呼叫 set_release_workflow_context ${BASH_REMATCH[1]}"
+  fi
+  lookup_tab_value "$context" "${BASH_REMATCH[2]}" || true
+  assert_equals "$expected" "$TAB_VALUE" "release.sh 收到的 ${name}（release.yml 寫的是 ${expression}）"
+}
+
+# assert_release_step_env_fails <名稱> <訊息要含有的片段>：在 subshell 中執行 assert_release_step_env，
+# 斷言要失敗，stderr 要含有片段
+assert_release_step_env_fails() {
+  local rc=0
+  (assert_release_step_env "$1" "") >"$TEST_TMP/assert-stdout" 2>"$TEST_TMP/assert-stderr" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    fail "${1} 的斷言應該失敗" "讀到的 env（cat -v）：$(show_file "$TEST_TMP/step-env.txt")"
+  fi
+  assert_file_contains "$TEST_TMP/assert-stderr" "$2" "失敗的訊息要寫出原因"
+}
+
+# push 觸發，repository 變數 LKAI_RELEASE_DEFAULT_PROVIDER 是 openai、LKAI_RELEASE_DEFAULT_MODEL 是 gpt-6-luna：
+# 讀出真正的 release.yml，release.sh 收到的 LKAI_RELEASE_PROVIDER 與 LKAI_RELEASE_MODEL 是空的（push 沒有 inputs），
+# 兩個預設值的變數是 repository 變數的值
+# spectra-scenario: release-automation / Map the workflow inputs and repository variables
+test_release_workflow_maps_the_inputs_and_repository_variables_on_push() {
+  read_release_step_env "$REPO_ROOT/.github/workflows/release.yml" "$TEST_TMP/step-env.txt"
+  set_release_workflow_context inputs
+  set_release_workflow_context vars \
+    LKAI_RELEASE_DEFAULT_PROVIDER openai \
+    LKAI_RELEASE_DEFAULT_MODEL gpt-6-luna
+  set_release_workflow_context secrets
+
+  assert_release_step_env LKAI_RELEASE_PROVIDER ""
+  assert_release_step_env LKAI_RELEASE_MODEL ""
+  assert_release_step_env LKAI_RELEASE_DEFAULT_PROVIDER openai
+  assert_release_step_env LKAI_RELEASE_DEFAULT_MODEL gpt-6-luna
+}
+
+# 手動觸發，inputs 的 provider 是 google、model 是 gemini-x：release.sh 收到的 LKAI_RELEASE_PROVIDER 與
+# LKAI_RELEASE_MODEL 是這兩個輸入的值。push 時兩個都是空的，名稱打錯或兩個對調也一樣是空的，所以另外用兩個不同的值檢查
+test_release_workflow_maps_the_dispatch_inputs() {
+  read_release_step_env "$REPO_ROOT/.github/workflows/release.yml" "$TEST_TMP/step-env.txt"
+  set_release_workflow_context inputs provider google model gemini-x
+  set_release_workflow_context vars \
+    LKAI_RELEASE_DEFAULT_PROVIDER openai \
+    LKAI_RELEASE_DEFAULT_MODEL gpt-6-luna
+  set_release_workflow_context secrets
+
+  assert_release_step_env LKAI_RELEASE_PROVIDER google
+  assert_release_step_env LKAI_RELEASE_MODEL gemini-x
+}
+
+# repository 變數 LKAI_RELEASE_FALLBACK_PROVIDER 是 codex、LKAI_RELEASE_FALLBACK_MODEL 是 gpt-6.2-astra，secret
+# LKAI_CODEX_ACCESS_TOKEN 是 codex-test-token：讀出真正的 release.yml，release.sh 收到兩個 fallback 的變數，
+# LKAI_CODEX_ACCESS_TOKEN 是同名 secret 的值。其他 secrets 給不同的值，token 對到別的 secret 時值就不同。
+# spectra-scenario: release-automation / Map the fallback variables and the Codex token
+test_release_workflow_maps_the_fallback_variables_and_the_codex_token() {
+  read_release_step_env "$REPO_ROOT/.github/workflows/release.yml" "$TEST_TMP/step-env.txt"
+  set_release_workflow_context inputs
+  set_release_workflow_context vars \
+    LKAI_RELEASE_FALLBACK_PROVIDER codex \
+    LKAI_RELEASE_FALLBACK_MODEL gpt-6.2-astra
+  set_release_workflow_context secrets \
+    LKAI_CODEX_ACCESS_TOKEN codex-test-token \
+    LKAI_ANTHROPIC_API_KEY sk-test-anthropic \
+    LKAI_OPENAI_API_KEY sk-test-openai \
+    LKAI_GEMINI_API_KEY test-gemini-key
+
+  assert_release_step_env LKAI_RELEASE_FALLBACK_PROVIDER codex
+  assert_release_step_env LKAI_RELEASE_FALLBACK_MODEL gpt-6.2-astra
+  assert_release_step_env LKAI_CODEX_ACCESS_TOKEN codex-test-token
+  assert_release_step_env LKAI_ANTHROPIC_API_KEY sk-test-anthropic
+  assert_release_step_env LKAI_OPENAI_API_KEY sk-test-openai
+  assert_release_step_env LKAI_GEMINI_API_KEY test-gemini-key
+}
+
+# design 的 Risks：Codex 的 token 只傳給「發版」step。release.yml 不是註解的行中，secrets.LKAI_CODEX_ACCESS_TOKEN
+# 只出現一次，而且就是「發版」step 的 env 中 LKAI_CODEX_ACCESS_TOKEN 的值
+test_release_workflow_passes_the_codex_token_only_to_the_release_step() {
+  local workflow="$REPO_ROOT/.github/workflows/release.yml" count
+  count="$(grep -v '^[[:space:]]*#' "$workflow" | grep -c 'secrets[.]LKAI_CODEX_ACCESS_TOKEN')"
+  assert_equals "1" "$count" "release.yml 中參照 secrets.LKAI_CODEX_ACCESS_TOKEN 的行數（不算註解）"
+
+  read_release_step_env "$workflow" "$TEST_TMP/step-env.txt"
+  if ! lookup_tab_value "$TEST_TMP/step-env.txt" LKAI_CODEX_ACCESS_TOKEN; then
+    fail "release.yml 的「發版」step 的 env 沒有 LKAI_CODEX_ACCESS_TOKEN"
+  fi
+  assert_contains "$TAB_VALUE" "secrets.LKAI_CODEX_ACCESS_TOKEN" "「發版」step 的 LKAI_CODEX_ACCESS_TOKEN 要來自同名的 secret"
+}
+
+# 讀取規則：只讀「發版」step 自己的 env。job 的 env、其他 step 的 env 與 with 底下的 env 都不算；env 中的註解與
+# 空行略過，讀到 run: 為止
+test_release_step_env_reading_reads_only_the_release_step() {
+  cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
+jobs:
+  release:
+    env:
+      LKAI_RELEASE_MODEL: ${{ vars.JOB_LEVEL }}
+    steps:
+      - name: Setup lkai
+        env:
+          LKAI_RELEASE_PROVIDER: ${{ vars.OTHER_STEP }}
+        uses: ./
+      - name: 發版
+        shell: bash
+        with:
+          env:
+            LKAI_RELEASE_MODEL: ${{ vars.NESTED }}
+        env:
+          # 本次的供應商
+          LKAI_RELEASE_PROVIDER: ${{ inputs.provider }}
+
+          LKAI_CODEX_ACCESS_TOKEN: ${{ secrets.LKAI_CODEX_ACCESS_TOKEN }}
+        run: bash release.sh
+      - name: 之後的 step
+        env:
+          LKAI_RELEASE_MODEL: ${{ vars.LATER_STEP }}
+WORKFLOW_EOF
+  cat >"$TEST_TMP/expected-step-env.txt" <<'EXPECTED_EOF'
+LKAI_RELEASE_PROVIDER	${{ inputs.provider }}
+LKAI_CODEX_ACCESS_TOKEN	${{ secrets.LKAI_CODEX_ACCESS_TOKEN }}
+EXPECTED_EOF
+
+  read_release_step_env "$TEST_TMP/workflow.yml" "$TEST_TMP/step-env.txt"
+
+  if ! cmp -s "$TEST_TMP/expected-step-env.txt" "$TEST_TMP/step-env.txt"; then
+    fail "讀到的 env 不符" "預期（cat -v）：$(show_file "$TEST_TMP/expected-step-env.txt")" \
+      "實際（cat -v）：$(show_file "$TEST_TMP/step-env.txt")"
+  fi
+}
+
+# 讀取規則：「發版」step 的 env 有兩個同名的變數，讀取失敗
+test_release_step_env_reading_rejects_a_duplicate_name() {
+  cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
+jobs:
+  release:
+    steps:
+      - name: 發版
+        env:
+          LKAI_RELEASE_PROVIDER: ${{ inputs.provider }}
+          LKAI_RELEASE_PROVIDER: ${{ vars.LKAI_RELEASE_DEFAULT_PROVIDER }}
+        run: bash release.sh
+WORKFLOW_EOF
+  assert_release_step_env_reading_fails "$TEST_TMP/workflow.yml" "有兩個 LKAI_RELEASE_PROVIDER"
+}
+
+# 對應規則：env 的值組合了兩個來源（以 || 給預設值）時斷言失敗，不會算出其中一個的值；env 沒有的名稱也讓斷言失敗
+test_release_step_env_rejects_a_combined_expression_and_a_missing_name() {
+  cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
+jobs:
+  release:
+    steps:
+      - name: 發版
+        env:
+          LKAI_RELEASE_PROVIDER: ${{ inputs.provider || vars.LKAI_RELEASE_DEFAULT_PROVIDER }}
+        run: bash release.sh
+WORKFLOW_EOF
+  read_release_step_env "$TEST_TMP/workflow.yml" "$TEST_TMP/step-env.txt"
+  set_release_workflow_context inputs
+  set_release_workflow_context vars LKAI_RELEASE_DEFAULT_PROVIDER openai
+  set_release_workflow_context secrets
+
+  assert_release_step_env_fails LKAI_RELEASE_PROVIDER "認不得的寫法設定 LKAI_RELEASE_PROVIDER"
+  assert_release_step_env_fails LKAI_RELEASE_MODEL "env 沒有 LKAI_RELEASE_MODEL"
+}
+
+# ---------------------------------------------------------------------------
+# Release fallback provider
+# ---------------------------------------------------------------------------
+
+# set_fallback_variables <FALLBACK_PROVIDER> <FALLBACK_MODEL>：依序設定兩個 fallback 的變數
+set_fallback_variables() {
+  set_var LKAI_RELEASE_FALLBACK_PROVIDER "$1"
+  set_var LKAI_RELEASE_FALLBACK_MODEL "$2"
+}
+
+# assert_fallback_resolved <FALLBACK_PROVIDER> <FALLBACK_MODEL> <PROVIDER> <MODEL> <預期的 fallback 供應商>
+# <預期的 fallback 模型> <預期的警告行數>：<PROVIDER> 與 <MODEL> 是 LKAI_RELEASE_PROVIDER 與 LKAI_RELEASE_MODEL
+# 要設定的值（兩個都是 NOT_SET 時，主要的組合是 anthropic / claude-opus-5-5）。
+# 用沒有可發佈的變更的 repo，所以解析之後的步驟再怎麼增加，結果都不變：退出碼 0，沒有 AI 請求，
+# stderr 以「Warning: 」開頭的行數是預期的（GITHUB_ACTIONS 沒有設定，警告不是 ::warning::）。
+# 預期的 fallback 供應商與模型是空字串（沒有啟用 fallback）時，報告不含任何含「fallback」的行；不是空字串時，
+# 報告要有「fallback 供應商：」與「fallback 模型：」那兩行。兩種情況報告都沒有「改用 fallback 的請求」
+# （解析的測試不送請求）
+assert_fallback_resolved() {
+  fixture_nothing_to_release
+  set_fallback_variables "$1" "$2"
+  set_provider_variables "$3" "$4" "$NOT_SET" "$NOT_SET"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$TEST_STDOUT" "沒有可發佈的變更。"
+  assert_no_lkai_request
+  assert_equals "$7" "$(grep -c '^Warning: ' "$TEST_STDERR")" "stderr 以「Warning: 」開頭的行數"
+  assert_equals "0" "$(grep -c '^改用 fallback 的請求：' "$TEST_STDOUT")" "解析的測試不送請求，報告不該有「改用 fallback 的請求」"
+  if [ -n "$5" ]; then
+    assert_has_line "$TEST_STDOUT" "fallback 供應商：$5" "報告要有 fallback 的供應商"
+    assert_has_line "$TEST_STDOUT" "fallback 模型：$6" "報告要有 fallback 的模型"
+  else
+    assert_equals "0" "$(grep -c 'fallback' "$TEST_STDOUT")" "沒有啟用 fallback 時，報告不該有任何含「fallback」的行"
+  fi
+}
+
+# assert_fallback_rejected <FALLBACK_PROVIDER> <FALLBACK_MODEL>：
+# 用還沒有 tag 的 repo（沒有被擋下的話會送出 AI 請求）：訊息寫出 LKAI_RELEASE_FALLBACK_PROVIDER 與
+# LKAI_RELEASE_FALLBACK_MODEL，沒有 AI 請求，報告的失敗步驟是「解析供應商與模型」（assert_failed_with_step
+# 已經檢查退出碼是 1、stderr 有訊息、沒有任何改變、沒有建立 Release）
+assert_fallback_rejected() {
+  fixture_first_release
+  set_fallback_variables "$1" "$2"
+
+  run_release
+
+  assert_file_contains "$TEST_STDERR" "LKAI_RELEASE_FALLBACK_PROVIDER" "訊息要寫出 LKAI_RELEASE_FALLBACK_PROVIDER"
+  assert_file_contains "$TEST_STDERR" "LKAI_RELEASE_FALLBACK_MODEL" "訊息要寫出 LKAI_RELEASE_FALLBACK_MODEL"
+  assert_no_lkai_request
+  assert_failed_with_step "解析供應商與模型"
+}
+
+# 兩個變數都沒有設定：不啟用，和沒有 fallback 時相同，沒有警告
+# spectra-scenario: release-automation / Resolve the fallback
+# spectra-scenario: release-automation / Resolve the fallback / fallback resolution
+test_release_fallback_not_set_is_disabled() {
+  assert_fallback_resolved "$NOT_SET" "$NOT_SET" "$NOT_SET" "$NOT_SET" "" "" 0
+}
+
+# 兩個變數都是空字串：和沒有設定相同
+# spectra-scenario: release-automation / Resolve the fallback
+# spectra-scenario: release-automation / Resolve the fallback / fallback resolution
+test_release_fallback_empty_strings_are_disabled() {
+  assert_fallback_resolved "" "" "$NOT_SET" "$NOT_SET" "" "" 0
+}
+
+# 兩個都有值，和主要的不同（供應商不同）：啟用，沒有警告
+# spectra-scenario: release-automation / Resolve the fallback
+# spectra-scenario: release-automation / Resolve the fallback / fallback resolution
+test_release_fallback_with_another_provider_is_enabled() {
+  assert_fallback_resolved "codex" "gpt-6.2-astra" "$NOT_SET" "$NOT_SET" "codex" "gpt-6.2-astra" 0
+}
+
+# 兩個都有值，供應商和主要的相同、模型不同：算不同的組合，啟用，沒有警告
+# spectra-scenario: release-automation / Resolve the fallback
+# spectra-scenario: release-automation / Resolve the fallback / fallback resolution
+test_release_fallback_with_the_same_provider_and_another_model_is_enabled() {
+  assert_fallback_resolved "anthropic" "claude-sonnet-5-5" "$NOT_SET" "$NOT_SET" "anthropic" "claude-sonnet-5-5" 0
+}
+
+# 兩個都有值，和主要的供應商與模型完全相同（主要是手動觸發時指定的 codex / gpt-6.2-astra）：這次不使用 fallback，
+# stderr 恰有一行警告，寫出供應商與模型
+# spectra-scenario: release-automation / Resolve the fallback
+# spectra-scenario: release-automation / Resolve the fallback / fallback resolution
+test_release_fallback_equal_to_the_provider_and_model_is_not_used_with_a_warning() {
+  assert_fallback_resolved "codex" "gpt-6.2-astra" "codex" "gpt-6.2-astra" "" "" 1
+  assert_has_line "$TEST_STDERR" "Warning: fallback 的供應商與模型和主要的相同（codex / gpt-6.2-astra），這次不使用 fallback"
+}
+
+# 只有 FALLBACK_PROVIDER 有值：在送出任何 AI 請求之前失敗，訊息寫出兩個變數的名稱
+# spectra-scenario: release-automation / Resolve the fallback
+# spectra-scenario: release-automation / Resolve the fallback / fallback resolution
+test_release_fallback_provider_without_a_model_is_rejected() {
+  assert_fallback_rejected "codex" "$NOT_SET"
+}
+
+# FALLBACK_PROVIDER 是空字串、只有 FALLBACK_MODEL 有值：同上
+# spectra-scenario: release-automation / Resolve the fallback
+# spectra-scenario: release-automation / Resolve the fallback / fallback resolution
+test_release_fallback_model_without_a_provider_is_rejected() {
+  assert_fallback_rejected "" "gpt-6.2-astra"
+}
+
+# 和主要相同時的警告也要只佔一行：GITHUB_ACTIONS 是 true、值含 CR、LF 與 ::error::、::warning:: 時，
+# 警告是 stderr 唯一以 ::warning:: 開頭的行，值裡的 CR、LF 顯示成 <CR>、<LF>，
+# 沒有任何一行以 ::error:: 開頭或是 ::warning::x（值裡的內容不會變成另一條 workflow command）
+# spectra-scenario: release-automation / Resolve the fallback
+test_release_fallback_warning_with_workflow_commands_in_the_values_stays_on_one_line() {
+  fixture_nothing_to_release
+  export GITHUB_ACTIONS=true
+  set_fallback_variables $'codex\r::error::p' $'m\n::warning::x'
+  set_provider_variables $'codex\r::error::p' $'m\n::warning::x' "$NOT_SET" "$NOT_SET"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_no_lkai_request
+  assert_equals "1" "$(grep -c '^::warning::' "$TEST_STDERR")" "stderr 只該有一行以 ::warning:: 開頭"
+  assert_has_line "$TEST_STDERR" "::warning::fallback 的供應商與模型和主要的相同（codex<CR>::error::p / m<LF>::warning::x），這次不使用 fallback"
+  assert_equals "0" "$(grep -c '^::error::' "$TEST_STDERR")" "stderr 不該有以 ::error:: 開頭的行"
+  assert_equals "0" "$(grep -c '^::warning::x' "$TEST_STDERR")" "值裡的 ::warning::x 不該成為另一行"
+}
+
+# ---------------------------------------------------------------------------
+# Release fallback provider：重送（主要供應商沒有回答時，以同一個請求改用 fallback）
+# ---------------------------------------------------------------------------
+#
+# 用 FAKE_LKAI_FAIL_PROVIDER=anthropic 讓主要供應商的每個請求失敗（退出碼用 FAKE_LKAI_FAIL_EXIT，預設 1，
+# stderr 用 FAKE_LKAI_FAIL_STDERR）；fallback（codex / gpt-6.2-astra）的請求照常回答。
+# 要讓 fallback 也失敗時，用 FAKE_LKAI_BUMP_EXIT、FAKE_LKAI_NOTES_EXIT：它們只作用在沒有被 FAIL_PROVIDER 攔下的請求。
+# 報告裡 fallback 的各行：重送的測試檢查「改用 fallback 的請求」，這一節最後的測試檢查報告的設定行與不啟用時的情況。
+
+# nth_line_number <檔案> <完整的一行> <第幾次出現>：這一行第 n 次出現的行號；沒有那麼多次時什麼都不印
+nth_line_number() {
+  grep -n -x -F -- "$2" "$1" 2>/dev/null | sed -n "${3}p" | cut -d: -f1
+}
+
+# assert_line_numbers_ascending <檔案> <名稱> <行號> [<名稱> <行號>...]：每一項的行號都存在，而且依序遞增
+# （名稱只用在失敗的說明）
+assert_line_numbers_ascending() {
+  local file="$1" previous=0 label number
+  shift
+  while [ $# -ge 2 ]; do
+    label="$1"
+    number="$2"
+    shift 2
+    if [ -z "$number" ] || [ "$number" -le "$previous" ]; then
+      fail "「${label}」要有行號，而且在前一項之後" "「${label}」的行號：${number:-沒有}" "前一項的行號：${previous}" \
+        "檔案（cat -v）：$(show_file "$file")"
+    fi
+    previous="$number"
+  done
+}
+
+# stop_commands_state <檔案> <行號>：印出這一行在不在 ::stop-commands::<token> 與 ::<token>:: 之間：
+# 以這一行之前最近的 ::stop-commands::<token> 為準（assert_wrapped_in_stop_commands 只看第一個區塊，這裡每個區塊都看）。
+# inside：在它與它之後第一個 ::<token>:: 之間；outside：之前沒有 ::stop-commands::，或那個區塊在這一行之前已經結束；
+# unclosed：那個區塊沒有結束的 ::<token>::
+stop_commands_state() {
+  local file="$1" target="$2" start_number token end_number
+  start_number="$(awk -v target="$target" 'NR < (target + 0) && /^::stop-commands::/ { found = NR } END { if (found) print found }' "$file")"
+  if [ -z "$start_number" ]; then
+    echo outside
+    return
+  fi
+  token="$(sed -n "${start_number}p" "$file" | sed 's/^::stop-commands:://')"
+  end_number="$(awk -v start="$start_number" -v marker="::${token}::" 'NR > start && $0 == marker { print NR; exit }' "$file")"
+  if [ -z "$end_number" ]; then
+    echo unclosed
+  elif [ "$end_number" -lt "$target" ]; then
+    echo outside
+  else
+    echo inside
+  fi
+}
+
+# assert_nth_line_inside_stop_commands <檔案> <完整的一行> <第幾次出現>：這一行第 n 次出現的位置，在某一組
+# ::stop-commands::<token> 與 ::<token>:: 之間（AI 的文字，GitHub 不會執行裡面的 workflow command）
+assert_nth_line_inside_stop_commands() {
+  local number state
+  number="$(nth_line_number "$1" "$2" "$3")"
+  if [ -z "$number" ]; then
+    fail "檔案裡沒有第 $3 個：$2" "檔案（cat -v）：$(show_file "$1")"
+  fi
+  state="$(stop_commands_state "$1" "$number")"
+  if [ "$state" != "inside" ]; then
+    fail "第 $3 個「$2」（第 ${number} 行）要在 ::stop-commands::<token> 與 ::<token>:: 之間" "實際的位置：${state}" \
+      "檔案（cat -v）：$(show_file "$1")"
+  fi
+}
+
+# assert_nth_line_outside_stop_commands <檔案> <完整的一行> <第幾次出現>：這一行第 n 次出現的位置，不在任何一組
+# ::stop-commands::<token> 與 ::<token>:: 之間（release.sh 自己寫的一行，例如警告：要在區塊外 GitHub 才會當成 annotation）
+assert_nth_line_outside_stop_commands() {
+  local number state
+  number="$(nth_line_number "$1" "$2" "$3")"
+  if [ -z "$number" ]; then
+    fail "檔案裡沒有第 $3 個：$2" "檔案（cat -v）：$(show_file "$1")"
+  fi
+  state="$(stop_commands_state "$1" "$number")"
+  if [ "$state" != "outside" ]; then
+    fail "第 $3 個「$2」（第 ${number} 行）不該在 ::stop-commands::<token> 與 ::<token>:: 之間" "實際的位置：${state}" \
+      "檔案（cat -v）：$(show_file "$1")"
+  fi
+}
+
+# args_without_provider_and_model <引數檔>：引數檔（一行一個引數）去掉 --provider 與 --model 後面各一行（值）之後的內容，
+# 旗標本身留著。同一個請求以主要供應商與以 fallback 各送一次時，只有這兩個值不同，其餘要相同
+args_without_provider_and_model() {
+  awk '{ if (skip) { skip = 0; next } print; if ($0 == "--provider" || $0 == "--model") { skip = 1 } }' "$1"
+}
+
+# assert_retried_with_the_fallback <種類>：<種類>（bump-level 或 release-notes）的請求剛好送了兩次（沒有第三次）：
+# 第一次是 anthropic / claude-opus-5-5，第二次是 codex / gpt-6.2-astra；除了這兩個值，兩次的引數相同
+# （--prompt-file 是同一個檔、--timeout 180，Release Notes 另有 --max-output-tokens 8192），兩次收到的 prompt 也相同
+assert_retried_with_the_fallback() {
+  local first_args="$FAKE_LOG_DIR/lkai-$1-1.args" second_args="$FAKE_LOG_DIR/lkai-$1-2.args"
+  assert_equals "2" "$(call_count "lkai $1")" "$1 的請求要送兩次，不多也不少"
+  if [ -e "$FAKE_LOG_DIR/lkai-$1-3.args" ]; then
+    fail "$1 的請求不該有第三次"
+  fi
+  assert_equals "anthropic" "$(args_after_flag "$first_args" "--provider" 1)" "第一次的 --provider"
+  assert_equals "claude-opus-5-5" "$(args_after_flag "$first_args" "--model" 1)" "第一次的 --model"
+  assert_equals "codex" "$(args_after_flag "$second_args" "--provider" 1)" "第二次的 --provider"
+  assert_equals "gpt-6.2-astra" "$(args_after_flag "$second_args" "--model" 1)" "第二次的 --model"
+  assert_equals "$(args_without_provider_and_model "$first_args")" "$(args_without_provider_and_model "$second_args")" \
+    "除了 --provider 與 --model 的值，兩次的引數要相同"
+  assert_files_equal "$FAKE_LOG_DIR/lkai-$1-1.prompt" "$FAKE_LOG_DIR/lkai-$1-2.prompt" "兩次收到的 prompt 要相同"
+  assert_has_line "$second_args" "--prompt-file" "第二次要帶 --prompt-file（沒有這一行，上面的比較沒有意義）"
+  assert_equals "180" "$(args_after_flag "$second_args" "--timeout" 1)" "第二次的 --timeout"
+  if [ "$1" = "release-notes" ]; then
+    assert_equals "8192" "$(args_after_flag "$second_args" "--max-output-tokens" 1)" "第二次的 --max-output-tokens"
+  else
+    assert_lacks_line "$second_args" "--max-output-tokens" "升級等級用預設的輸出上限"
+  fi
+}
+
+# 升版，在 GitHub Actions 中正式發版：主要供應商（anthropic）的兩個請求都以 1 結束（額度不足），
+# fallback（codex）照常回答。每個請求各送兩次，每行警告在對應的主要 stderr 之後、fallback 的 stderr 之前
+# （fallback 的兩次各寫一行可辨認的 stderr，順序才看得出警告在第二次嘗試之前）；
+# tag 0.1.1 推上 remote，Release 的內容是 fallback 寫的 Release Notes
+# spectra-scenario: release-automation / The provider has no credit and the fallback answers
+test_release_fallback_answers_when_the_provider_has_no_credit() {
+  fixture_version_bump
+  release_mode
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_FAIL_STDERR="Error: credit balance is too low"
+  export FAKE_LKAI_BUMP_STDERR="fallback 的升級等級 stderr"
+  export FAKE_LKAI_NOTES=$'## 新功能\n- fallback 寫的項目\n'
+  export FAKE_LKAI_NOTES_STDERR="fallback 的 Release Notes stderr"
+  local bump_warning="::warning::判斷升級等級：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 1），改用 fallback codex / gpt-6.2-astra 重送"
+  local notes_warning="::warning::撰寫 Release Notes：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 1），改用 fallback codex / gpt-6.2-astra 重送"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_equals "2" "$(call_count "lkai bump-level")" "升級等級的請求送兩次"
+  assert_equals "2" "$(call_count "lkai release-notes")" "Release Notes 的請求送兩次"
+  assert_calls_in_order "lkai bump-level" "lkai bump-level" "lkai release-notes" "lkai release-notes"
+  assert_retried_with_the_fallback bump-level
+  assert_retried_with_the_fallback release-notes
+
+  assert_equals "2" "$(grep -c '^::warning::' "$TEST_STDERR")" "stderr 要有兩行警告"
+  assert_line_count "$TEST_STDERR" "$bump_warning" 1
+  assert_line_count "$TEST_STDERR" "$notes_warning" 1
+  assert_line_count "$TEST_STDERR" "Error: credit balance is too low" 2
+  assert_line_numbers_ascending "$TEST_STDERR" \
+    "升級等級的主要 stderr" "$(nth_line_number "$TEST_STDERR" "Error: credit balance is too low" 1)" \
+    "升級等級的警告" "$(line_number "$TEST_STDERR" "$bump_warning")" \
+    "fallback 的升級等級 stderr" "$(line_number "$TEST_STDERR" "fallback 的升級等級 stderr")" \
+    "Release Notes 的主要 stderr" "$(nth_line_number "$TEST_STDERR" "Error: credit balance is too low" 2)" \
+    "Release Notes 的警告" "$(line_number "$TEST_STDERR" "$notes_warning")" \
+    "fallback 的 Release Notes stderr" "$(line_number "$TEST_STDERR" "fallback 的 Release Notes stderr")"
+
+  local new_main
+  new_main="$(remote_git rev-parse refs/heads/main)"
+  assert_bot_version_commit "$new_main" "0.1.1"
+  assert_equals "$new_main" "$(remote_tag_commit 0.1.1)" "tag 0.1.1 要推上 remote，指向版號 commit"
+  assert_equals "1" "$(call_count "gh release-create 0.1.1")" "建立 Release 0.1.1 一次"
+  assert_release_record 0.1.1
+  assert_has_line "$FAKE_LOG_DIR/releases/0.1.1/notes" "- fallback 寫的項目" "Release 的內容是 fallback 寫的 Release Notes"
+}
+
+# 退出碼 64（主要供應商的金鑰沒有設定）也改用 fallback：升版的 dry run，兩個請求各送兩次，fallback 回答，退出碼 0；
+# 警告寫出退出碼 64，不在 GitHub Actions 中，所以以「Warning: 」開頭；dry run 沒有改任何東西
+# spectra-scenario: release-automation / A missing key of the provider also uses the fallback
+test_release_fallback_is_used_when_the_key_of_the_provider_is_missing() {
+  fixture_version_bump
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_FAIL_EXIT=64
+  export FAKE_LKAI_FAIL_STDERR="Error: LKAI_ANTHROPIC_API_KEY is not set"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$TEST_STDOUT" "模式：dry-run"
+  assert_retried_with_the_fallback bump-level
+  assert_retried_with_the_fallback release-notes
+  assert_has_line "$TEST_STDERR" "Warning: 判斷升級等級：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 64），改用 fallback codex / gpt-6.2-astra 重送"
+  assert_has_line "$TEST_STDERR" "Warning: 撰寫 Release Notes：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 64），改用 fallback codex / gpt-6.2-astra 重送"
+  assert_has_line "$TEST_STDOUT" "測試用的 Release Notes" "報告有 fallback 寫的 Release Notes"
+  assert_repo_untouched
+  assert_no_release_created
+}
+
+# lkai 沒有寫在文件上的退出碼（70）也改用 fallback：spec 寫的是「0、2 以外」，不是只有 1 與 64。升版的 dry run，
+# 主要供應商的兩個請求都以 70 結束，fallback 回答：兩個請求各送兩次，以 0 結束，警告寫出退出碼 70；dry run 沒有改任何東西
+# spectra-scenario: release-automation / Another failure status also uses the fallback
+test_release_fallback_is_used_for_another_failure_status() {
+  fixture_version_bump
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_FAIL_EXIT=70
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_retried_with_the_fallback bump-level
+  assert_retried_with_the_fallback release-notes
+  assert_has_line "$TEST_STDERR" "Warning: 判斷升級等級：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 70），改用 fallback codex / gpt-6.2-astra 重送"
+  assert_has_line "$TEST_STDERR" "Warning: 撰寫 Release Notes：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 70），改用 fallback codex / gpt-6.2-astra 重送"
+  assert_repo_untouched
+  assert_no_release_created
+}
+
+# 退出碼 2（模型已經作答，只是被截斷）不重送：Release Notes 的請求只送一次，以 anthropic；
+# 升級等級的請求（退出碼 0）也只送一次；stderr 沒有任何提到 fallback 的行；照「Failed AI request」以 1 結束，
+# 錯誤訊息和沒有 fallback 時相同。FAKE_LKAI_NOTES_EXIT 對每個供應商都作用，所以若有重送，
+# Release Notes 的請求就會有兩次，下面的次數斷言就會失敗
+# spectra-scenario: release-automation / An incomplete answer does not use the fallback
+test_release_fallback_is_not_used_when_the_answer_is_incomplete() {
+  fixture_version_bump
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_NOTES_EXIT=2
+  export FAKE_LKAI_NOTES_STDERR="Error: the answer was cut off"
+
+  run_release
+
+  assert_equals "1" "$(call_count "lkai bump-level")" "升級等級的請求（退出碼 0）只送一次"
+  assert_equals "1" "$(call_count "lkai release-notes")" "Release Notes 的請求只送一次"
+  assert_equals "anthropic" "$(args_after_flag "$FAKE_LOG_DIR/lkai-release-notes-1.args" "--provider" 1)" "唯一的請求用主要的供應商"
+  if [ -e "$FAKE_LOG_DIR/lkai-release-notes-2.args" ]; then
+    fail "Release Notes 的請求不該有第二次"
+  fi
+  assert_equals "0" "$(grep -c '^Warning: ' "$TEST_STDERR")" "stderr 不該有任何警告行"
+  assert_equals "0" "$(grep -c 'fallback' "$TEST_STDERR")" "stderr 不該提到 fallback"
+  assert_has_line "$TEST_STDERR" "Error: the answer was cut off" "要保留 lkai 的 stderr"
+  assert_has_line "$TEST_STDERR" "Error: lkai 的 Release Notes 請求失敗（供應商 anthropic，模型 claude-opus-5-5）"
+  assert_failed_with_step "撰寫 Release Notes"
+}
+
+# 退出碼是 0、但回答不合格（升級等級不是 major、minor 或 patch）是回答內容的問題，不重送：
+# 只依 lkai 的退出碼決定要不要改用 fallback（design「只在沒有收到回答時改用 fallback」）
+test_release_fallback_is_not_used_when_the_bump_level_answer_is_rejected() {
+  fixture_version_bump
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_BUMP_REPLY=$'upgrade\n'
+
+  run_release
+
+  assert_equals "1" "$(call_count "lkai bump-level")" "升級等級的請求只送一次"
+  assert_equals "0" "$(call_count "lkai release-notes")" "回答被拒絕之後不送 Release Notes"
+  assert_equals "0" "$(grep -c 'fallback' "$TEST_STDERR")" "stderr 不該提到 fallback"
+  assert_failed_with_step "判斷升級等級"
+}
+
+# 同上，Release Notes 只有空白（退出碼 0）也不重送
+test_release_fallback_is_not_used_when_the_release_notes_are_empty() {
+  fixture_first_release
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_NOTES=$'  \n'
+
+  run_release
+
+  assert_equals "1" "$(call_count "lkai release-notes")" "Release Notes 的請求只送一次"
+  assert_equals "0" "$(grep -c 'fallback' "$TEST_STDERR")" "stderr 不該提到 fallback"
+  assert_failed_with_step "撰寫 Release Notes"
+}
+
+# 沒有啟用 fallback 時，失敗的請求只送一次，錯誤訊息只寫主要的供應商與模型（和沒有這個功能時相同）
+test_release_fallback_not_enabled_sends_a_failed_request_once() {
+  fixture_version_bump
+  export FAKE_LKAI_BUMP_EXIT=1
+
+  run_release
+
+  assert_equals "1" "$(call_count "lkai bump-level")" "升級等級的請求只送一次"
+  assert_equals "0" "$(grep -c 'fallback' "$TEST_STDERR")" "stderr 不該提到 fallback"
+  assert_has_line "$TEST_STDERR" "Error: lkai 的升級等級請求失敗（供應商 anthropic，模型 claude-opus-5-5）"
+  assert_failed_with_step "判斷升級等級"
+}
+
+# 補建 Release 的 Release Notes 請求也改用 fallback：tag 0.1.1 沒有 Release 而且就在 HEAD，正式發版；
+# 補建用的請求送兩次（anthropic、codex），沒有升級等級的請求；警告以「補建 Release：」開頭；
+# Release 0.1.1 建立了，內容是 fallback 寫的文字
+# spectra-scenario: release-automation / The repair request uses the fallback
+test_release_fallback_is_used_for_the_repair_request() {
+  build_repair_repo
+  finish_fixture
+  release_mode
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_NOTES=$'## 補建\n- fallback 補建的項目\n'
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_retried_with_the_fallback release-notes
+  assert_equals "0" "$(call_count "lkai bump-level")" "tag 0.1.1 之後沒有新的 commit，沒有升級等級的請求"
+  assert_has_line "$TEST_STDERR" "::warning::補建 Release：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 1），改用 fallback codex / gpt-6.2-astra 重送"
+  assert_equals "1" "$(grep -c '^::warning::' "$TEST_STDERR")" "只有補建的請求改用 fallback"
+  assert_equals "1" "$(call_count "gh release-create 0.1.1")" "補建 Release 0.1.1 一次"
+  assert_release_record 0.1.1
+  assert_has_line "$FAKE_LOG_DIR/releases/0.1.1/notes" "- fallback 補建的項目" "Release 的內容是 fallback 寫的文字"
+  assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：補建 Release" "報告要列出補建的請求改用了 fallback"
+}
+
+# 前一個請求改用了 fallback，下一個請求沒有：升版，判斷升級等級的主要供應商以 1 失敗、改用 fallback 成功；
+# 撰寫 Release Notes 的主要供應商以 2 結束（模型已經作答），不改用 fallback，這次執行失敗。失敗訊息只寫主要的一組：
+# ask_lkai 每個請求開始時要重設「這個請求用了 fallback」，否則沿用前一個請求的狀態，會誤寫「fallback … 也失敗」
+test_release_fallback_state_of_one_request_does_not_carry_over_to_the_next() {
+  fixture_version_bump
+  release_mode
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_FAIL_KIND=bump-level
+  export FAKE_LKAI_NOTES_EXIT=2
+
+  run_release
+
+  assert_failed_with_step "撰寫 Release Notes"
+  assert_equals "2" "$(call_count "lkai bump-level")" "升級等級的請求送兩次（主要與 fallback）"
+  assert_equals "1" "$(call_count "lkai release-notes")" "Release Notes 的主要供應商以 2 結束，不改用 fallback"
+  assert_equals "1" "$(grep -c '^::warning::' "$TEST_STDERR")" "只有升級等級那一行警告"
+  assert_has_line "$TEST_STDERR" "::error::lkai 的 Release Notes 請求失敗（供應商 anthropic，模型 claude-opus-5-5）"
+  assert_file_not_contains "$TEST_STDERR" "也失敗" "Release Notes 的請求沒有改用 fallback，失敗訊息不該提到 fallback"
+  assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：判斷升級等級" "報告只列出升級等級的請求"
+}
+
+# fallback 也失敗：升級等級的請求，主要供應商以 1 結束（額度不足），fallback 以 64 結束（token 到期）。
+# 以 1 結束，stderr 保留兩次嘗試的 stderr；錯誤訊息寫出兩組供應商與模型；沒有送 Release Notes 的請求；
+# repo、remote 沒有任何改變，沒有建立 Release（assert_failed_with_step）
+# spectra-scenario: release-automation / The fallback also fails
+test_release_fallback_also_failing_fails_the_bump_level_request() {
+  fixture_version_bump
+  release_mode
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_FAIL_STDERR="Error: credit balance is too low"
+  export FAKE_LKAI_BUMP_EXIT=64
+  export FAKE_LKAI_BUMP_STDERR="Error: token expired"
+
+  run_release
+
+  assert_failed_with_step "判斷升級等級"
+  assert_has_line "$TEST_STDERR" "Error: credit balance is too low" "要保留主要供應商那一次的 stderr"
+  assert_has_line "$TEST_STDERR" "Error: token expired" "要保留 fallback 那一次的 stderr"
+  assert_has_line "$TEST_STDERR" "::error::lkai 的升級等級請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 codex，模型 gpt-6.2-astra 也失敗）"
+  assert_equals "2" "$(call_count "lkai bump-level")" "升級等級的請求送兩次，不送第三次"
+  assert_equals "0" "$(call_count "lkai release-notes")" "失敗之後不送 Release Notes"
+  assert_equals "1" "$(grep -c '^::warning::' "$TEST_STDERR")" "只有一行改用 fallback 的警告"
+  assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：判斷升級等級" "失敗時報告仍列出改用了 fallback 的請求"
+}
+
+# 同上，Release Notes 的請求（沒有 tag，照原樣發佈只有這一個請求）：fallback 以 64 結束
+# spectra-scenario: release-automation / The fallback also fails
+test_release_fallback_also_failing_fails_the_release_notes_request() {
+  fixture_first_release
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_NOTES_EXIT=64
+  export FAKE_LKAI_NOTES_STDERR="Error: token expired"
+
+  run_release
+
+  assert_failed_with_step "撰寫 Release Notes"
+  assert_has_line "$TEST_STDERR" "Error: token expired" "要保留 fallback 那一次的 stderr"
+  assert_has_line "$TEST_STDERR" "Error: lkai 的 Release Notes 請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 codex，模型 gpt-6.2-astra 也失敗）"
+  assert_equals "2" "$(call_count "lkai release-notes")" "Release Notes 的請求送兩次，不送第三次"
+}
+
+# 同上，補建 Release 的 Release Notes 請求：fallback 也以 1 結束，補建失敗，沒有建立 Release
+# spectra-scenario: release-automation / The fallback also fails
+test_release_fallback_also_failing_fails_the_repair_request() {
+  build_repair_repo
+  finish_fixture
+  release_mode
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_NOTES_EXIT=1
+  export FAKE_LKAI_NOTES_STDERR="Error: token expired"
+
+  run_release
+
+  assert_failed_with_step "補建 Release"
+  assert_has_line "$TEST_STDERR" "Error: token expired" "要保留 fallback 那一次的 stderr"
+  assert_has_line "$TEST_STDERR" "::error::lkai 的補建用的 Release Notes 請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 codex，模型 gpt-6.2-astra 也失敗）"
+  assert_equals "2" "$(call_count "lkai release-notes")" "補建用的請求送兩次，不送第三次"
+  assert_release_not_recorded 0.1.1
+}
+
+# GitHub Actions 中 fallback 的 stderr 也是 AI 的文字：主要的與 fallback 的 stderr 各自包在 ::stop-commands::<token> 與
+# ::<token>:: 之間（兩個區塊的 token 相同，一次執行只產生一次），裡面的 workflow command 不會被執行；
+# 警告是 release.sh 自己寫的一行，在兩個區塊之間、不在任何區塊裡，GitHub 才會把它當成 warning
+test_release_fallback_stderr_is_wrapped_in_stop_commands_and_the_warning_is_not() {
+  fixture_first_release
+  export GITHUB_ACTIONS=true
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_FAIL_STDERR=$'Error: credit balance is too low\n::error::primary-injected'
+  export FAKE_LKAI_NOTES_STDERR=$'fallback 的說明\n::add-mask::fallback-injected'
+  local warning="::warning::撰寫 Release Notes：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 1），改用 fallback codex / gpt-6.2-astra 重送"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_equals "2" "$(grep -c '^::stop-commands::' "$TEST_STDERR")" "主要的與 fallback 的 stderr 各包一次"
+  assert_nth_line_inside_stop_commands "$TEST_STDERR" "Error: credit balance is too low" 1
+  assert_nth_line_inside_stop_commands "$TEST_STDERR" "::error::primary-injected" 1
+  assert_nth_line_inside_stop_commands "$TEST_STDERR" "fallback 的說明" 1
+  assert_nth_line_inside_stop_commands "$TEST_STDERR" "::add-mask::fallback-injected" 1
+  assert_nth_line_outside_stop_commands "$TEST_STDERR" "$warning" 1
+  assert_line_count "$TEST_STDERR" "$warning" 1
+  assert_line_numbers_ascending "$TEST_STDERR" \
+    "主要供應商 stderr 的最後一行" "$(line_number "$TEST_STDERR" "::error::primary-injected")" \
+    "警告" "$(line_number "$TEST_STDERR" "$warning")" \
+    "fallback stderr 的第一行" "$(line_number "$TEST_STDERR" "fallback 的說明")"
+  assert_file_not_contains "$TEST_STDOUT" "injected" "兩次的 stderr 都不該跑到 stdout"
+}
+
+# 警告裡的 fallback 模型含 LF 與 ::error::x：GITHUB_ACTIONS 是 true，Release Notes 的請求（沒有 tag，只有這一個請求）
+# 先以 anthropic 失敗，再以 fallback 重送。警告只佔一行（LF 顯示成 <LF>），stdout 與 stderr 都沒有一行是 ::error::x；
+# lkai 收到的 fallback 模型是原樣的值（含 LF，所以在引數檔裡佔兩行）；報告裡它也只佔一行（LF 顯示成 <LF>）
+# spectra-scenario: release-automation / A fallback model with a workflow command stays on one line
+test_release_fallback_model_with_a_workflow_command_stays_on_one_line() {
+  fixture_first_release
+  export GITHUB_ACTIONS=true
+  export LKAI_RELEASE_FALLBACK_PROVIDER=codex
+  export LKAI_RELEASE_FALLBACK_MODEL=$'m\n::error::x'
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$TEST_STDERR" "::warning::撰寫 Release Notes：主要供應商 anthropic / claude-opus-5-5 失敗（退出碼 1），改用 fallback codex / m<LF>::error::x 重送"
+  assert_equals "1" "$(grep -c '^::warning::' "$TEST_STDERR")" "stderr 只該有一行警告"
+  assert_lacks_line "$TEST_STDOUT" "::error::x" "stdout 不該有一行是 ::error::x"
+  assert_lacks_line "$TEST_STDERR" "::error::x" "stderr 不該有一行是 ::error::x"
+  assert_equals "0" "$(grep -c '^::error::' "$TEST_STDOUT")" "stdout 不該有以 ::error:: 開頭的行"
+  assert_equals "0" "$(grep -c '^::error::' "$TEST_STDERR")" "stderr 不該有以 ::error:: 開頭的行"
+  assert_equals "codex" "$(args_after_flag "$FAKE_LOG_DIR/lkai-release-notes-2.args" "--provider" 1)" "lkai 收到的 fallback 供應商"
+  assert_equals "m|::error::x" "$(args_after_flag "$FAKE_LOG_DIR/lkai-release-notes-2.args" "--model" 2)" "lkai 收到的 fallback 模型要是原樣的值"
+  # 引數檔一行一個，分不出「一個含 LF 的引數」與「被拆成兩個引數」，所以再比引數的個數
+  assert_file_not_empty "$FAKE_LOG_DIR/lkai-release-notes-1.argc" "主要那一次的引數個數"
+  assert_file_not_empty "$FAKE_LOG_DIR/lkai-release-notes-2.argc" "fallback 那一次的引數個數"
+  assert_equals "$(cat "$FAKE_LOG_DIR/lkai-release-notes-1.argc")" "$(cat "$FAKE_LOG_DIR/lkai-release-notes-2.argc")" \
+    "fallback 那一次的引數個數要和主要那一次相同：含 LF 的模型仍是一個引數"
+  assert_has_line "$TEST_STDOUT" "fallback 供應商：codex" "報告有 fallback 的供應商"
+  assert_has_line "$TEST_STDOUT" "fallback 模型：m<LF>::error::x" "報告的 fallback 模型只佔一行（LF 顯示成 <LF>）"
+  assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：撰寫 Release Notes" "報告列出改用 fallback 的請求"
+}
+
+# fallback 也失敗，四個值都含 LF 與各自不同的 workflow command：GITHUB_ACTIONS 是 true，升版，主要供應商與模型
+# （anthropic<LF>::error::p、opus<LF>::error::m）的升級等級請求以 64 結束，fallback（codex<LF>::error::fp、m<LF>::error::x）
+# 以 1 結束。重送警告、兩組都失敗的失敗訊息（lkai_request_description）與報告的各行都只佔一行，LF 顯示成 <LF>；
+# stderr 以 ::error:: 開頭的只有失敗訊息那一行，stdout 與 stderr 都沒有以任何一個值裡的 workflow command 開頭的行。
+# 四個值各不相同，所以任何一處漏了 printable，都會多出一行以那個值的 workflow command 開頭的行。
+# 主要那一次由 FAKE_LKAI_FAIL_PROVIDER（含 LF 的完整值）攔下、以 64 結束；fallback 那一次沒有被攔下，由
+# FAKE_LKAI_BUMP_EXIT=1 失敗。警告的退出碼是 64，分得出主要那一次有沒有被 FAIL_PROVIDER 攔下
+# spectra-scenario: release-automation / The fallback also fails
+# spectra-scenario: release-automation / A fallback model with a workflow command stays on one line
+test_release_fallback_also_failing_shows_every_value_on_one_line() {
+  local primary_provider=$'anthropic\n::error::p' tag
+  fixture_version_bump
+  export GITHUB_ACTIONS=true
+  set_provider_variables "$primary_provider" $'opus\n::error::m' "$NOT_SET" "$NOT_SET"
+  export LKAI_RELEASE_FALLBACK_PROVIDER=$'codex\n::error::fp'
+  export LKAI_RELEASE_FALLBACK_MODEL=$'m\n::error::x'
+  export FAKE_LKAI_FAIL_PROVIDER="$primary_provider"
+  export FAKE_LKAI_FAIL_EXIT=64
+  export FAKE_LKAI_BUMP_EXIT=1
+
+  run_release
+
+  assert_failed_with_step "判斷升級等級"
+  assert_equals "2" "$(call_count "lkai bump-level")" "升級等級的請求送兩次（主要與 fallback）"
+  assert_has_line "$TEST_STDERR" "::warning::判斷升級等級：主要供應商 anthropic<LF>::error::p / opus<LF>::error::m 失敗（退出碼 64），改用 fallback codex<LF>::error::fp / m<LF>::error::x 重送"
+  assert_has_line "$TEST_STDERR" "::error::lkai 的升級等級請求失敗（供應商 anthropic<LF>::error::p，模型 opus<LF>::error::m；fallback 供應商 codex<LF>::error::fp，模型 m<LF>::error::x 也失敗）"
+  assert_has_line "$TEST_STDOUT" "供應商：anthropic<LF>::error::p" "報告的供應商只佔一行"
+  assert_has_line "$TEST_STDOUT" "模型：opus<LF>::error::m" "報告的模型只佔一行"
+  assert_has_line "$TEST_STDOUT" "fallback 供應商：codex<LF>::error::fp" "報告的 fallback 供應商只佔一行"
+  assert_has_line "$TEST_STDOUT" "fallback 模型：m<LF>::error::x" "報告的 fallback 模型只佔一行"
+  assert_equals "1" "$(grep -c '^::error::' "$TEST_STDERR")" "stderr 以 ::error:: 開頭的只有失敗訊息那一行"
+  assert_equals "0" "$(grep -c '^::error::' "$TEST_STDOUT")" "stdout 不該有以 ::error:: 開頭的行"
+  for tag in p m fp x; do
+    assert_equals "0" "$(grep -c "^::error::${tag}" "$TEST_STDERR")" "stderr 不該有以 ::error::${tag} 開頭的行"
+    assert_equals "0" "$(grep -c "^::error::${tag}" "$TEST_STDOUT")" "stdout 不該有以 ::error::${tag} 開頭的行"
+  done
+}
+
+# 發版時升級等級與 Release Notes 的請求都改用了 fallback：job summary 與 stdout 都有 fallback 的供應商與模型，
+# 改用 fallback 的請求依發生順序列出（判斷升級等級在撰寫 Release Notes 之前）
+# spectra-scenario: release-automation / Report the requests that used the fallback
+test_release_report_names_the_fallback_and_the_requests_that_used_it() {
+  fixture_version_bump
+  use_step_summary
+  release_mode
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$SUMMARY_FILE" "- fallback 供應商：codex" "job summary 要有 fallback 的供應商"
+  assert_has_line "$SUMMARY_FILE" "- fallback 模型：gpt-6.2-astra" "job summary 要有 fallback 的模型"
+  assert_has_line "$SUMMARY_FILE" "- 改用 fallback 的請求：判斷升級等級、撰寫 Release Notes" "job summary 依發生順序列出改用 fallback 的請求"
+  assert_line_before "$SUMMARY_FILE" "- 模型：claude-opus-5-5" "- fallback 供應商：codex"
+  assert_has_line "$TEST_STDOUT" "fallback 供應商：codex" "stdout 也要有 fallback 的供應商"
+  assert_has_line "$TEST_STDOUT" "fallback 模型：gpt-6.2-astra" "stdout 也要有 fallback 的模型"
+  assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：判斷升級等級、撰寫 Release Notes" "stdout 也依發生順序列出改用 fallback 的請求"
+}
+
+# 發版時 fallback 已設定但沒有請求改用它：報告有 fallback 的供應商與模型，沒有「改用 fallback 的請求」那一行
+# spectra-scenario: release-automation / Report a run with the fallback enabled but not used
+test_release_report_names_the_fallback_when_no_request_used_it() {
+  fixture_version_bump
+  release_mode
+  set_fallback_variables "codex" "gpt-6.2-astra"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$TEST_STDOUT" "新版號：0.1.1" "確認有跑到最後，報告才有內容可以檢查"
+  assert_has_line "$TEST_STDOUT" "fallback 供應商：codex" "報告要有 fallback 的供應商"
+  assert_has_line "$TEST_STDOUT" "fallback 模型：gpt-6.2-astra" "報告要有 fallback 的模型"
+  assert_equals "0" "$(grep -c '^改用 fallback 的請求' "$TEST_STDOUT")" "沒有請求改用 fallback，報告不該列出它"
+}
+
+# 沒有設定 fallback 的升版正式發版：stdout、job summary 與 stderr 都沒有任何含「fallback」的行（Run report 的要求，不是情境，所以不加標記）
+test_release_report_without_the_fallback_names_no_fallback() {
+  fixture_version_bump
+  use_step_summary
+  release_mode
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$TEST_STDOUT" "新版號：0.1.1" "確認有跑到最後，報告才有內容可以檢查"
+  assert_has_line "$SUMMARY_FILE" "- 新版號：0.1.1" "確認有寫入 job summary"
+  assert_equals "0" "$(grep -c 'fallback' "$TEST_STDOUT")" "stdout 不該有任何含「fallback」的行"
+  assert_equals "0" "$(grep -c 'fallback' "$SUMMARY_FILE")" "job summary 不該有任何含「fallback」的行"
+  assert_equals "0" "$(grep -c 'fallback' "$TEST_STDERR")" "stderr 不該有任何含「fallback」的行"
+}
+
+# 主要供應商的請求都改用 fallback：LKAI_ANTHROPIC_API_KEY 與 LKAI_CODEX_ACCESS_TOKEN 不出現在引數、輸出、job summary、prompt 檔與假指令的任何記錄中
+# spectra-scenario: release-automation / Inspect the lkai invocation with the fallback
+test_release_fallback_never_writes_the_credentials_anywhere() {
+  local api_key="sk-test-secret" token="codex-test-token" credential record
+  fixture_version_bump
+  use_step_summary
+  export LKAI_ANTHROPIC_API_KEY="$api_key"
+  export LKAI_CODEX_ACCESS_TOKEN="$token"
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$SUMMARY_FILE" "- 改用 fallback 的請求：判斷升級等級、撰寫 Release Notes" "確認有跑到最後，summary 才有內容可以檢查"
+  assert_retried_with_the_fallback bump-level
+  assert_retried_with_the_fallback release-notes
+  for credential in "$api_key" "$token"; do
+    assert_has_no_credential "$TEST_STDOUT" "$credential"
+    assert_has_no_credential "$TEST_STDERR" "$credential"
+    assert_has_no_credential "$SUMMARY_FILE" "$credential"
+    for record in "$FAKE_LOG_DIR"/* "$FAKE_LOG_DIR"/releases/*/*; do
+      if [ -f "$record" ]; then
+        assert_has_no_credential "$record" "$credential"
+      fi
+    done
+  done
 }
 
 # ---------------------------------------------------------------------------
@@ -1215,10 +2207,14 @@ assert_wrapped_in_stop_commands() {
   fi
 }
 
-# assert_has_no_api_key <檔案>：檔案不含測試用的 API 金鑰。失敗訊息不印出金鑰
-assert_has_no_api_key() {
-  if grep -F -q -- "$TEST_API_KEY" "$1" 2>/dev/null; then
-    fail "檔案含有 API 金鑰：$1"
+# assert_has_no_credential <檔案> <憑證的值>：檔案存在而且不含這個值（API 金鑰或 Codex 的 access token）。
+# 檔案不存在也失敗（不能因為讀不到而算通過）；失敗訊息只寫檔案名稱，不印出憑證的值
+assert_has_no_credential() {
+  if [ ! -f "$1" ]; then
+    fail "檔案不存在，無法檢查有沒有憑證：$1"
+  fi
+  if grep -F -q -- "$2" "$1"; then
+    fail "檔案含有憑證：$1"
   fi
 }
 
@@ -1431,10 +2427,10 @@ test_release_rejected_answer_with_a_workflow_command_is_wrapped_in_stop_commands
 # job summary 與假指令留下的所有記錄，都不含這個金鑰（金鑰只從環境變數交給 lkai）
 # spectra-scenario: release-automation / Inspect the lkai invocation
 test_release_never_writes_the_api_key_anywhere() {
-  TEST_API_KEY="sk-test-secret"
+  local api_key="sk-test-secret" record
   fixture_version_bump
   use_step_summary
-  export LKAI_ANTHROPIC_API_KEY="$TEST_API_KEY"
+  export LKAI_ANTHROPIC_API_KEY="$api_key"
   export LKAI_RELEASE_PROVIDER=anthropic
   export LKAI_RELEASE_MODEL=claude-opus-5-5
 
@@ -1442,13 +2438,12 @@ test_release_never_writes_the_api_key_anywhere() {
 
   assert_exit_code 0 "release.sh 的退出碼"
   assert_has_line "$SUMMARY_FILE" "- 新版號：0.1.1" "確認有跑到最後，summary 才有內容可以檢查"
-  assert_has_no_api_key "$TEST_STDOUT"
-  assert_has_no_api_key "$TEST_STDERR"
-  assert_has_no_api_key "$SUMMARY_FILE"
-  local record
+  assert_has_no_credential "$TEST_STDOUT" "$api_key"
+  assert_has_no_credential "$TEST_STDERR" "$api_key"
+  assert_has_no_credential "$SUMMARY_FILE" "$api_key"
   for record in "$FAKE_LOG_DIR"/* "$FAKE_LOG_DIR"/releases/*/*; do
     if [ -f "$record" ]; then
-      assert_has_no_api_key "$record"
+      assert_has_no_credential "$record" "$api_key"
     fi
   done
   assert_file_not_empty "$FAKE_LOG_DIR/lkai-bump-level-1.args" "lkai 的引數檔要在，才有東西可檢查"
@@ -2263,4 +3258,38 @@ test_release_signal_during_a_request_keeps_the_stderr_of_lkai() {
   assert_equals "1" "$(grep -c '^::stop-commands::' "$TEST_STDERR")" "lkai 的 stderr 只包一次"
   assert_repo_untouched
   assert_no_release_created
+}
+
+# 訊號在 fallback 那一次嘗試期間到達：GITHUB_ACTIONS 是 true，升版，升級等級的請求主要供應商以 1 結束、改用 fallback；
+# fallback 那一次對 release.sh 送 TERM（FAKE_LKAI_SIGNAL_PROVIDER=codex），並寫一段 stderr。以 1 結束；fallback 的 stderr
+# 由 finish 補印，包在 ::stop-commands::<token> 與 ::<token>:: 之間，只出現一次；報告與 job summary 寫出計畫、fallback 的
+# 供應商與模型、改用 fallback 的請求與失敗的步驟；沒有第三次嘗試，也沒有送 Release Notes；repo 與 remote 沒有改變
+# spectra-scenario: release-automation / Report a failed run
+# spectra-scenario: release-automation / Report the requests that used the fallback
+test_release_signal_during_the_fallback_attempt_keeps_its_stderr() {
+  fixture_version_bump
+  use_step_summary
+  export GITHUB_ACTIONS=true
+  set_fallback_variables "codex" "gpt-6.2-astra"
+  export FAKE_LKAI_FAIL_PROVIDER=anthropic
+  export FAKE_LKAI_FAIL_STDERR="Error: credit balance is too low"
+  export FAKE_LKAI_SIGNAL_PARENT=TERM
+  export FAKE_LKAI_SIGNAL_PROVIDER=codex
+  export FAKE_LKAI_BUMP_STDERR="Error: cancelled during the fallback"
+
+  run_release
+
+  assert_failed_with_step "判斷升級等級"
+  assert_equals "2" "$(call_count "lkai bump-level")" "升級等級的請求送兩次，不送第三次"
+  assert_equals "0" "$(call_count "lkai release-notes")" "被訊號結束之後不送 Release Notes"
+  assert_line_count "$TEST_STDERR" "Error: cancelled during the fallback" 1
+  assert_nth_line_inside_stop_commands "$TEST_STDERR" "Error: cancelled during the fallback" 1
+  assert_nth_line_inside_stop_commands "$TEST_STDERR" "Error: credit balance is too low" 1
+  assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：判斷升級等級" "報告要列出改用 fallback 的請求"
+  # job summary 也寫出這次的報告（失敗那一側的「Report a failed run」與「Report the requests that used the fallback」）
+  assert_has_line "$SUMMARY_FILE" "- 計畫：version-bump" "job summary 要寫出計畫"
+  assert_has_line "$SUMMARY_FILE" "- 失敗的步驟：判斷升級等級" "job summary 要寫出失敗的步驟"
+  assert_has_line "$SUMMARY_FILE" "- fallback 供應商：codex" "job summary 要有 fallback 的供應商"
+  assert_has_line "$SUMMARY_FILE" "- fallback 模型：gpt-6.2-astra" "job summary 要有 fallback 的模型"
+  assert_has_line "$SUMMARY_FILE" "- 改用 fallback 的請求：判斷升級等級" "job summary 要列出改用 fallback 的請求"
 }

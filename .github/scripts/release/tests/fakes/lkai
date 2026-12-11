@@ -6,7 +6,10 @@
 #   讀不到時以 1 結束並保留它的 stderr。設定了 FAKE_LKAI_VERSION 時改印它（測試「重新建置後版號不同」的情境）。
 # - lkai --provider … --model … --prompt-file <檔案> …：依檔案第一行的標記分辨兩種請求
 #   （<!-- lkai-release-prompt: bump-level --> 與 <!-- lkai-release-prompt: release-notes -->），
-#   把引數與 prompt 複製到 FAKE_LOG_DIR，再依下面的環境變數回答。
+#   把引數與 prompt 複製到 FAKE_LOG_DIR，再依下面的環境變數回答。引數另外記下個數（<記錄名稱>.argc），
+#   才分得出「一個含 LF 的引數」與「被拆成兩個引數」：引數檔一行一個，兩種情況寫出來一模一樣。
+#   --provider 等於 FAKE_LKAI_FAIL_PROVIDER 的請求（設定了 FAKE_LKAI_FAIL_KIND 時只限那一種）一樣記錄，但不回答，
+#   以 FAKE_LKAI_FAIL_EXIT 結束。
 #
 # 環境變數（都只由測試設定；假指令不讀、也不記錄其他環境變數，特別是 API 金鑰）：
 #   FAKE_LOG_DIR            必要：記錄的資料夾，見 fake-common.sh（lkai -v 沒有設定時不記錄）
@@ -20,6 +23,19 @@
 #   FAKE_LKAI_SIGNAL_PARENT 訊號的名稱（例如 TERM）：處理請求（升級等級或 Release Notes）的途中，對父行程
 #                           （$PPID，也就是呼叫它的 release.sh）送這個訊號，再照常回答與結束；
 #                           測試「被訊號結束時的報告」。lkai -v 不受影響
+#   FAKE_LKAI_SIGNAL_PROVIDER 設定時，只有 --provider 等於這個值的請求才送 FAKE_LKAI_SIGNAL_PARENT 的訊號
+#                           （例如只在 fallback 那一次嘗試送）；沒有設定時每個請求都送
+#   FAKE_LKAI_FAIL_PROVIDER --provider 等於這個值的請求失敗：不印 stdout，以 FAKE_LKAI_FAIL_EXIT 結束；
+#                           其他供應商的請求照常回答。沒有設定時不作用，lkai -v 不受影響
+#   FAKE_LKAI_FAIL_EXIT     FAKE_LKAI_FAIL_PROVIDER 那種請求的退出碼，預設 1
+#   FAKE_LKAI_FAIL_STDERR   FAKE_LKAI_FAIL_PROVIDER 那種請求寫到 stderr 的文字（加 LF），預設不寫
+#   FAKE_LKAI_FAIL_KIND     bump-level 或 release-notes：只有這一種請求依 FAKE_LKAI_FAIL_PROVIDER 失敗，另一種照常
+#                           回答；沒有設定時兩種都失敗。測試跨請求的情境，例如前一個請求改用了 fallback、下一個沒有
+#
+# 分辨同一個請求的兩次嘗試，只靠 --provider 與請求的種類。之後的行為要依「供應商加模型」或「第幾個請求」而不同時
+# （例如同一家供應商、不同模型的 fallback 要能主要失敗而 fallback 回答，或要寫「補建加升版共六次嘗試」的測試），
+# 改成比對 --provider 加 --model，並讓測試的斷言接受起始序號；不要在現在的兩層優先順序
+# （先 FAKE_LKAI_FAIL_*、再依種類）上再疊第三層。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 
@@ -51,12 +67,16 @@ fi
 # ---- 送出請求 ----
 fake_require_log_dir lkai
 
-# 找出 --prompt-file 的值
+# 找出 --prompt-file 與 --provider 的值
 prompt_file=""
+provider=""
 previous=""
 for arg in "$@"; do
   if [ "$previous" = "--prompt-file" ]; then
     prompt_file="$arg"
+  fi
+  if [ "$previous" = "--provider" ]; then
+    provider="$arg"
   fi
   previous="$arg"
 done
@@ -78,13 +98,26 @@ esac
 
 index="$(fake_next_index "lkai-$kind")"
 fake_write_args_file "$FAKE_LOG_DIR/lkai-$kind-$index.args" "$@"
+printf '%s\n' "$#" >"$FAKE_LOG_DIR/lkai-$kind-$index.argc"
 cp "$prompt_file" "$FAKE_LOG_DIR/lkai-$kind-$index.prompt"
 fake_log_call "lkai $kind"
 
 # 測試「被訊號結束」：對父行程（呼叫這個假指令的 release.sh）送訊號，再照常回答與結束。
 # release.sh 的 trap 要等這個前景的指令結束之後才會執行
-if [ -n "${FAKE_LKAI_SIGNAL_PARENT:-}" ]; then
+# 設定了 FAKE_LKAI_SIGNAL_PROVIDER 時，只有那個供應商的請求才送
+if [ -n "${FAKE_LKAI_SIGNAL_PARENT:-}" ] &&
+  { [ -z "${FAKE_LKAI_SIGNAL_PROVIDER:-}" ] || [ "$provider" = "$FAKE_LKAI_SIGNAL_PROVIDER" ]; }; then
   kill -s "$FAKE_LKAI_SIGNAL_PARENT" "$PPID"
+fi
+
+# 測試主要供應商失敗、改用 fallback 重送：--provider 等於 FAKE_LKAI_FAIL_PROVIDER 的請求不回答，
+# 以 --provider 的值分辨兩次嘗試（引數與 prompt 已經在上面記錄）；設定了 FAKE_LKAI_FAIL_KIND 時只限那一種請求
+if [ -n "${FAKE_LKAI_FAIL_PROVIDER:-}" ] && [ "$provider" = "$FAKE_LKAI_FAIL_PROVIDER" ] &&
+  { [ -z "${FAKE_LKAI_FAIL_KIND:-}" ] || [ "$kind" = "$FAKE_LKAI_FAIL_KIND" ]; }; then
+  if [ -n "${FAKE_LKAI_FAIL_STDERR:-}" ]; then
+    printf '%s\n' "$FAKE_LKAI_FAIL_STDERR" >&2
+  fi
+  exit "${FAKE_LKAI_FAIL_EXIT:-1}"
 fi
 
 if [ "$kind" = "bump-level" ]; then

@@ -79,9 +79,12 @@ jobs:
       # inputs、vars 與 secrets 一律以 env 傳入，run 裡不直接展開 ${{ }}。
       # - LKAI_RELEASE_DRY_RUN：true 或 false。不寫成 github.event.inputs.dry_run == true：
       #   那個比較兩邊都會轉成數字，永遠是 false。
-      # - 四個供應商與模型的變數原樣傳入，不在這裡組合或給預設值，預設值由 release.sh 決定；
+      # - 四個供應商與模型的變數，以及兩個 fallback 的變數，原樣傳入，不在這裡組合或給預設值；
+      #   預設值，以及要不要啟用 fallback，由 release.sh 決定。兩個 fallback 的變數都設定、
+      #   而且和主要的供應商與模型不同時才啟用，主要供應商沒有回答時改用它重送。
       #   push 觸發時 provider 與 model 兩個輸入是空的。
-      # - 三個 LKAI_*_API_KEY 由 lkai 自己讀取；release.sh 不讀、不印。
+      # - 三個 LKAI_*_API_KEY 與 LKAI_CODEX_ACCESS_TOKEN（供應商是 codex 時 lkai 使用的 access token）
+      #   由 lkai 自己讀取；release.sh 不讀、不印。
       # - GH_TOKEN 給 gh（列出與建立 Release）使用。
       - name: 發版
         shell: bash
@@ -91,8 +94,11 @@ jobs:
           LKAI_RELEASE_MODEL: ${{ inputs.model }}
           LKAI_RELEASE_DEFAULT_PROVIDER: ${{ vars.LKAI_RELEASE_DEFAULT_PROVIDER }}
           LKAI_RELEASE_DEFAULT_MODEL: ${{ vars.LKAI_RELEASE_DEFAULT_MODEL }}
+          LKAI_RELEASE_FALLBACK_PROVIDER: ${{ vars.LKAI_RELEASE_FALLBACK_PROVIDER }}
+          LKAI_RELEASE_FALLBACK_MODEL: ${{ vars.LKAI_RELEASE_FALLBACK_MODEL }}
           LKAI_ANTHROPIC_API_KEY: ${{ secrets.LKAI_ANTHROPIC_API_KEY }}
           LKAI_OPENAI_API_KEY: ${{ secrets.LKAI_OPENAI_API_KEY }}
           LKAI_GEMINI_API_KEY: ${{ secrets.LKAI_GEMINI_API_KEY }}
+          LKAI_CODEX_ACCESS_TOKEN: ${{ secrets.LKAI_CODEX_ACCESS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release/release.sh
