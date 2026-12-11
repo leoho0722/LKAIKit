@@ -43,7 +43,7 @@ Changes can be parked（暫存）— temporarily moved out of `docs/spectra/chan
 LKAIKit 是 Leo Ho 個人專案使用的 Swift Package，以一組和供應商無關的對話介面整合 Anthropic、OpenAI 與 Google Gemini；另有只給 `lkai` 使用的 Codex，App 用不到。使用 Swift 6（swift-tools-version 6.2），支援 iOS 26.0+ 與 macOS 26.0+。
 
 - `LKAIKit` library：給 iOS App 整合，App 只要 `import LKAIKit`。
-- `lkai` executable（`LKAIKitCLI` target）：給 CI/CD 使用；這個 repo 的發版流程用它請 AI 判斷升級等級、撰寫 Release Notes。`--provider` 認得 `anthropic`、`openai`、`google` 與 `codex`；`codex` 用 ChatGPT 方案的額度，只用在私有 repo 的 CI，本 repo 的發版不使用它。
+- `lkai` executable（`LKAIKitCLI` target）：給 CI/CD 使用；這個 repo 的發版流程用它請 AI 判斷升級等級、撰寫 Release Notes。`--provider` 認得 `anthropic`、`openai`、`google` 與 `codex`；`codex` 用 ChatGPT 方案的額度，只用在私有 repo 的 CI 與本 repo 發版的 fallback。
 
 只能在 macOS 上建置與測試：網路層依賴 Linux 沒有的 `URLSession.bytes(for:)`。
 
@@ -95,7 +95,7 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 - 金鑰一律以 `LKAIAPIKey` 保存，不用 `String`；能讀原始值 `unredactedValue` 的位置有限定，見 `docs/adding-a-provider.md` 第 3 章。
 - **`lkai`**：`LKAICommand.run()` 是唯一讀環境變數、建立 `URLSession` 與標準輸出入的地方，其餘流程在 `execute(environment:makeClient:output:)`，測試從參數注入替身。`lkai` 對 `LKAICore` 的 `LKAIError`、`LKAIFinishReason`、`LKAIChatStreamEvent` 三個 enum 刻意列出每個 case、不寫 `@unknown default`，在這三個 enum 增減 case 時它會編譯失敗；`LKAIEffort` 增減 case 時，編譯失敗的是三個供應商 target 的 `switch`，`lkai` 的 `--effort` 會自動多或少一個值。
 - **CI**：每個 PR 在 `xcode-27` runner 上試跑本 repo 的 setup action（`action.yml`），再執行 `swift test` 與發版 script 的測試；不提供任何真實金鑰。
-- **發版**：push 到 `main` 時，`release.yml` 執行 `.github/scripts/release/release.sh`，依 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`，版號的唯一來源）與 tag 決定要不要發版。push 改動的檔案全部是不發版的檔案時不發版，清單見 `docs/releasing.md` 3.1；只要有一個其他檔案就會發版。發版不使用 codex（公開 repo，沒有 Codex 的 secret），見 `docs/releasing.md` 3.5。
+- **發版**：push 到 `main` 時，`release.yml` 執行 `.github/scripts/release/release.sh`，依 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`，版號的唯一來源）與 tag 決定要不要發版。push 改動的檔案全部是不發版的檔案時不發版，清單見 `docs/releasing.md` 3.1；只要有一個其他檔案就會發版。主要供應商沒有回答時，改用 repository variables 設定的 fallback 重送一次（規則見 `docs/releasing.md` 3.5）；本 repo 的 fallback 是 codex，token 是 secret `LKAI_CODEX_ACCESS_TOKEN`。
 
 ## 規則
 
@@ -114,4 +114,5 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 - 新增供應商，或修改 chat-client spec、任一供應商 spec、`LKAICore` 的共同流程、`lkai`：開始前讀 `docs/adding-a-provider.md`，封存前把新的查證結果與決定更新回去。
 - 修改 `LKAIOpenAI` 中與 Codex 共用的四個型別（`LKOpenAIResponsesRequestBody`、`LKOpenAIStreamEvent`、`LKOpenAIStreamState`、`LKOpenAIErrorBody`）：開始前讀 `docs/adding-a-provider.md` 第 3 章「沿用那一家的實作」那一條的反向義務，Codex 沒有自己的一份，它們一改，Codex 的行為跟著改。
 - 修改 release-automation spec、`release.yml` 或 `.github/scripts/release/`：開始前讀 `docs/releasing.md`，封存前更新它。
+- 在 `Package.swift` 或 `Package.resolved` 加入或升級外部依賴、build tool plugin 或 macro：開始前讀 `docs/releasing.md` 5.2 的「延後處理的事項」，那裡說明哪些情況算觸發（依賴讓 `lkai` 的建置用到 build tool plugin 或 macro 算；一般的 library 依賴不算，要評估的是信不信任它）。發版的 `swift build` 在有 AI 憑證與 `GH_TOKEN` 的「發版」step 執行，這類依賴的第三方程式會看得到它們。
 - 權威順序：spec（`docs/spectra/specs/`）優先於這兩份手冊，手冊優先於封存的 design（`docs/spectra/changes/archive/`）。

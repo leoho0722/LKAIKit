@@ -3,7 +3,8 @@
 # 退出碼 0 表示已發佈、沒有可發佈的變更或 dry run 完成，1 表示失敗。
 #
 # 流程：
-#   1. 選擇模式，解析供應商與模型。
+#   1. 選擇模式，解析供應商與模型，以及 fallback 的供應商與模型（兩個都沒有設定時不啟用；只設一個時失敗；
+#      和主要的相同時這次不使用）。
 #   2. 讀取 HEAD 的版號，列出版本 tag，版號不合格式或有更大的 tag 時失敗。
 #   3. 目前版號的 tag 存在時：
 #      - 以 gh release list 檢查它有沒有 Release，沒有就補建：請 AI 撰寫那個 tag 的 Release Notes
@@ -32,6 +33,16 @@
 # 同一份附加進去，每行前面加「- 」成為 Markdown 的清單，Release Notes 原樣接在後面。退出碼是 0 時，
 # 報告在各行之後依序接補建的 Release Notes（有補建時）與這次的 Release Notes（有的話）。
 #
+# fallback：三個 AI 請求（補建 Release 的 Release Notes、升級等級、Release Notes）都經 ask_lkai，每個請求都先以主要的
+# 供應商與模型送出。啟用 fallback 而且 lkai 以 0、2 以外的退出碼結束（沒有收到回答）時，ask_lkai 先照常寫出那一次的
+# stderr，再寫一行警告，以同一個 prompt 檔與同樣的選項改用 fallback 重送一次；第二次的退出碼與 stdout 就是這個請求的
+# 結果，不再嘗試別的組合。沒有收到回答包括 1（額度不足、速率限制、服務過載、逾時，以及拒答、請求被服務拒絕、金鑰無效）
+# 與 64（例如金鑰沒有設定），所以警告不一定代表額度或服務的問題，原因看警告之前主要供應商的 stderr。
+# 退出碼 2 是模型已經作答、但沒有正常結束，不重送；目前是輸出被截斷與超過上下文上限兩種（cli-chat 規定結束原因不是
+# completed 都以 2 結束，LKAIFinishReason 增加 case 時範圍跟著變）。退出碼 0 但回答不合格、Release Notes 是空的，
+# 是回答內容的問題，也不重送，照原來的規則失敗。
+# dry run 與正式發版的做法相同，所有失敗都在寫入 remote 之前。
+#
 # AI 的文字（被拒絕的回答、Release Notes、lkai 的 stderr：模型的拒答文字會出現在裡面）：
 # GITHUB_ACTIONS 是 true 時，print_ai_text 在文字前後各寫一行 ::stop-commands::<token> 與 ::<token>::
 # （和文字在同一個流），GitHub 就不會執行文字裡的 workflow command。job summary 不是 job log，不加標記。
@@ -40,13 +51,19 @@
 #   LKAI_RELEASE_DRY_RUN                 沒有設定、空字串或 true：dry run；false：正式發版，只在 GitHub Actions 中允許
 #   LKAI_RELEASE_PROVIDER、LKAI_RELEASE_MODEL                本次的供應商與模型
 #   LKAI_RELEASE_DEFAULT_PROVIDER、LKAI_RELEASE_DEFAULT_MODEL  repository 的預設值
+#   LKAI_RELEASE_FALLBACK_PROVIDER、LKAI_RELEASE_FALLBACK_MODEL  主要供應商沒有回答時改用的供應商與模型，值原樣交給 lkai、
+#                                        這個 script 不檢查，也沒有內建的預設值；兩個都設定才啟用，兩個都沒有設定
+#                                        （或空字串）時不啟用，只設一個時失敗；和主要的供應商與模型完全相同時，
+#                                        這次不使用 fallback（寫一行警告）
 #   LKAI_RELEASE_REMOTE、LKAI_RELEASE_BRANCH                 推送的 remote 與 branch，預設 origin 與 main（測試以暫存的 remote 取代）
 #   GITHUB_ACTIONS                       true 時訊息以 ::error:: 開頭
 #   GH_TOKEN                             gh 讀取；這個 script 不讀、不印
-#   API 金鑰（LKAI_*_API_KEY）由 lkai 自己讀取，這個 script 不讀、不印、不放進引數。
+#   API 金鑰（LKAI_*_API_KEY）與 Codex 的 access token（LKAI_CODEX_ACCESS_TOKEN）由 lkai 自己讀取，
+#   這個 script 不讀、不印、不放進引數。
 #
 # 報告（write_report）的各行，每行「名稱：值」，不知道的行不印：
-#   模式、供應商、模型、計畫、升級等級、上一版、新版號、補建的 Release、失敗的步驟
+#   模式、供應商、模型、fallback 供應商、fallback 模型、改用 fallback 的請求、計畫、升級等級、上一版、新版號、補建的 Release、失敗的步驟
+# fallback 的三行只在啟用 fallback 時印；改用 fallback 的請求只在有請求改用 fallback 時印
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 #
@@ -91,6 +108,9 @@ release_neutral_patterns=(
 mode=""
 provider=""
 model=""
+# fallback 的供應商與模型：兩個都不是空的才表示啟用 fallback；不啟用時（沒有設定，或和主要的相同）兩個都是空的
+fallback_provider=""
+fallback_model=""
 plan=""
 bump_level=""
 previous_version=""
@@ -113,9 +133,18 @@ repaired_tag=""
 repair_notes_for_report=""
 release_notes_for_report=""
 
-# 正在收 lkai 的 stderr 的檔案：ask_lkai 在 lkai 執行前記下，印出之後清空。lkai 執行途中收到訊號時，
-# trap 要等 lkai 結束才執行，檔案已經寫完但還沒印出，由 finish 補印，免得 AI 的文字遺失
+# 正在收 lkai 的 stderr 的檔案：run_lkai_attempt 在 lkai 執行前記下，lkai 結束後、印出之前清空（主要供應商與 fallback 的
+# 每一次嘗試都一樣）。lkai 執行途中收到訊號時，trap 要等 lkai 結束才執行，檔案已經寫完但還沒印出，
+# 由 finish 補印，免得 AI 的文字遺失
 pending_lkai_stderr=""
+
+# fallback 的使用狀況，由 ask_lkai 記下：
+# - fallback_steps：改用 fallback 重送的請求的步驟名稱（current_step），依發生順序以「、」串接，例如
+#   「判斷升級等級、撰寫 Release Notes」；沒有請求改用 fallback 時是空的。報告據此印出「改用 fallback 的請求」
+# - last_request_used_fallback：最近一次 ask_lkai 有沒有改用 fallback（每次呼叫開頭先清成 false）；
+#   請求失敗時，呼叫端的錯誤訊息據此多寫 fallback 的供應商與模型
+fallback_steps=""
+last_request_used_fallback="false"
 
 # 保護 AI 文字用的 token：GITHUB_ACTIONS 是 true 時，第一次需要時產生，之後重複使用
 ai_text_token=""
@@ -228,6 +257,14 @@ write_report() {
   fi
   if [ -n "$model" ]; then
     printf '模型：%s\n' "$(printable "$model")"
+  fi
+  # fallback 的供應商與模型兩個都不是空的才印；改用 fallback 的請求依發生順序列出（沒有啟用時三行都不印）
+  if [ -n "$fallback_provider" ] && [ -n "$fallback_model" ]; then
+    printf 'fallback 供應商：%s\n' "$(printable "$fallback_provider")"
+    printf 'fallback 模型：%s\n' "$(printable "$fallback_model")"
+  fi
+  if [ -n "$fallback_steps" ]; then
+    printf '改用 fallback 的請求：%s\n' "$fallback_steps"
   fi
   if [ -n "$plan" ]; then
     printf '計畫：%s\n' "$plan"
@@ -384,19 +421,20 @@ highest_ancestor_tag() {
 # 呼叫 lkai
 # ---------------------------------------------------------------------------
 
-# ask_lkai <prompt 檔> <輸出檔> [<額外的 lkai 選項>...]：以選定的供應商與模型送出一個請求，
-# stdout 寫到輸出檔。不加 --stream 與 --apiKey，API 金鑰由 lkai 從環境變數讀。回傳 lkai 的退出碼（非 0 就是失敗）。
-# lkai 的 stderr 先收進檔案（輸出檔旁邊，每次呼叫一個檔名），lkai 結束之後，不論成功或失敗，有內容時以
-# print_ai_text 寫到這個 script 的 stderr：模型拒答時，lkai 把模型寫的拒答文字印在 stderr（Details: …），
-# 可能含有 workflow command，所以要和其他 AI 的文字一樣包起來。
+# run_lkai_attempt <供應商> <模型> <prompt 檔> <輸出檔> <stderr 檔> [<額外的 lkai 選項>...]：以指定的供應商與模型
+# 送出 lkai 一次，stdout 寫到輸出檔（已經有內容時蓋掉）。不加 --stream 與 --apiKey，API 金鑰由 lkai 從環境變數讀。
+# 回傳 lkai 的退出碼（非 0 就是這一次嘗試失敗）。
+# lkai 的 stderr 先收進 stderr 檔，lkai 結束之後，不論成功或失敗，有內容時以 print_ai_text 寫到這個 script 的
+# stderr：模型拒答時，lkai 把模型寫的拒答文字印在 stderr（Details: …），可能含有 workflow command，
+# 所以要和其他 AI 的文字一樣包起來。
 # 以重新導向收 stderr，不用 pipe 或 process substitution：lkai 仍是這個 script 的直接子行程，
-# 被訊號中止時，trap 會等它結束才執行。
-ask_lkai() {
-  local prompt_file="$1" output_file="$2" stderr_file status=0
-  stderr_file="${output_file}.err"
-  shift 2
+# 被訊號中止時，trap 會等它結束才執行；pending_lkai_stderr 在 lkai 執行前設定，這個 stderr 檔印出之前才清空，
+# 被訊號中止時由 finish 補印。
+run_lkai_attempt() {
+  local request_provider="$1" request_model="$2" prompt_file="$3" output_file="$4" stderr_file="$5" status=0
+  shift 5
   pending_lkai_stderr="$stderr_file"
-  lkai --provider "$provider" --model "$model" --prompt-file "$prompt_file" --timeout 180 "$@" \
+  lkai --provider "$request_provider" --model "$request_model" --prompt-file "$prompt_file" --timeout 180 "$@" \
     >"$output_file" 2>"$stderr_file" || status=$?
   pending_lkai_stderr=""
   if [ -s "$stderr_file" ]; then
@@ -404,6 +442,42 @@ ask_lkai() {
     print_ai_text "$(cat "$stderr_file")" >&2 || true
   fi
   return "$status"
+}
+
+# ask_lkai <prompt 檔> <輸出檔> [<額外的 lkai 選項>...]：送出一個請求，先以選定的供應商與模型，stdout 寫到輸出檔。
+# 回傳最後一次嘗試的退出碼（非 0 就是失敗）；lkai 的 stderr 與其他細節見 run_lkai_attempt。
+# 啟用 fallback，而且主要的供應商與模型以 0、2 以外的退出碼結束（沒有收到回答）時，在它的 stderr 之後寫一行警告
+# （步驟、主要的供應商與模型、退出碼、fallback 的供應商與模型；值經 printable），再以同一個 prompt 檔與同樣的選項
+# 改用 fallback 重送一次：stderr 收進 <輸出檔>.fallback.err（主要的收進 <輸出檔>.err），stdout 蓋掉同一個輸出檔，
+# 它的退出碼與 stdout 就是這個請求的結果，不再嘗試別的組合。警告是這個 script 自己寫的一行，
+# 不放進 print_ai_text 的 stop-commands 區塊（否則 GitHub 不會把它當成警告）。
+# 退出碼 0（成功）與 2（模型已經作答，目前是輸出被截斷或超過上下文上限）不重送；拒答、請求被服務拒絕、金鑰無效是 1，
+# 會重送。沒有啟用 fallback 時行為和沒有這個功能時相同。
+# 呼叫端只看退出碼；失敗時用 lkai_request_description 寫出這個請求用過的組合。
+ask_lkai() {
+  local prompt_file="$1" output_file="$2" status=0
+  shift 2
+  last_request_used_fallback="false"
+  run_lkai_attempt "$provider" "$model" "$prompt_file" "$output_file" "${output_file}.err" "$@" || status=$?
+  if [ "$status" -eq 0 ] || [ "$status" -eq 2 ] || [ -z "$fallback_provider" ] || [ -z "$fallback_model" ]; then
+    return "$status"
+  fi
+  warning_line "${current_step}：主要供應商 $(printable "$provider") / $(printable "$model") 失敗（退出碼 ${status}），改用 fallback $(printable "$fallback_provider") / $(printable "$fallback_model") 重送"
+  last_request_used_fallback="true"
+  fallback_steps="${fallback_steps:+${fallback_steps}、}${current_step}"
+  status=0
+  run_lkai_attempt "$fallback_provider" "$fallback_model" "$prompt_file" "$output_file" "${output_file}.fallback.err" "$@" || status=$?
+  return "$status"
+}
+
+# lkai_request_description：寫在失敗訊息裡，描述最近一次 ask_lkai 用過的組合：「供應商 <p>，模型 <m>」；
+# 那一次改用過 fallback（也就是兩次都失敗）時，再接「；fallback 供應商 <fp>，模型 <fm> 也失敗」。
+# 值都經 printable。沒有重送時的文字，和沒有 fallback 這個功能時的失敗訊息相同
+lkai_request_description() {
+  printf '供應商 %s，模型 %s' "$(printable "$provider")" "$(printable "$model")"
+  if [ "$last_request_used_fallback" = "true" ]; then
+    printf '；fallback 供應商 %s，模型 %s 也失敗' "$(printable "$fallback_provider")" "$(printable "$fallback_model")"
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -455,6 +529,24 @@ else
 fi
 if [ -z "$model" ]; then
   fail "沒有可用的模型：請設定 LKAI_RELEASE_MODEL 或 LKAI_RELEASE_DEFAULT_MODEL"
+fi
+
+# fallback：兩個變數都是空字串或沒有設定時不啟用，和沒有 fallback 時完全相同。只設了其中一個是設定錯誤，
+# 在送出任何 AI 請求之前失敗（訊息只寫變數的名稱，不含值）。兩個都有值時，值原樣保留，這裡不檢查；
+# 但和主要的供應商與模型完全相同時，重送同一組沒有意義，這次不啟用 fallback，只寫一行警告（值經 printable，
+# 免得值裡的 CR、LF 讓警告多出一行）
+requested_fallback_provider="${LKAI_RELEASE_FALLBACK_PROVIDER:-}"
+requested_fallback_model="${LKAI_RELEASE_FALLBACK_MODEL:-}"
+if [ -n "$requested_fallback_provider" ] || [ -n "$requested_fallback_model" ]; then
+  if [ -z "$requested_fallback_provider" ] || [ -z "$requested_fallback_model" ]; then
+    fail "fallback 的設定不完整：LKAI_RELEASE_FALLBACK_PROVIDER 與 LKAI_RELEASE_FALLBACK_MODEL 要兩個都設定，或兩個都不設定"
+  fi
+  if [ "$requested_fallback_provider" = "$provider" ] && [ "$requested_fallback_model" = "$model" ]; then
+    warning_line "fallback 的供應商與模型和主要的相同（$(printable "$provider") / $(printable "$model")），這次不使用 fallback"
+  else
+    fallback_provider="$requested_fallback_provider"
+    fallback_model="$requested_fallback_model"
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -519,7 +611,7 @@ if [ -n "$current_tag_commit" ]; then
       >"$work_dir/repair-notes.md" ||
       fail "無法產生補建用的 Release Notes 的 prompt"
     ask_lkai "$work_dir/repair-notes.md" "$work_dir/repair-notes.out" --max-output-tokens 8192 ||
-      fail "lkai 的補建用的 Release Notes 請求失敗（供應商 $(printable "$provider")，模型 $(printable "$model")）"
+      fail "lkai 的補建用的 Release Notes 請求失敗（$(lkai_request_description)）"
     repair_notes="$(cat "$work_dir/repair-notes.out")"
     case "$repair_notes" in
       *[![:space:]]*) ;;
@@ -567,7 +659,7 @@ if [ "$plan" = "version-bump" ]; then
   "$BASH" "$script_dir/make-prompt.sh" bump-level "$previous_version" HEAD >"$work_dir/bump-level.md" ||
     fail "無法產生升級等級的 prompt"
   ask_lkai "$work_dir/bump-level.md" "$work_dir/bump-level.out" ||
-    fail "lkai 的升級等級請求失敗（供應商 $(printable "$provider")，模型 $(printable "$model")）"
+    fail "lkai 的升級等級請求失敗（$(lkai_request_description)）"
 
   # 回答是 lkai 的 stdout 去掉前後的空格、Tab、CR、LF，剛好是 major、minor、patch 才接受
   answer="$(cat "$work_dir/bump-level.out")"
@@ -598,7 +690,7 @@ current_step="撰寫 Release Notes"
 "$BASH" "$script_dir/make-prompt.sh" release-notes "$previous_version" HEAD "$next_version" >"$work_dir/release-notes.md" ||
   fail "無法產生 Release Notes 的 prompt"
 ask_lkai "$work_dir/release-notes.md" "$work_dir/release-notes.out" --max-output-tokens 8192 ||
-  fail "lkai 的 Release Notes 請求失敗（供應商 $(printable "$provider")，模型 $(printable "$model")）"
+  fail "lkai 的 Release Notes 請求失敗（$(lkai_request_description)）"
 
 release_notes="$(cat "$work_dir/release-notes.out")"
 case "$release_notes" in

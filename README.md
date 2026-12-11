@@ -26,9 +26,9 @@ LKAIKit 是 Leo Ho 個人專案使用的 AI 服務套件，以一組和供應商
 Codex 是例外，用法不同於其他三家：
 
 - **只給 `lkai`**：`LKOpenAICodexClient` 是 `package` 存取層級，`import LKAIKit` 的 App 看不到，也不能建立它。
-- **只用在私有 repo 的 CI**：Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo，所以本 repo 自己的發版流程也不使用它。
+- **一般只用在私有 repo 的 CI**：Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo。本 repo 的發版是例外：owner 接受風險，只在主要供應商失敗時以 Codex 作為 fallback（設定與風險見 [`docs/releasing.md`](docs/releasing.md) 3.5）；其他用途請照文件的要求，只用在私有 repo。
 - **憑證是 access token**：值是 Codex CLI 的 `~/.codex/auth.json` 中的 `tokens.access_token`，不是 API 金鑰；`lkai` 不讀 `auth.json`，也不更新 token。
-- **最多約 10 天就到期**：從 Codex 發出 token 起算最多約 10 天，複製時剩下的天數可能更少。token 已經到期或 5 分鐘內到期時，`lkai` 在送出前以退出碼 64 拒絕，訊息寫出到期時間與更新方式。在登入 Codex 的電腦先執行 `codex`，讓它更新 `~/.codex/auth.json`，再到私有 repo 的資料夾更新 repository secret（不在那個資料夾時加 `--repo <owner>/<repo>`；在 LKAIKit 的資料夾執行會把 secret 建在 LKAIKit 上）：
+- **最多約 10 天就到期**：從 Codex 發出 token 起算最多約 10 天，複製時剩下的天數可能更少。token 已經到期或 5 分鐘內到期時，`lkai` 在送出前以退出碼 64 拒絕，訊息寫出到期時間與更新方式。在登入 Codex 的電腦先執行 `codex`，讓它更新 `~/.codex/auth.json`，再到要使用它的 repo 的資料夾更新 repository secret（不在那個資料夾時加 `--repo <owner>/<repo>`；LKAIKit 自己的發版 fallback 也用同名的 secret，在 LKAIKit 的資料夾執行會更新那一個，見 [`docs/releasing.md`](docs/releasing.md) 3.5）：
 
   ```bash
   jq -r .tokens.access_token ~/.codex/auth.json | gh secret set LKAI_CODEX_ACCESS_TOKEN
@@ -172,7 +172,7 @@ jobs:
 - 輸出：`path`（`lkai` 執行檔的絕對路徑）、`version`（`lkai -v` 印出的版號）。
 - 不是 macOS runner 時，在建置之前就失敗。
 
-用 Codex 時，只能在私有 repo 的 workflow 使用。先把 access token 存成 repository secret（更新方式見「支援的供應商」），在 setup action 之後的 step 以 `env` 傳入：
+用 Codex 時，建議只在私有 repo 的 workflow 使用（理由與本 repo 發版的例外見「支援的供應商」的 Codex 說明）。先把 access token 存成 repository secret（更新方式見「支援的供應商」），在 setup action 之後的 step 以 `env` 傳入：
 
 ```yaml
       - run: lkai --provider codex --model <模型> --prompt "Hello"
@@ -183,7 +183,7 @@ jobs:
 - 模型要是你的 ChatGPT 方案可以用的 Codex 模型；不支援的模型會得到服務回報的錯誤。
 - token 最多約 10 天就到期（從 Codex 發出起算，複製時剩下的可能更少）：到期前 5 分鐘起 `lkai` 就以退出碼 64 拒絕，這個 step 失敗，要重新執行上面的更新指令。
 - CI 和你自己使用 Codex 共用同一份方案額度。
-- 從 GitHub-hosted runner 呼叫 Codex 的端點會不會被擋，還沒有驗證；被擋時改用 self-hosted runner。
+- 從 GitHub-hosted runner 呼叫 Codex 的端點：沒有被擋（實測的出處與限制見 [`docs/adding-a-provider.md`](docs/adding-a-provider.md) 第 7 章）；OpenAI 仍可能不經通知修改或封鎖，被擋時改用 self-hosted runner。
 
 ## 開發
 
@@ -200,7 +200,7 @@ bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的測試
 
 ## 發版
 
-合併到 `main` 之後，release workflow 會自動判斷要不要發版：版號的唯一來源是 `LKAIKitInfo.version`，由 `lkai` 請 AI 判斷升級等級並撰寫 Release Notes，再由 script 算出新版號、建立 commit、tag 與 GitHub Release。只改不發版的檔案（清單見 `docs/releasing.md` 3.1）的合併不會發版。觸發、試跑、切換供應商與模型、失敗時怎麼接手，見 [`docs/releasing.md`](docs/releasing.md)。
+合併到 `main` 之後，release workflow 會自動判斷要不要發版：版號的唯一來源是 `LKAIKitInfo.version`，由 `lkai` 請 AI 判斷升級等級並撰寫 Release Notes，再由 script 算出新版號、建立 commit、tag 與 GitHub Release。只改不發版的檔案（清單見 `docs/releasing.md` 3.1）的合併不會發版。主要供應商沒有回答（額度不足、被限速、服務異常等）時，請求可以改用 repository variables 設定的 fallback 供應商與模型重送一次，本 repo 設定成 Codex；設定與風險見 [`docs/releasing.md`](docs/releasing.md) 3.5。觸發、試跑、切換供應商與模型、失敗時怎麼接手，見 [`docs/releasing.md`](docs/releasing.md)。
 
 ## 文件
 

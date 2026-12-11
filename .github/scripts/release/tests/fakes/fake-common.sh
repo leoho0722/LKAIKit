@@ -2,7 +2,7 @@
 # fake-common.sh：假的 lkai、gh、swift 共用的函式，由三個假指令載入，不單獨執行。
 #
 # - 假指令把「收到的引數」「收到的 prompt」與「Release 紀錄」寫在 FAKE_LOG_DIR，測試再去檢查。
-# - 只記錄引數與 prompt 檔案，不讀、也不記錄任何環境變數（特別是 API 金鑰），
+# - 只記錄引數（lkai 另外記下引數個數）與 prompt 檔案，不讀、也不記錄任何環境變數（特別是 API 金鑰），
 #   所以 script 若把金鑰放進命令列引數，測試才看得出來。
 #
 # FAKE_LOG_DIR 內的檔案：
@@ -10,6 +10,8 @@
 #                                 gh release-list、gh release-create <tag>、swift build、swift show-bin-path
 #   lkai-<種類>-<n>.args          第 n 次 lkai 請求的引數，一行一個；<種類> 是 bump-level 或 release-notes
 #   lkai-<種類>-<n>.prompt        第 n 次請求收到的 prompt 檔案的複本
+#   lkai-<種類>-<n>.argc          第 n 次請求的引數個數：引數檔一行一個，分不出「一個含 LF 的引數」與
+#                                 「被拆成兩個引數」，要再比個數
 #   gh-release-list-<n>.args、gh-release-create-<n>.args、swift-build-<n>.args  各指令的引數
 #   releases/<tag>/               這個 tag 的 Release 紀錄（gh release list 列出這些 tag）
 #     title、notes                Release 的標題與內容
