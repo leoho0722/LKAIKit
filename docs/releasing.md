@@ -2,6 +2,8 @@
 
 合併到 `main` 之後，GitHub Actions 的 release workflow（`.github/workflows/release.yml`）會判斷要不要發版、算出版號、請 AI 撰寫 Release Notes，並建立版號 commit、tag 與 GitHub Release。這份手冊整理怎麼觸發、試跑、切換供應商與模型、失敗時怎麼接手，以及需要知道的限制。
 
+這裡講的是 Swift 版。Kotlin 版（`kotlin/`）由另一個 workflow（`.github/workflows/kotlin-release.yml`）自動發佈到 Maven Central，說明在 `kotlin/README.md` 的「發佈」。兩個流程共用的邏輯在 `.github/scripts/release/release-lib.sh`（呼叫 `lkai` 與 fallback、報告、AI 文字的保護、版本 tag 的判斷），由 `release.sh` 與 `kotlin-release.sh` 載入；供應商、模型與 fallback 的設定（3.5）兩版共用。
+
 ## 1. 怎麼使用這份手冊
 
 - **什麼時候讀**：修改發版流程的 change 開始前；以及要手動觸發、試跑、切換供應商與模型，或發版失敗、發錯版的時候。
@@ -9,7 +11,7 @@
   - 系統的行為以 `docs/spectra/specs/release-automation/spec.md` 為準（tag 與版號的關係見 `docs/spectra/specs/package-distribution/spec.md`）。這份手冊是操作方式；和 spec 不同時，修正這份手冊。
   - 封存的 design（`docs/spectra/changes/archive/`）只記錄當時的決定；和這份手冊不同時，以這份手冊為準。
 - **什麼時候更新**：修改 release-automation spec、`.github/workflows/release.yml` 或 `.github/scripts/release/` 的 change，封存前都要檢查並更新這份手冊。
-- **來源**：本手冊由 `02-add-release-automation` 建立；fallback 供應商（3.5）由 `add-release-fallback-provider` 加上。
+- **來源**：本手冊由 `02-add-release-automation` 建立；fallback 供應商（3.5）由 `add-release-fallback-provider` 加上；和 Kotlin 版共用的部分由 `automate-kotlin-release` 加上。
 
 ## 2. 發版怎麼運作
 
@@ -214,7 +216,7 @@
     - GitHub-hosted runner 呼叫 Codex 端點沒有被擋、`gpt-6.2-astra` 可用，這項實測的出處是另一個 repo（naver-blog-image-downloader）的 run 47524313160，不是本 repo 的 run。
   - **停用**：刪除兩個 fallback 的 variables（指令見「fallback」的「設定與停用」）；不再需要 token 時，另外執行 `gh secret delete LKAI_CODEX_ACCESS_TOKEN`。
   - **把主要供應商設成 codex**：把預設供應商（`LKAI_RELEASE_DEFAULT_PROVIDER`）或手動觸發的 `provider` 設成 `codex` 現在可行，前提是有這個 secret，而且模型是 ChatGPT 方案可以用的 Codex 模型。fallback 的供應商與模型和主要的完全相同時，這次不使用 fallback（見上面的解析表）。沒有這個 secret 時，`lkai` 在送出前以缺少憑證拒絕（退出碼 64）：啟用了 fallback 就改用 fallback，否則這次執行在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）；改回其他供應商後重跑即可。
-- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有四處：`release.yml` 的 `env` 加上這家的 secret、release-automation spec 中列出 secret 的那一句、`.github/scripts/release/tests/test-release.sh` 的 `test_release_workflow_maps_the_fallback_variables_and_the_codex_token`（它逐一斷言「發版」step 的 secret 對應，替新的那一行 `env` 加斷言），以及 GitHub 上的 repository secret；不論要當主要供應商或 fallback 用，都需要這四處。不打算用在本 repo 的發版時可以不改這四處，但要在供應商表註明這家沒有接上本 repo 的發版、沒有對應的 repository secret。
+- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有五處：`release.yml` 的 `env` 加上這家的 secret、`kotlin-release.yml` 的 `prepare` job 加上同一行（測試是 `test-kotlin-release.sh`）、release-automation spec 中列出 secret 的那一句、`.github/scripts/release/tests/test-release.sh` 的 `test_release_workflow_maps_the_fallback_variables_and_the_codex_token`（它逐一斷言「發版」step 的 secret 對應，替新的那一行 `env` 加斷言），以及 GitHub 上的 repository secret；不論要當主要供應商或 fallback 用，都需要這五處。不打算用在本 repo 的發版時可以不改這五處，但要在供應商表註明這家沒有接上本 repo 的發版、沒有對應的 repository secret。
 - 供應商與模型的變數（`LKAI_RELEASE_PROVIDER`、`LKAI_RELEASE_MODEL`、`LKAI_RELEASE_DEFAULT_PROVIDER`、`LKAI_RELEASE_DEFAULT_MODEL`，以及 fallback 的 `LKAI_RELEASE_FALLBACK_PROVIDER`、`LKAI_RELEASE_FALLBACK_MODEL`）都原樣傳進 `release.sh`，workflow 不組合也不給預設值。
 
 ### 3.6 看報告
@@ -252,7 +254,7 @@
 | 解析供應商與模型、讀取版號、檢查 Release、判斷升級等級、撰寫 Release Notes、修改版號、重新建置、建立 commit 與 tag（這次沒有補建時） | 沒有任何改變 | 修正原因（例如補上金鑰、改正版號）後以 `workflow_dispatch` 重跑，或等下一次會觸發的合併（見 3.1） |
 | 補建 Release 成功之後，上一列的任一步失敗 | 多了補建的 Release，其他沒有改變 | 同上；下一次執行不會再補建 |
 | 補建 Release | 沒有任何改變（那個 tag 還是沒有 Release） | 下一次執行會再試一次；一直失敗時見 4.2 |
-| 推送 | remote 沒有任何改變（補建的 Release 除外）：atomic push 讓 commit 與 tag 一起成功或一起失敗，被拒絕通常是 `main` 在執行期間有新的 commit | 下一個等待中的 run 會處理最新的 `main`；中間的 push 只改了不發版的檔案（見 3.1）、沒有等待中的 run 時，以 `workflow_dispatch` 重跑 |
+| 推送 | remote 沒有任何改變（補建的 Release 除外）：atomic push 讓 commit 與 tag 一起成功或一起失敗，被拒絕通常是 `main` 在執行期間有新的 commit，例如另一次合併，或 Kotlin 版的發版推送了版號 commit | 下一個等待中的 run 會處理最新的 `main`；中間的 push 只改了不發版的檔案（見 3.1，包含 Kotlin 版的版號 commit）、沒有等待中的 run 時，以 `workflow_dispatch` 重跑 |
 | 建立 Release | 升版時 remote 多了版號 commit 與 tag，照原樣發佈時多了 tag；沒有 Release。SwiftPM 只看 tag，App 不受影響 | 下一次執行會先補建這個 Release；一直失敗時見 4.2 |
 
 - 除了最後一列，失敗時 remote 的 `main` 與 tag 都沒有動，重跑是安全的；最後一列重跑時，會先補建那個 Release，再照常判斷之後的計畫。
@@ -339,7 +341,8 @@ gh workflow enable release.yml
 2. 不行時，改用 GitHub App 的 installation token 或 PAT，並把對應的對象加進 bypass。bypass 能加哪些對象以實測時 GitHub 提供的為準（官方 API 的描述目前列出 App、角色、team、deploy key 與使用者）：用 App 的 token 時加那個 App，用 PAT 時加 PAT 的擁有者或他的角色。
 3. 不論哪一種，都要在 `release.yml` 的 checkout 以 `token:` 傳入，`git push` 才會用到它。
 4. 改用這類 token 之後，版號 commit 的 push 會再觸發一次 release workflow，它會以「沒有可發佈的變更」結束。
-5. 改用其他 token 是對 `release.yml` 的修改，要另開 change：同時更新 release-automation「Release workflow trigger」中只描述 `GITHUB_TOKEN` 的情境「A push by the release workflow itself」，並補上「以其他 token 推送時會再觸發一次，並以沒有可發佈的變更結束」的情境。
+5. `kotlin-release.yml` 也直接推上 `main`，同樣要處理；它的版號 commit 改到 `kotlin/gradle.properties`，改用其他 token 之後也會再觸發自己一次，並以沒有可發佈的變更結束。
+6. 改用其他 token 是對 `release.yml` 與 `kotlin-release.yml` 的修改，要另開 change：同時更新 release-automation「Release workflow trigger」中只描述 `GITHUB_TOKEN` 的情境「A push by the release workflow itself」，並補上「以其他 token 推送時會再觸發一次，並以沒有可發佈的變更結束」的情境。
 
 ### 5.2 其他限制
 
@@ -351,10 +354,10 @@ gh workflow enable release.yml
   - 這份手冊 3.1 的清單，以及 `make-prompt.sh` 的 `<diff>` 範圍（目前和會發版的檔案相同）。
   - `test-release.sh` 會讀出兩份清單直接比對，並確認內容就是目前的四條；只改了其中一處時測試會失敗。兩份清單中不放註解與空行，寫成同一行的清單（`paths: [...]`）或測試認不得的寫法時，測試也會失敗。
 - 只有屬於另一個獨立發佈的產品的路徑（目前只有 `kotlin/`），才加進 `make-prompt.sh` 的 `change_pathspec` 排除，並在兩份 `prompts/*.md` 說明它不屬於這次發版；release-automation「Change data in prompts」與 `test-make-prompt.sh` 跟著改。文件、測試與 CI 這類不發版的檔案仍留在 AI 看到的變更資料中。
-- 「檢查 Release」只看目前版號的 tag，而且只看最近 100 個 Release。建立 Release 失敗後，下一次會觸發的合併（見 3.1）剛好是人工指定版號的 PR（照原樣發佈）時，舊 tag 的 Release 不會再被補建，由 owner 手動建立（4.2）。
+- 「檢查 Release」只看目前版號的 tag，而且只看最近 100 個 Release。Kotlin 版的 `kmp-<版號>` Release 也算在這 100 個之內：兩次 Swift 發版之間發佈了超過 100 個 Kotlin 版時，才會誤以為目前的 Swift 版號沒有 Release。反過來，Kotlin 版的檢查也一樣。建立 Release 失敗後，下一次會觸發的合併（見 3.1）剛好是人工指定版號的 PR（照原樣發佈）時，舊 tag 的 Release 不會再被補建，由 owner 手動建立（4.2）。
 - 同一次執行最多建立兩個 Release：補建的那一個，以及這次發佈的版號。
-- `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗；另外啟用 fallback 時，退出碼 0、2 以外（1 是服務錯誤，包含拒答、請求被服務拒絕與金鑰無效；64 是輸入錯誤）的請求會改用 fallback 重送，2（目前是輸出被截斷與超過上下文上限；cli-chat：結束原因不是 completed 都是 2）不重送（規則見 3.5）。`lkai` 改了這些選項，或改了退出碼的意義（包括 `LKAIFinishReason` 增減 case：退出碼 2 的範圍跟著變）時，要一起檢查 `release.sh` 的 `ask_lkai`、`run_lkai_attempt` 與三個呼叫處（補建 Release、判斷升級等級、撰寫 Release Notes）：重送的判斷在 `ask_lkai`，選項在 `run_lkai_attempt` 與呼叫處。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
-- `--timeout 180`、`--max-output-tokens 8192` 與 diff 的上限 200,000 bytes 都是估計值，輸入比 `lkai` 的實際 API 測試大很多。逾時（`lkai` 以 1 結束）時，啟用 fallback 會改用 fallback（規則見 3.5），沒有啟用或 fallback 也失敗時這次執行失敗；輸出被截斷（以 2 結束）時不改用 fallback，這次執行失敗。兩種情況都不會發出不完整的 Release Notes。調整的地方：`--timeout` 在 `release.sh` 的 `run_lkai_attempt`（主要供應商與 fallback 的每一次嘗試用同一個值），`--max-output-tokens` 在撰寫 Release Notes 與補建 Release 的兩個呼叫處，diff 的上限是 `make-prompt.sh` 的預設值（讀 `LKAI_RELEASE_DIFF_LIMIT`，預設 200000；測試以它改小）。
+- `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗；另外啟用 fallback 時，退出碼 0、2 以外（1 是服務錯誤，包含拒答、請求被服務拒絕與金鑰無效；64 是輸入錯誤）的請求會改用 fallback 重送，2（目前是輸出被截斷與超過上下文上限；cli-chat：結束原因不是 completed 都是 2）不重送（規則見 3.5）。`lkai` 改了這些選項，或改了退出碼的意義（包括 `LKAIFinishReason` 增減 case：退出碼 2 的範圍跟著變）時，要一起檢查 `release-lib.sh` 的 `ask_lkai`、`run_lkai_attempt`、`ask_bump_level` 與 `ask_release_notes`：重送的判斷在 `ask_lkai`，選項在 `run_lkai_attempt` 與 `ask_release_notes`，兩版的發版都經過它們。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
+- `--timeout 180`、`--max-output-tokens 8192` 與 diff 的上限 200,000 bytes 都是估計值，輸入比 `lkai` 的實際 API 測試大很多。逾時（`lkai` 以 1 結束）時，啟用 fallback 會改用 fallback（規則見 3.5），沒有啟用或 fallback 也失敗時這次執行失敗；輸出被截斷（以 2 結束）時不改用 fallback，這次執行失敗。兩種情況都不會發出不完整的 Release Notes。調整的地方：`--timeout` 在 `release-lib.sh` 的 `run_lkai_attempt`（主要供應商與 fallback 的每一次嘗試用同一個值），`--max-output-tokens` 在 `release-lib.sh` 的 `ask_release_notes`（撰寫與補建都經過它，Kotlin 版也是），diff 的上限是 `make-prompt.sh` 的預設值（讀 `LKAI_RELEASE_DIFF_LIMIT`，預設 200000；測試以它改小）。
 - 啟用 fallback 時，最壞的耗時是估計值，不是實測：主要供應商連線後一直沒有資料，每次嘗試都等滿 `--timeout 180` 的閒置逾時（它是閒置逾時，不是總時間上限），三個請求 × 兩次 × 180 秒 = 18 分鐘，加上 Setup lkai 約 1.5 分鐘（實測：run 47517006367、47516276663、48060671264 的步驟時間約 65～94 秒）與升版時的重新建置，仍在 `timeout-minutes: 30` 之內，所以沒有調整。額度不足時主要供應商幾乎立刻失敗（實測：run 48060671264 的「發版」step 從開始到失敗約 1.3 秒，含組 prompt），多試一次 fallback 只多一次 fallback 的時間；Codex 一個請求要多久沒有在本 repo 量過。改了 `--timeout` 或 `timeout-minutes` 時，重新檢查這個估計。
 - 延後處理的事項：`add-release-fallback-provider` 決定現在不做，各自的觸發條件成立時再評估。處理其中一件（或判斷不再需要）時，把 `docs/adding-a-provider.md` 第 7 章對應的那一列改成已解決。
   - **AI 憑證在最後一個 AI 請求之後仍在環境中**：API 金鑰與 Codex 的 access token 都以環境變數傳進「發版」step，三個 AI 請求結束之後，子行程（`git`、`gh`、重新建置時的 `swift build`）仍看得到。現在不清掉：
@@ -369,7 +372,7 @@ gh workflow enable release.yml
     - **到時的做法**：在最後一個 AI 請求之後清掉憑證。有兩個候選做法，到時再評估，現在不決定：
       - （a）比照 `.github/scripts/release/tests/run-tests.sh` 的 `clear_test_environment`：名稱符合 `LKAI_<名稱>_API_KEY` 的，以樣式比對 `env` 列出的名稱再 `unset`；不符合樣式的（例如 `LKAI_CODEX_ACCESS_TOKEN`）逐一列出。採用時，`release.sh` 會成為憑證名稱例外清單的第五個同步點（目前是 `run-tests.sh` 的 `clear_test_environment`、`test-run-tests.sh` 兩個測試的變數清單，以及 continuous-integration 與 release-automation 兩份 spec 的憑證規則，共四處），要一起把 `release.sh` 加進兩個地方：`Tests/LKAIKitCLITests/LKAIChatProviderTests.swift` 中檢查憑證環境變數名稱的測試（`apiKeyEnvironmentName_各供應商_符合命名樣式或在例外清單中`）的說明與失敗訊息列出的「加入例外名稱時要同步修改的地方」，以及 `docs/adding-a-provider.md` 第 3 章憑證環境變數名稱那一條的同步清單。
       - （b）在最後一個 AI 請求之後，清掉所有 `LKAI_` 開頭的環境變數：不需要供應商清單，新增供應商與例外名稱都不必修改 `release.sh`。但它依賴「憑證變數一律以 `LKAI_` 開頭」，這對例外名稱（例如 `LKAI_CODEX_ACCESS_TOKEN`）目前只是慣例，上面那個測試只斷言名稱符合 `LKAI_<名稱>_API_KEY` 或在例外清單中，沒有斷言例外名稱以 `LKAI_` 開頭；採用時要先補上這個斷言，否則之後有一家供應商的例外名稱不是 `LKAI_` 開頭時，清除會漏掉它，而沒有測試會失敗。它也會清掉 `LKAI_RELEASE_*`：`release.sh` 在第一個步驟「解析供應商與模型」結束前就把它們讀進 shell 變數，`make-prompt.sh` 讀的 `LKAI_RELEASE_DIFF_LIMIT` 只在組 prompt 時用到，都在 AI 請求之前，所以目前不受影響；到時要再確認最後一個 AI 請求之後的步驟不讀這些環境變數。這是由程式與測試推論的做法，沒有實測。
-  - **重送規則在兩個 repo 各寫一份**：重送規則在本 repo 的 `ask_lkai` 與 naver-blog-image-downloader 的 `run_lkai`（`.github/scripts/lkai-helpers.sh`；change `lkai-codex-fallback`，2026-12-05 封存）各寫一份，兩份都只有幾十行。
+  - **重送規則在兩個 repo 各寫一份**：重送規則在本 repo 的 `ask_lkai`（在 `release-lib.sh`，Swift 版與 Kotlin 版的發版共用這一份，不算兩個呼叫端）與 naver-blog-image-downloader 的 `run_lkai`（`.github/scripts/lkai-helpers.sh`；change `lkai-codex-fallback`，2026-12-05 封存）各寫一份，兩份都只有幾十行。
     - **基準**（判斷「分歧」的對照，出處是 `add-release-fallback-provider` 的 design）：
       - 目前兩邊相同的核心規則：退出碼 0、2 以外才重送；只重送一次；重送用同一個 prompt 與選項；每個請求先送主要。
       - 核心規則以外的差異不算分歧（例如設定來源、fallback 和主要相同時的處理）。
