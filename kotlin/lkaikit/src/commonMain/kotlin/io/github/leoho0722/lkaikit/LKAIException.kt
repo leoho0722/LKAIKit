@@ -8,7 +8,8 @@ import kotlin.time.Duration
  * 取消不是這裡的種類：收集串流的 coroutine 被取消時，`CancellationException` 原樣往外傳。
  *
  * [message] 是每個種類固定的英文說明，不含金鑰、請求網址、服務的技術文字、拒答原因或底層例外的文字；
- * 細節只放在各種類的欄位裡，所以 App 可以把 [message] 或整個例外寫進 log。
+ * 細節只放在各種類的欄位裡，所以 App 可以把 [message] 或 `toString()` 寫進 log。
+ * 不要把整個例外交給 log（例如 `Log.e(tag, "...", e)`）：stack trace 會連 `cause` 的文字一起印出，其中可能含有請求網址。
  *
  * 建構子是 `internal`，函式庫以外不能新增種類。之後可能新增種類，App 用 `when` 判斷種類時必須寫 `else`。
  * 各種類的建構子是公開的，App 的測試可以建立任何種類來驗證自己的錯誤處理。
@@ -18,7 +19,12 @@ public abstract class LKAIException internal constructor(
     cause: Throwable?,
 ) : Exception(message, cause) {
 
-    /** 原封不動再送一次同樣的請求是否可能成功：限流、服務暫時無法使用與連線失敗是 `true`，其他種類是 `false`。 */
+    /**
+     * 原封不動再送一次同樣的請求是否可能成功：限流、服務暫時無法使用與連線失敗是 `true`，其他種類是 `false`。
+     *
+     * 只依種類決定。App 已經關閉或取消 engine 時，失敗也是 [Transport]、這裡也是 `true`，但用同一個 engine 重試不會成功，
+     * 所以自動重試要設次數上限。
+     */
     public abstract val isRetryable: Boolean
 
     /** API 金鑰無效或已失效，服務拒絕驗證身分；金鑰含有可見 ASCII 以外的字元時，在送出請求前就丟出，不附 `cause`。 */

@@ -11,6 +11,7 @@ import kotlinx.serialization.json.intOrNull
 /**
  * 逐欄讀取 JSON 物件，欄位缺少或型別不符時丟出 [LKAIJsonFormatException]，規則與 Swift 版 `Decodable` 的解碼相同：
  * 選填的欄位沒有這個鍵或是 `null` 時為 `null`，有值但型別不符時是格式錯誤；字串形式的數字不算整數。
+ * 只有一處不同：帶小數點的整數值（例如 `5.0`）Swift 版讀成 5，這裡是格式錯誤。
  *
  * @param json 要讀取的物件。
  * @param path 這個物件在整份 JSON 中的位置，例如 `event.delta`，只用在錯誤說明。
@@ -42,7 +43,7 @@ internal class LKAIJsonObjectReader(private val json: JsonObject, private val pa
         return primitive.content
     }
 
-    /** 選填的整數欄位；放不進 `Int` 或有小數時是格式錯誤。 */
+    /** 選填的整數欄位；放不進 `Int` 或帶小數點（包括 `5.0`）時是格式錯誤。 */
     fun optionalInt(key: String): Int? {
         val value = presentValue(key) ?: return null
         val primitive = value as? JsonPrimitive

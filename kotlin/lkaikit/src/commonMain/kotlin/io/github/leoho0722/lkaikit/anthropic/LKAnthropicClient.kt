@@ -16,9 +16,10 @@ import kotlinx.coroutines.flow.Flow
  * [io.github.leoho0722.lkaikit.LKAIException.InvalidResponse] 失敗。
  *
  * 每次收集以 [engine] 建立一個 Ktor `HttpClient`，收集結束時關閉 client，不關閉 [engine]；
- * [engine] 由 App 建立、共用與關閉，例如 Android 用 `OkHttp.create()`、iOS 用 `Darwin.create()`。
- * 逾時、log 與重送照 [engine] 的設定，這個 client 不另外設定；OkHttp engine 預設的讀取逾時是 10 秒，
- * 串流回答中途停頓超過時以 [io.github.leoho0722.lkaikit.LKAIException.Transport] 失敗。
+ * [engine] 由 App 建立、共用與關閉，例如 Android 用 `OkHttp.create { config { readTimeout(60, TimeUnit.SECONDS) } }`、
+ * iOS 用 `Darwin.create()`。
+ * 逾時、log 與重送照 [engine] 的設定，這個 client 不另外設定；OkHttp engine 預設的讀取逾時只有 10 秒，
+ * 模型思考較久、串流停頓超過時以 [io.github.leoho0722.lkaikit.LKAIException.Transport] 失敗，所以要調長。
  *
  * @param apiKey Anthropic 的 API 金鑰；client 只保存在記憶體，不寫到任何地方。每個字元都要是可見的 ASCII
  *   （U+0021 到 U+007E），否則收集時丟出沒有 `cause` 的 [io.github.leoho0722.lkaikit.LKAIException.InvalidApiKey]，不送出請求。

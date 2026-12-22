@@ -143,7 +143,7 @@
   | `invalidResponse(reason:)` | `InvalidResponse` | `reason: String` | false |
 
 - `Duration` 是 `kotlin.time.Duration`。`InvalidRequest` 的欄位不叫 `message`，因為 `Throwable.message` 已經有其他用途；它同時放服務的技術文字與請求檢查的訊息，所以叫 `developerMessage`。
-- `Throwable.message` 是每個種類固定的英文說明，與 Swift 版的英文 `errorDescription` 相同，不含服務的技術文字、拒答原因、底層例外的文字或金鑰；細節只放在欄位裡。理由：App 常把 `e.message` 或整個例外寫進 log，拒答原因與服務訊息可能引用使用者的內容。
+- `Throwable.message` 是每個種類固定的英文說明，與 Swift 版的英文 `errorDescription` 相同，不含服務的技術文字、拒答原因、底層例外的文字或金鑰；細節只放在欄位裡。理由：App 常把 `e.message` 或 `toString()` 寫進 log，拒答原因與服務訊息可能引用使用者的內容。整個例外的 stack trace 會連 `cause` 的文字一起印出，所以 KDoc 與 `kotlin/README.md` 寫明不要把整個例外交給 log。
 - 子類別的建構子是公開的，App 的測試可以建立任何種類來驗證自己的錯誤對應。
 
 ### 連線失敗以 kotlinx.io.IOException 判斷，平台各自補上自己的例外

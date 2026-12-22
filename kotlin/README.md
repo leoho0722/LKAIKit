@@ -26,7 +26,7 @@ Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.proper
 
 | 平台 | engine 的 artifact | 建立方式 |
 | --- | --- | --- |
-| Android、JVM | `io.ktor:ktor-client-okhttp` | `OkHttp.create()` |
+| Android、JVM | `io.ktor:ktor-client-okhttp` | `OkHttp.create { config { readTimeout(60, TimeUnit.SECONDS) } }`（預設的讀取逾時只有 10 秒，見「engine 的設定」） |
 | iOS | `io.ktor:ktor-client-darwin` | `Darwin.create()` |
 | 測試 | `io.ktor:ktor-client-mock` | `MockEngine { ... }` |
 
@@ -90,7 +90,9 @@ import io.github.leoho0722.lkaikit.LKAIMessageRole
 import io.github.leoho0722.lkaikit.anthropic.LKAnthropicClient
 import io.ktor.client.engine.HttpClientEngine
 
-// engine 由 App 建立、共用與關閉，例如 Android 傳入 OkHttp.create()、iOS 傳入 Darwin.create()
+// engine 由 App 建立、共用與關閉：
+// - Android 傳入 OkHttp.create { config { readTimeout(60, TimeUnit.SECONDS) } }；預設只等 10 秒，模型思考較久時會失敗
+// - iOS 傳入 Darwin.create()
 suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
     // 存成 LKAIChatClient 使用，App 只面對這個介面
     val client: LKAIChatClient = LKAnthropicClient(apiKey = apiKey, engine = engine)
@@ -144,7 +146,7 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 - `effort` 有七個值：`NO_REASONING`、`MINIMAL`、`LOW`、`MEDIUM`、`HIGH`、`XHIGH`、`MAX`。沒給時不送 effort，由服務套用模型的預設值；思考與推理的 token 算在 `maxOutputTokens` 內。client 照原樣送出，服務不接受時收到 `LKAIException.InvalidRequest`，`developerMessage` 是服務的原文；依 2026-12-05 的查證，Anthropic 不接受 `NO_REASONING` 與 `MINIMAL`。
 - 請求在收集時、送出前檢查：模型是空字串、沒有任何訊息，或 `maxOutputTokens` 小於 1 時，丟出 `LKAIException.InvalidRequest`，不送出請求。
 - 金鑰只放在 `x-api-key` 標頭，不出現在網址、`toString()` 與錯誤訊息；client 只把金鑰保存在記憶體。金鑰含有可見 ASCII（U+0021 到 U+007E）以外的字元時（例如結尾多了 LF 或空白），收集時丟出沒有 `cause` 的 `InvalidApiKey`，不送出請求：Ktor 與 OkHttp 檢查標頭值時丟出的例外訊息含有整個值，不先擋下的話金鑰會進到錯誤的 `cause`。`LKAIChatRequest`、`LKAIMessage`、`TextDelta` 與 `LKAIChatResponse` 的 `toString()` 只列出文字長度，不含對話內容。
-- 錯誤的 `message` 是每個種類固定的英文，不含金鑰、網址、服務的技術文字或拒答原因，可以寫進 log。細節放在各種類的欄位：
+- 錯誤的 `message` 是每個種類固定的英文，不含金鑰、網址、服務的技術文字或拒答原因，可以寫進 log。只記錄 `message` 或 `toString()`，不要把整個例外交給 log（例如 `Log.e(tag, "...", e)`）：stack trace 會連 `cause` 的文字一起印出。細節放在各種類的欄位：
   - `Transport` 的 `cause` 是 engine 原本的例外，它的文字可能含端點網址（固定的 `https://api.anthropic.com/v1/messages`，不含金鑰與查詢參數），記錄 log 時不要直接印出 `cause` 的文字。
   - `Refused` 的 `detail` 可能是模型寫的說明，會引用使用者的內容，記錄 log 時比照使用者的內容處理。
 - 以 `-ea`（開啟 assertion）執行，或開啟 kotlinx.coroutines debug 模式的 JVM App：kotlinx.coroutines 會在例外跨過 coroutine 時換成複本（`cause` 是原本的例外），所以接到的 `LKAIException` 可能不是函式庫丟出的同一個物件。請依型別與欄位判斷，不要比較物件是否相同。Android、iOS 與一般執行的 JVM App 不受影響。
