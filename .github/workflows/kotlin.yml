@@ -1,0 +1,63 @@
+# Kotlin：每個 pull request 都在 kotlin/ 執行 ./gradlew check，跑 Kotlin 版 lkaikit 在 JVM、Android host 與
+# iOS 模擬器上的測試，並編譯沒有測試的 iosArm64。Swift 版的檢查在 ci.yml，這個 workflow 不改它。
+#
+# - 不依檔案路徑篩選：和 ci.yml 一樣，只改 Swift 或文件的 PR 也要跑，之後設為 required check 時不會停在 Pending。
+# - 在 xcode-27 runner 執行：iOS 模擬器的測試只能在 macOS 跑。這個 runner 也有 Android SDK；JDK 由 setup-java
+#   安裝 17，與 lkaikit 的 JVM target 相同，也是 AGP 與 Gradle 要求的最低版本。
+# - 不定義任何真實 API 金鑰的環境變數，也不引用 repository 的機密：實際 API 測試讀不到金鑰，自己顯示為略過。
+# - 不快取 Gradle 的資料夾：setup-gradle 只在預設分支寫入快取，PR 的快取只有同一個 PR 的重跑讀得到，
+#   而這個 workflow 只在 PR 執行，快取永遠不會被寫入，所以關掉，只用它驗證 Gradle wrapper。
+# - 第三方 action 以完整的 commit SHA 固定，tag 可以被改指向其他 commit，SHA 不行。
+name: Kotlin
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+# 新的 commit 推上同一個 PR 時，取消還在執行的那一次。
+concurrency:
+  group: kotlin-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      # 這個 job 不需要推送，而 Gradle 會執行 PR 的建置腳本，所以不把 token 留在 .git/config。
+      - name: 取得原始碼
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 安裝 JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 驗證 repo 中每個 gradle-wrapper.jar 的 checksum（不符時這個 step 失敗）；快取關掉的原因見檔案開頭。
+      - name: 驗證 Gradle wrapper
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+          cache-disabled: true
+
+      # 記錄這台 runner 的工具鏈：JDK、Xcode 與 Gradle 看到的 JVM 與 Kotlin。
+      - name: 記錄 runner 的工具鏈
+        shell: bash
+        working-directory: kotlin
+        run: |
+          java -version
+          xcodebuild -version
+          ./gradlew --version
+
+      # check 包含 jvmTest、testAndroidHostTest 與 iosSimulatorArm64Test，任何一個測試失敗時以非 0 結束，job 跟著失敗。
+      # iosArm64 只能在實機執行，沒有測試 task，check 也不編譯它，所以另外編譯，免得只有實機的 target 壞掉沒人發現。
+      - name: 執行 Kotlin 的測試
+        shell: bash
+        working-directory: kotlin
+        run: ./gradlew check :lkaikit:compileKotlinIosArm64
