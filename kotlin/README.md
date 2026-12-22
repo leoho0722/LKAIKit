@@ -2,7 +2,7 @@
 
 LKAIKit 的 Kotlin Multiplatform 版：和 Swift 版相同的一組和供應商無關的對話介面，加上 Anthropic 的串流 client。程式全部寫在 common，Android、JVM 與 iOS 的行為相同。目前只有 Anthropic；OpenAI、Gemini、Codex 與 `lkai` 只在 Swift 版。
 
-Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.properties` 的 `VERSION_NAME`，發佈到 Maven Central，和 Swift 版的 `LKAIKitInfo.version` 無關。改 `kotlin/` 底下的檔案不會觸發 Swift 版的發版。
+Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.properties` 的 `VERSION_NAME`，發佈到 Maven Central，和 Swift 版的 `LKAIKitInfo.version` 無關。Kotlin 版的任何變更都不會觸發 Swift 版的發版。
 
 ## 需求
 
@@ -250,7 +250,7 @@ xcrun simctl shutdown <模擬器的 UDID>
 | --- | --- | --- |
 | 只保住原始碼相容。新增欄位時給預設值，已經編譯好的取用端仍會找不到舊的建構子 | 出現第一個以 binary 發佈、依賴 lkaikit 的中介函式庫（例如共用模組），或發佈 1.0 | 保住 binary 相容的寫法，以及要不要啟用 KGP 的 ABI 檢查（實驗性功能，寫法到時再查） |
 | 沒有在 Android 實機或模擬器上執行過：Android host test 是 JVM，取用端的檢查只做到編譯與 R8 | BuyLedger 的 Android 版第一次呼叫，或回報只在 Android 上發生的問題 | 要不要加 Android 的 instrumented test |
-| CI 每個 PR 都跑一次沒有快取的 macOS job；改 `kotlin.yml` 也會發 Swift 版的 PATCH | 第一個 PR 的實際執行時間超過 20 分鐘，或做 CI 自動發佈的 change | 加不加快取、`kotlin*.yml` 要不要列為不發版的檔案、要不要改成依變更的路徑提早結束 |
+| CI 每個 PR 都跑一次沒有快取的 macOS job（PR #19 實測 6 分 26 秒） | 執行時間超過 20 分鐘 | 加不加快取、要不要改成依變更的路徑提早結束 |
 | 共同流程的測試都透過 `LKAnthropicClient` 執行；Swift 版用 `LKAICoreTests` 自己的替身 | 新增第二家供應商 | 共同流程的測試改用假的供應商，並以 `grep` 檢查套件的依賴方向（見「開發規範」） |
 | 實際 API 測試的金鑰名稱寫死在兩處：`lkaikit/build.gradle.kts` 判斷要不要讓測試 task 每次都執行的兩個名稱，與三個平台的 `LKAILiveTestSupport` | 新增第二家供應商 | 改成比對樣式（名稱含 `LKAI_` 且以 `_API_KEY` 結尾），新的金鑰設定時測試 task 也每次都執行 |
 | 兩版同步的義務寫在四處：`AGENTS.md`、`docs/adding-a-provider.md` 第 1 章、`docs/spectra/config.yaml` 的 context 與本檔的「開發規範」，觸發條件只列出共同流程與 Anthropic | Kotlin 版新增第二家供應商 | 四處的觸發條件都加上那一家，或改成都指向本檔的一份清單 |
@@ -291,7 +291,7 @@ xcrun simctl shutdown <模擬器的 UDID>
      ```
 
 2. 取得 `main` 最新的 commit（`git checkout main && git pull`）。
-3. 發佈。發佈到 Central 的 task 會先執行 `checkReleaseState`（在任何測試之前），再執行 `check`：工作目錄有修改或沒有追蹤的檔案、HEAD 不是 origin 上 `main` 最新的 commit（以 `git ls-remote` 直接問 origin）、`VERSION_NAME` 不是 `MAJOR.MINOR.PATCH`、生效的 `VERSION_NAME` 和 `gradle.properties` 的不同（例如加了 `-PVERSION_NAME`）、`kotlin-<版號>` tag 已經存在（本機或 origin），或任何測試失敗時，在上傳之前失敗。簽章金鑰在發佈的那一次以環境變數傳入，不寫進檔案：`signingInMemoryKey` 是 `gpg --export-secret-keys --armor` 的整段輸出（從 `-----BEGIN PGP PRIVATE KEY BLOCK-----` 到 `-----END PGP PRIVATE KEY BLOCK-----`），匯出時 gpg 會詢問金鑰的密碼。
+3. 發佈。發佈到 Central 的 task 會先執行 `checkReleaseState`（在任何測試之前），再執行 `check`：工作目錄有修改或沒有追蹤的檔案、HEAD 不是 origin 上 `main` 最新的 commit（以 `git ls-remote` 直接問 origin）、`VERSION_NAME` 不是 `MAJOR.MINOR.PATCH`、生效的 `VERSION_NAME` 和 `gradle.properties` 的不同（例如加了 `-PVERSION_NAME`）、`kmp-<版號>` tag 已經存在（本機或 origin），或任何測試失敗時，在上傳之前失敗。簽章金鑰在發佈的那一次以環境變數傳入，不寫進檔案：`signingInMemoryKey` 是 `gpg --export-secret-keys --armor` 的整段輸出（從 `-----BEGIN PGP PRIVATE KEY BLOCK-----` 到 `-----END PGP PRIVATE KEY BLOCK-----`），匯出時 gpg 會詢問金鑰的密碼。
 
    ```bash
    read -rs SIGNING_PASSWORD   # 輸入 GPG 金鑰的密碼，不顯示在畫面上
@@ -302,11 +302,11 @@ xcrun simctl shutdown <模擬器的 UDID>
    ```
 
    `publishToMavenCentral` 只上傳，之後到 Central Portal 的 Deployments 確認內容再按 Publish；改用 `publishAndReleaseToMavenCentral` 時上傳後自動發佈。發佈到 Central 的 task 沒有簽章金鑰時會失敗，不會上傳沒有簽章的檔案；`publishToMavenLocal` 沒有金鑰時略過簽章。
-4. 確認 Maven Central 上下載得到之後，在同一個 commit 打 `kotlin-<版號>` tag 並推送：
+4. 確認 Maven Central 上下載得到之後，在同一個 commit 打 `kmp-<版號>` tag 並推送：
 
    ```bash
-   git tag kotlin-0.1.0
-   git push origin kotlin-0.1.0
+   git tag kmp-0.1.0
+   git push origin kmp-0.1.0
    ```
 
-   `kotlin-` 開頭的 tag 不是 Swift 版的版本 tag，SwiftPM 與 Swift 版的發版流程都不會讀它。`git show kotlin-<版號>:kotlin/gradle.properties` 的 `VERSION_NAME` 要等於 tag 的版號。
+   `kmp-` 開頭的 tag 不是 Swift 版的版本 tag，SwiftPM 與 Swift 版的發版流程都不會讀它。`git show kmp-<版號>:kotlin/gradle.properties` 的 `VERSION_NAME` 要等於 tag 的版號。

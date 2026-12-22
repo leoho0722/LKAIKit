@@ -164,7 +164,7 @@ val checkReleaseState = tasks.register("checkReleaseState") {
             return output
         }
 
-        val tag = "kotlin-$versionName"
+        val tag = "kmp-$versionName"
         val fileVersionName = repositoryDirectory.resolve("gradle.properties").reader(Charsets.UTF_8).use { reader ->
             Properties().apply { load(reader) }.getProperty("VERSION_NAME")
         }
