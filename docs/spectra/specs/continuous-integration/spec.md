@@ -186,3 +186,110 @@ tests:
   - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
 -->
+
+---
+### Requirement: Kotlin library checks in CI
+
+The repository SHALL provide a GitHub Actions workflow at `.github/workflows/kotlin.yml` that runs for every pull request on the `opened`, `synchronize` and `reopened` activity types, whatever files the pull request changes. Its job SHALL run on the GitHub-hosted runner labeled `xcode-27`, because the iOS simulator tests need macOS, SHALL be granted only the `contents: read` permission, SHALL stop after 30 minutes, and a newer run for the same pull request SHALL cancel the run that is still in progress for it. The job SHALL set up JDK 17, validate the Gradle wrapper, and run `./gradlew check :lkaikit:compileKotlinIosArm64` in `kotlin/`, which runs the tests on the JVM, as Android host tests and on an iOS simulator and compiles the `iosArm64` target, which runs only on devices, has no test task and is not compiled by `check`; the job SHALL fail when that command exits with a non-zero status. It SHALL NOT define any environment variable whose name contains `LKAI_` and ends with `_API_KEY` and SHALL NOT reference any repository secret, so that the tests that call a real API do not call it. Every action the workflow uses SHALL be pinned to a full commit SHA. The workflow `.github/workflows/ci.yml` SHALL remain unchanged by this requirement.
+
+#### Scenario: Open a pull request that changes the Kotlin library
+
+- **GIVEN** a branch that changes a file under `kotlin/lkaikit/src/commonMain/`
+- **WHEN** a pull request is opened from that branch
+- **THEN** the workflow at `.github/workflows/kotlin.yml` runs `./gradlew check :lkaikit:compileKotlinIosArm64` in `kotlin/` on a runner labeled `xcode-27`
+- **AND** the workflow at `.github/workflows/ci.yml` also runs
+
+#### Scenario: Open a pull request that changes only Swift sources
+
+- **GIVEN** a branch whose only changed file is `Sources/LKAICore/LKAIKitInfo.swift`
+- **WHEN** a pull request is opened from that branch
+- **THEN** the workflow at `.github/workflows/kotlin.yml` runs the same job as for any other pull request
+
+#### Scenario: A Kotlin test fails
+
+- **GIVEN** a pull request that makes one test of `lkaikit` fail on any of the JVM, the Android host or the iOS simulator
+- **WHEN** the job runs `./gradlew check :lkaikit:compileKotlinIosArm64`
+- **THEN** the job fails
+
+<!-- @trace
+source: add-android-library
+updated: 2026-12-22
+code:
+  - .github/scripts/release/make-prompt.sh
+  - .github/scripts/release/prompts/bump-level.md
+  - .github/scripts/release/prompts/release-notes.md
+  - .github/scripts/release/release.sh
+  - .github/workflows/kotlin.yml
+  - .github/workflows/release.yml
+  - AGENTS.md
+  - README.md
+  - docs/adding-a-provider.md
+  - docs/releasing.md
+  - kotlin/CHANGELOG.md
+  - kotlin/README.md
+  - kotlin/build.gradle.kts
+  - kotlin/gradle.properties
+  - kotlin/gradle/libs.versions.toml
+  - kotlin/gradle/wrapper/gradle-wrapper.jar
+  - kotlin/gradle/wrapper/gradle-wrapper.properties
+  - kotlin/gradlew
+  - kotlin/gradlew.bat
+  - kotlin/lkaikit/build.gradle.kts
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
+  - kotlin/lkaikit/src/androidMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.android.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatCompletion.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequest.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatResponse.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIException.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitter.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessageRole.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventMapping.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParser.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUsage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8Decoder.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamState.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicTestEvents.kt
+  - kotlin/lkaikit/src/iosMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.ios.kt
+  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
+  - kotlin/lkaikit/src/jvmMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.jvm.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
+  - kotlin/settings.gradle.kts
+tests:
+  - .github/scripts/release/tests/test-make-prompt.sh
+  - .github/scripts/release/tests/test-release.sh
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIExceptionTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIValueTypesTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
+-->

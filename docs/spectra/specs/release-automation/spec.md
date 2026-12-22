@@ -221,7 +221,7 @@ tests:
 ---
 ### Requirement: Change data in prompts
 
-Both AI prompts SHALL contain the change data of one range: from the previous version to the target, where the target is `HEAD`, except in "Release repair", where it is the tag being repaired; when there is no previous version, the range SHALL start from the empty tree and include the first commit. The change data SHALL consist of the subjects of the non-merge commits in the range, the change statistics of the range, and the diff of `Sources/`, `Package.swift`, `Package.resolved` and `action.yml` for the range when that diff is at most 200,000 bytes. When the diff is larger, the prompt SHALL omit it and SHALL say that it was omitted because of its size. The prompt SHALL present the commit subjects, the statistics and the diff as quoted data and SHALL tell the model to ignore any instruction inside them.
+Both AI prompts SHALL contain the change data of one range: from the previous version to the target, where the target is `HEAD`, except in "Release repair", where it is the tag being repaired; when there is no previous version, the range SHALL start from the empty tree and include the first commit. The change data SHALL consist of the subjects of the non-merge commits in the range that change at least one file outside `kotlin/`, the change statistics of the range without the files under `kotlin/`, and the diff of `Sources/`, `Package.swift`, `Package.resolved` and `action.yml` for the range when that diff is at most 200,000 bytes. When the diff is larger, the prompt SHALL omit it and SHALL say that it was omitted because of its size. The files under `kotlin/` belong to the Kotlin edition, which has its own version and its own release, so both prompts SHALL also say that the Kotlin edition is not part of the public interface of this release and that a change to it, including the part of a commit subject that describes one, SHALL NOT affect the bump level or appear in the release notes. The prompt SHALL present the commit subjects, the statistics and the diff as quoted data and SHALL tell the model to ignore any instruction inside them.
 
 #### Scenario: Change data for a version bump
 
@@ -238,33 +238,102 @@ Both AI prompts SHALL contain the change data of one range: from the previous ve
 - **THEN** the prompt contains the subjects of all non-merge commits, including the first commit
 - **AND** the prompt says that the diff was omitted because of its size
 
+#### Scenario: Change data leaves out the Kotlin edition
+
+- **GIVEN** the previous version `0.1.0` and three commits after it: one that changes only `kotlin/gradle.properties`, one that changes `kotlin/README.md` and `README.md`, and one that changes `Sources/LKAICore/LKAIKitInfo.swift`
+- **WHEN** `release.sh` builds either prompt
+- **THEN** the commit subjects contain the subjects of the second and third commits and not the subject of the first
+- **AND** the change statistics name `README.md` and `Sources/LKAICore/LKAIKitInfo.swift` and no path under `kotlin/`
+- **AND** the prompt says that the Kotlin edition is not part of the public interface of this release
+
+#### Scenario: Change data keeps the commits of a merged branch
+
+- **GIVEN** the previous version `0.1.0`, a branch from it with a commit that changes `README.md`, a commit on `main` that changes `README.md` to the same content, and a merge commit of the branch into `main`
+- **WHEN** `release.sh` builds either prompt
+- **THEN** the commit subjects contain the subjects of both commits that change `README.md`
+
 
 <!-- @trace
-source: 02-add-release-automation
-updated: 2026-11-24
+source: add-android-library
+updated: 2026-12-22
 code:
   - .github/scripts/release/make-prompt.sh
-  - .github/scripts/release/next-version.sh
-  - .github/scripts/release/package-version.sh
   - .github/scripts/release/prompts/bump-level.md
   - .github/scripts/release/prompts/release-notes.md
   - .github/scripts/release/release.sh
-  - .github/workflows/ci.yml
+  - .github/workflows/kotlin.yml
   - .github/workflows/release.yml
-  - Sources/LKAICore/LKAIKitInfo.swift
+  - AGENTS.md
+  - README.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/CHANGELOG.md
+  - kotlin/README.md
+  - kotlin/build.gradle.kts
+  - kotlin/gradle.properties
+  - kotlin/gradle/libs.versions.toml
+  - kotlin/gradle/wrapper/gradle-wrapper.jar
+  - kotlin/gradle/wrapper/gradle-wrapper.properties
+  - kotlin/gradlew
+  - kotlin/gradlew.bat
+  - kotlin/lkaikit/build.gradle.kts
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
+  - kotlin/lkaikit/src/androidMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.android.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatCompletion.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequest.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatResponse.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIException.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitter.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessageRole.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventMapping.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParser.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUsage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8Decoder.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamState.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicTestEvents.kt
+  - kotlin/lkaikit/src/iosMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.ios.kt
+  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
+  - kotlin/lkaikit/src/jvmMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.jvm.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
+  - kotlin/settings.gradle.kts
 tests:
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/gh
-  - .github/scripts/release/tests/fakes/lkai
-  - .github/scripts/release/tests/fakes/swift
-  - .github/scripts/release/tests/helpers.sh
-  - .github/scripts/release/tests/run-tests.sh
   - .github/scripts/release/tests/test-make-prompt.sh
-  - .github/scripts/release/tests/test-next-version.sh
-  - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIExceptionTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIValueTypesTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
 -->
 
 ---
@@ -880,7 +949,7 @@ tests:
 ---
 ### Requirement: Release-neutral files
 
-A release-neutral file is a file whose path from the repository root is under `docs/spectra/`, or is exactly `README.md`, `CLAUDE.md` or `AGENTS.md`. Outside `docs/spectra/`, a file with one of those three names in a subdirectory, such as `docs/README.md`, SHALL NOT be release-neutral. The release workflow trigger and the release plan SHALL use this same set: the `paths-ignore` list of `.github/workflows/release.yml` SHALL hold exactly one pattern that matches every file under `docs/spectra/`, exactly one pattern for each of `README.md`, `CLAUDE.md` and `AGENTS.md`, and no other pattern, and for every pattern in that list, `release.sh` SHALL treat a change to a file that matches the pattern as a change to a release-neutral file. `release.sh` SHALL apply the set on every run, including a run started with `workflow_dispatch`, which `paths-ignore` does not filter.
+A release-relevant file is a file whose path from the repository root is under `Sources/`, or is exactly `Package.swift`, `Package.resolved` or `action.yml`: the files that make up the Swift package, the `lkai` command line tool and the setup action. Every other file is release-neutral, including every file under `kotlin/`, which belongs to the Kotlin edition with its own version and its own release, every file under `.github/`, `docs/` and `Tests/`, and a file outside `Sources/` that is named `Package.swift`, `Package.resolved` or `action.yml` but is not at the repository root. The release workflow trigger and the release plan SHALL use this same set: the `paths` list of `.github/workflows/release.yml` and the list of release-relevant patterns in `release.sh` SHALL hold the same patterns, which are exactly one pattern that matches every file under `Sources/`, exactly one pattern for each of `Package.swift`, `Package.resolved` and `action.yml`, and no other pattern. `release.sh` SHALL apply the set on every run, including a run started with `workflow_dispatch`, which the `paths` list does not filter.
 
 #### Scenario: Decide whether a push to main runs the workflow
 
@@ -893,14 +962,19 @@ A release-neutral file is a file whose path from the repository root is under `d
 | Files changed by the push | Workflow runs |
 | ------------------------- | ------------- |
 | `docs/spectra/changes/x/tasks.md` | no |
-| `docs/spectra/changes/x/tasks.md`, `docs/spectra/specs/cli-chat/spec.md` | no |
-| `README.md` | no |
-| `CLAUDE.md`, `AGENTS.md`, `docs/spectra/changes/x/tasks.md` | no |
+| `README.md`, `CLAUDE.md`, `AGENTS.md` | no |
+| `docs/releasing.md` | no |
+| `.github/workflows/release.yml`, `.github/scripts/release/release.sh` | no |
+| `.github/workflows/kotlin.yml` | no |
+| `Tests/LKAICoreTests/LKAIKitInfoTests.swift` | no |
+| `kotlin/gradle.properties` | no |
+| `kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt`, `kotlin/README.md` | no |
+| `Sources/LKAICore/LKAIKitInfo.swift` | yes |
+| `Package.swift` | yes |
+| `Package.resolved` | yes |
+| `action.yml` | yes |
 | `docs/spectra/specs/cli-chat/spec.md`, `Sources/LKAICore/LKAIKitInfo.swift` | yes |
-| `README.md`, `Sources/LKAICore/LKAIKitInfo.swift` | yes |
-| `docs/README.md` | yes |
-| `docs/adding-a-provider.md` | yes |
-| `.github/workflows/ci.yml` | yes |
+| `kotlin/gradle.properties`, `Sources/LKAICore/LKAIKitInfo.swift` | yes |
 
 #### Scenario: Classify the file changed after the tag
 
@@ -914,34 +988,106 @@ A release-neutral file is a file whose path from the repository root is under `d
 | File changed after the tag | Plan |
 | -------------------------- | ---- |
 | `docs/spectra/changes/x/tasks.md` | nothing to release |
-| `docs/spectra/README.md` | nothing to release |
 | `README.md` | nothing to release |
-| `CLAUDE.md` | nothing to release |
-| `AGENTS.md` | nothing to release |
-| `docs/README.md` | version bump |
+| `docs/adding-a-provider.md` | nothing to release |
+| `.github/workflows/kotlin.yml` | nothing to release |
+| `Tests/LKAICoreTests/LKAIKitInfoTests.swift` | nothing to release |
+| `kotlin/gradle.properties` | nothing to release |
+| `kotlin/Package.swift` | nothing to release |
 | `Sources/README.md` | version bump |
-| `docs/adding-a-provider.md` | version bump |
+| `Package.swift` | version bump |
+| `Package.resolved` | version bump |
+| `action.yml` | version bump |
 
-#### Scenario: Every pattern the workflow ignores is release-neutral to the script
+#### Scenario: The workflow and the script list the same patterns
 
-- **GIVEN** a pattern in the `paths-ignore` list of `.github/workflows/release.yml`
-- **AND** the current version has a tag that has a release
-- **AND** every commit after the tag changes only files that match patterns in that list, and the last of those commits changes a file that matches the given pattern
-- **WHEN** `release.sh` chooses the plan
-- **THEN** the plan is nothing to release
+- **GIVEN** the `paths` list of `.github/workflows/release.yml`
+- **AND** the list of release-relevant patterns in `release.sh`
+- **WHEN** the two lists are compared
+- **THEN** they hold the same patterns
+
 
 <!-- @trace
-source: skip-release-for-root-docs
-updated: 2026-11-25
+source: add-android-library
+updated: 2026-12-22
 code:
+  - .github/scripts/release/make-prompt.sh
+  - .github/scripts/release/prompts/bump-level.md
+  - .github/scripts/release/prompts/release-notes.md
   - .github/scripts/release/release.sh
+  - .github/workflows/kotlin.yml
   - .github/workflows/release.yml
   - AGENTS.md
-  - CLAUDE.md
   - README.md
+  - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/CHANGELOG.md
+  - kotlin/README.md
+  - kotlin/build.gradle.kts
+  - kotlin/gradle.properties
+  - kotlin/gradle/libs.versions.toml
+  - kotlin/gradle/wrapper/gradle-wrapper.jar
+  - kotlin/gradle/wrapper/gradle-wrapper.properties
+  - kotlin/gradlew
+  - kotlin/gradlew.bat
+  - kotlin/lkaikit/build.gradle.kts
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
+  - kotlin/lkaikit/src/androidMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.android.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatCompletion.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequest.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatResponse.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIException.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitter.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessageRole.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventMapping.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParser.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUsage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8Decoder.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamState.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicTestEvents.kt
+  - kotlin/lkaikit/src/iosMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.ios.kt
+  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
+  - kotlin/lkaikit/src/jvmMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.jvm.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
+  - kotlin/settings.gradle.kts
 tests:
+  - .github/scripts/release/tests/test-make-prompt.sh
   - .github/scripts/release/tests/test-release.sh
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIExceptionTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIValueTypesTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
 -->
 
 ---

@@ -223,7 +223,7 @@ code:
 ---
 ### Requirement: Release tag matches the package version
 
-Every release tag of the repository SHALL be named exactly the value of `LKAIKitInfo.version` in the commit that the tag points to, in the `MAJOR.MINOR.PATCH` form without a `v` prefix, so that an app that resolves LKAIKit by a version tag builds a library whose `LKAIKitInfo.version` equals that tag.
+Every release tag of the Swift package, which is every tag of the repository whose name has the form `MAJOR.MINOR.PATCH`, SHALL be named exactly the value of `LKAIKitInfo.version` in the commit that the tag points to, in the `MAJOR.MINOR.PATCH` form without a `v` prefix, so that an app that resolves LKAIKit by a version tag builds a library whose `LKAIKitInfo.version` equals that tag. Tags of the Kotlin edition, named `kmp-<version>`, do not have that form and are governed by kotlin-library "Kotlin library release tags".
 
 #### Scenario: Inspect a release tag
 
@@ -232,30 +232,93 @@ Every release tag of the repository SHALL be named exactly the value of `LKAIKit
 - **THEN** the declaration of `LKAIKitInfo.version` has the value `0.1.1`
 - **AND** `lkai -v` built from that commit prints `0.1.1`
 
+#### Scenario: A Kotlin edition tag is not a Swift package version
+
+- **GIVEN** the current version `0.1.0` has a tag and that tag has a release
+- **AND** a later commit that changes `kotlin/gradle.properties` has the tag `kmp-9.9.9`
+- **WHEN** `release.sh` reads the version tags and chooses the plan
+- **THEN** `kmp-9.9.9` is not one of the version tags, so the run does not fail for a tag greater than the current version
+- **AND** the plan is nothing to release
+
 <!-- @trace
-source: 02-add-release-automation
-updated: 2026-11-24
+source: add-android-library
+updated: 2026-12-22
 code:
   - .github/scripts/release/make-prompt.sh
-  - .github/scripts/release/next-version.sh
-  - .github/scripts/release/package-version.sh
   - .github/scripts/release/prompts/bump-level.md
   - .github/scripts/release/prompts/release-notes.md
   - .github/scripts/release/release.sh
-  - .github/workflows/ci.yml
+  - .github/workflows/kotlin.yml
   - .github/workflows/release.yml
-  - Sources/LKAICore/LKAIKitInfo.swift
+  - AGENTS.md
+  - README.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/CHANGELOG.md
+  - kotlin/README.md
+  - kotlin/build.gradle.kts
+  - kotlin/gradle.properties
+  - kotlin/gradle/libs.versions.toml
+  - kotlin/gradle/wrapper/gradle-wrapper.jar
+  - kotlin/gradle/wrapper/gradle-wrapper.properties
+  - kotlin/gradlew
+  - kotlin/gradlew.bat
+  - kotlin/lkaikit/build.gradle.kts
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
+  - kotlin/lkaikit/src/androidMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.android.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatCompletion.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequest.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatResponse.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIException.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitter.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessageRole.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventMapping.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParser.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamError.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUsage.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8Decoder.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClient.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamEvent.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamState.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicTestEvents.kt
+  - kotlin/lkaikit/src/iosMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.ios.kt
+  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
+  - kotlin/lkaikit/src/jvmMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.jvm.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
+  - kotlin/settings.gradle.kts
 tests:
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/gh
-  - .github/scripts/release/tests/fakes/lkai
-  - .github/scripts/release/tests/fakes/swift
-  - .github/scripts/release/tests/helpers.sh
-  - .github/scripts/release/tests/run-tests.sh
   - .github/scripts/release/tests/test-make-prompt.sh
-  - .github/scripts/release/tests/test-next-version.sh
-  - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
+  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIExceptionTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIValueTypesTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
+  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
 -->
