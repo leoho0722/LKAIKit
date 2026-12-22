@@ -39,7 +39,7 @@ default_diff_limit=200000
 max_limit_digits=18
 
 # <commits> 與 <stat> 的路徑：整個 repo，但不含 Kotlin 版的 kotlin/。
-# kotlin/ 也列在 release.sh 的 release_neutral_patterns 與 release.yml 的 paths-ignore（docs/releasing.md 3.1）。
+# Kotlin 版有自己的版號與發版，不屬於這次發版（docs/releasing.md 3.1）。
 change_pathspec=(. ':(exclude)kotlin')
 
 # 沒有上一版時，release-notes prompt 裡固定的說明（測試用同一個字串）

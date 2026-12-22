@@ -382,7 +382,7 @@ test_release_unknown_provider_is_passed_to_lkai_and_its_rejection_fails_the_run(
 # secrets 算出 release.sh 收到的值；release.sh 讀的是這些名稱，由上面與 fallback 的測試以同樣的名稱設定變數來檢查。
 #
 # 之後的維護：
-# - read_release_step_env 和 Release-neutral files 一節的 read_release_neutral_patterns 骨架相同（剛好一行的起點、
+# - read_release_step_env 和 Release-neutral files 一節的 read_workflow_release_patterns 骨架相同（剛好一行的起點、
 #   依縮排找區塊的結尾、略過空行與註解），規則卻不同（區塊中能不能有註解），所以先各寫一份。出現第三個讀 workflow
 #   的檢查時，再抽出共用的區塊讀取，連同這一節搬到獨立的測試檔。
 # - assert_release_step_env 刻意只認原樣傳入的寫法。之後要檢查 LKAI_RELEASE_DRY_RUN 那一行時，改用字面比對，
@@ -1576,12 +1576,9 @@ test_release_plan_reads_the_version_at_head_not_the_working_tree() {
 # Release-neutral files
 # ---------------------------------------------------------------------------
 
-# pattern 是 <資料夾>/** 時，測試在那個資料夾建立的檔案的名稱
-RELEASE_NEUTRAL_SAMPLE_NAME="release-neutral-sample.md"
-
 # has_glob_character <文字>：文字含有 * ? + [ ] ! 其中一個字元時回傳 0。
-# 這些字元在 GitHub 的 paths-ignore 與 git 的 :(glob) pathspec 中語意不同或沒有查證（見 docs/releasing.md 5.2），
-# 含有它們的 pattern 不能照抄到 release.sh，測試也不知道要建立什麼檔案。
+# 這些字元在 GitHub 的 paths 與 git 的 :(glob) pathspec 中語意不同或沒有查證（見 docs/releasing.md 5.2），
+# 含有它們的 pattern 不能照抄到 release.sh。
 has_glob_character() {
   case "$1" in
     *'*'* | *'?'* | *'+'* | *'['* | *']'* | *'!'*) return 0 ;;
@@ -1602,32 +1599,32 @@ is_plain_path() {
   return 0
 }
 
-# read_release_neutral_patterns <workflow 檔案> <輸出檔> [<repo 根目錄>]：讀出 workflow 的 paths-ignore，每一條
-# pattern 在輸出檔寫一行「<pattern><Tab><要建立的檔案>」，順序和 workflow 相同。
-# - 起點：整行只有 paths-ignore:（前面只有空白）的那一行，必須剛好一行；寫成同一行的清單（paths-ignore: [...]）
+# read_workflow_release_patterns <workflow 檔案> <輸出檔> [<repo 根目錄>]：讀出 workflow 的 paths，每一條
+# pattern 在輸出檔寫一行，順序和 workflow 相同。
+# - 起點：整行只有 paths:（前面只有空白）的那一行，必須剛好一行；寫成同一行的清單（paths: [...]）
 #   找不到這一行，讀取失敗。
 # - 區塊：起點之後，到第一個縮排不比起點深、而且不是註解的非空白行為止。YAML 的註解可以是任何縮排，不會結束
 #   清單，所以找結尾時略過註解行；區塊結尾的空白行與註解行（例如下一個 key 上方的說明）略過。
 # - 區塊內其餘每一行都必須是 - '<pattern>'：任何縮排的註解、空行、雙引號或沒有引號的寫法都讓讀取失敗，
 #   不會只讀到前面幾條而默默少檢查。
-# - pattern 的形狀：檔案的完整路徑（is_plain_path，而且不含 * ? + [ ] !）就是要建立的檔案；以 /** 結尾、前段是
-#   這樣的路徑時，建立 <前段>/<RELEASE_NEUTRAL_SAMPLE_NAME>；其他形狀讓讀取失敗。
+# - pattern 的形狀：檔案的完整路徑（is_plain_path，而且不含 * ? + [ ] !），或以 /** 結尾、前段是這樣的路徑；
+#   其他形狀讓讀取失敗。
 # - 有給 repo 根目錄時，檔案路徑的 pattern 在根目錄中是資料夾的話讀取失敗：資料夾要寫成 <資料夾>/**。
 # - 一條都讀不到時失敗。
 # 失敗時以 fail 結束，所以要直接在測試函式中呼叫，不放在 $(...) 或管線中（見 helpers.sh 開頭）；
 # 迴圈只用 bash 的內建指令，以 < 重導檔案餵入。
-read_release_neutral_patterns() {
+read_workflow_release_patterns() {
   local workflow="$1" output="$2" root="${3:-}"
-  local header_re='^[[:space:]]*paths-ignore:[[:space:]]*$'
+  local header_re='^[[:space:]]*paths:[[:space:]]*$'
   local item_re="^[[:space:]]*- '([^']+)'[[:space:]]*$"
-  local header_count line leading indent header_indent=-1 pattern prefix sample
+  local header_count line leading indent header_indent=-1 pattern prefix
   local pending_line="" pending_number=0 line_number=0 count=0
 
   header_count="$(grep -c -E "$header_re" "$workflow" 2>/dev/null)"
   if [ "$header_count" != "1" ]; then
-    fail "找不到剛好一行整行只有 paths-ignore: 的行：$workflow" \
+    fail "找不到剛好一行整行只有 paths: 的行：$workflow" \
       "符合的行數：${header_count:-0}" \
-      "paths-ignore 要寫成區塊形式的清單，每一條一行 - '<pattern>'，測試才讀得到每一條"
+      "paths 要寫成區塊形式的清單，每一條一行 - '<pattern>'，測試才讀得到每一條"
   fi
 
   : >"$output" || fail "無法寫入：$output"
@@ -1655,48 +1652,73 @@ read_release_neutral_patterns() {
       break
     fi
     if [ "$pending_number" -ne 0 ]; then
-      fail "paths-ignore 的清單中間有空行或註解（第 ${pending_number} 行），清單中不放註解與空行，說明寫在檔案開頭" \
+      fail "paths 的清單中間有空行或註解（第 ${pending_number} 行），清單中不放註解與空行，說明寫在檔案開頭" \
         "那一行：$pending_line"
     fi
     if [[ ! $line =~ $item_re ]]; then
-      fail "paths-ignore 的清單中有認不得的行（第 ${line_number} 行），每一條都要寫成 - '<pattern>'" \
+      fail "paths 的清單中有認不得的行（第 ${line_number} 行），每一條都要寫成 - '<pattern>'" \
         "那一行：$line"
     fi
     pattern="${BASH_REMATCH[1]}"
-    case "$pattern" in
-      *'/**')
-        prefix="${pattern%'/**'}"
-        sample="$prefix/$RELEASE_NEUTRAL_SAMPLE_NAME"
-        ;;
-      *)
-        prefix="$pattern"
-        sample="$pattern"
-        ;;
-    esac
+    prefix="${pattern%'/**'}"
     if has_glob_character "$prefix" || ! is_plain_path "$prefix"; then
-      fail "paths-ignore 有這個測試認不得形狀的 pattern：$pattern" \
-        "只有兩種形狀可以照抄到 release.sh 的 release_neutral_patterns：檔案的完整路徑（不以 / 開頭或結尾，不含 // 與 . 或 .. 的路徑片段，也不含 * ? + [ ] !），以及 <資料夾>/**（前段是這樣的路徑）；資料夾要寫成 <資料夾>/**" \
+      fail "paths 有這個測試認不得形狀的 pattern：$pattern" \
+        "只有兩種形狀可以照抄到 release.sh 的 release_relevant_patterns：檔案的完整路徑（不以 / 開頭或結尾，不含 // 與 . 或 .. 的路徑片段，也不含 * ? + [ ] !），以及 <資料夾>/**（前段是這樣的路徑）；資料夾要寫成 <資料夾>/**" \
         "其他形狀要先確認 GitHub 與 git 的語意、換算 release.sh 的寫法，再擴充這個測試（見 docs/releasing.md 5.2）"
     fi
-    if [ -n "$root" ] && [ "$sample" = "$pattern" ] && [ -d "$root/$pattern" ]; then
-      fail "paths-ignore 的 ${pattern} 在 repo 中是資料夾，要寫成 ${pattern}/**" \
-        "git 把資料夾名稱當成整個資料夾排除，GitHub 的 pattern 只比對名稱相同的檔案，兩邊的結果不同（見 docs/releasing.md 5.2）"
+    if [ -n "$root" ] && [ "$prefix" = "$pattern" ] && [ -d "$root/$pattern" ]; then
+      fail "paths 的 ${pattern} 在 repo 中是資料夾，要寫成 ${pattern}/**" \
+        "git 把資料夾名稱當成整個資料夾，GitHub 的 pattern 只比對名稱相同的檔案，兩邊的結果不同（見 docs/releasing.md 5.2）"
     fi
-    printf '%s\t%s\n' "$pattern" "$sample" >>"$output" || fail "無法寫入：$output"
+    printf '%s\n' "$pattern" >>"$output" || fail "無法寫入：$output"
     count=$((count + 1))
   done <"$workflow"
 
   if [ "$count" -eq 0 ]; then
-    fail "paths-ignore 底下讀不到任何一條 pattern：$workflow" \
-      "清單的項目要比 paths-ignore: 縮排更深，每一條一行 - '<pattern>'；項目和 paths-ignore: 同一層縮排時也讀不到"
+    fail "paths 底下讀不到任何一條 pattern：$workflow" \
+      "清單的項目要比 paths: 縮排更深，每一條一行 - '<pattern>'；項目和 paths: 同一層縮排時也讀不到"
   fi
 }
 
-# assert_release_neutral_reading_fails <workflow 檔案> <訊息要含有的片段> [<repo 根目錄>]：在 subshell 中讀取，
+# read_script_release_patterns <release.sh> <輸出檔>：讀出 release.sh 的 release_relevant_patterns，每一條 pattern 在
+# 輸出檔寫一行，順序和 script 相同。陣列必須寫成一行一條的 '<pattern>'，中間不放註解與空行；找不到剛好一個陣列、
+# 有認不得的行，或一條都讀不到時失敗。和 read_workflow_release_patterns 一樣要直接在測試函式中呼叫。
+read_script_release_patterns() {
+  local script="$1" output="$2"
+  local item_re="^  '([^']+)'$"
+  local header_count line inside="" count=0
+
+  header_count="$(grep -c -x -F 'release_relevant_patterns=(' "$script" 2>/dev/null)"
+  if [ "$header_count" != "1" ]; then
+    fail "找不到剛好一行 release_relevant_patterns=( ：$script" "符合的行數：${header_count:-0}"
+  fi
+  : >"$output" || fail "無法寫入：$output"
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ -z "$inside" ]; then
+      if [ "$line" = 'release_relevant_patterns=(' ]; then
+        inside="true"
+      fi
+      continue
+    fi
+    if [ "$line" = ')' ]; then
+      break
+    fi
+    if [[ ! $line =~ $item_re ]]; then
+      fail "release_relevant_patterns 中有認不得的行，每一條都要寫成兩個空格加 '<pattern>'" "那一行：$line"
+    fi
+    printf '%s\n' "${BASH_REMATCH[1]}" >>"$output" || fail "無法寫入：$output"
+    count=$((count + 1))
+  done <"$script"
+  if [ "$count" -eq 0 ]; then
+    fail "release_relevant_patterns 讀不到任何一條 pattern：$script"
+  fi
+}
+
+# assert_workflow_reading_fails <workflow 檔案> <訊息要含有的片段> [<repo 根目錄>]：在 subshell 中讀取，
 # 讀取要以非 0 結束，stderr 要含有片段；有給根目錄時一併交給讀取函式
-assert_release_neutral_reading_fails() {
+assert_workflow_reading_fails() {
   local rc=0
-  (read_release_neutral_patterns "$1" "$TEST_TMP/patterns.txt" "${3:-}") >"$TEST_TMP/read-stdout" 2>"$TEST_TMP/read-stderr" || rc=$?
+  (read_workflow_release_patterns "$1" "$TEST_TMP/patterns.txt" "${3:-}") >"$TEST_TMP/read-stdout" 2>"$TEST_TMP/read-stderr" || rc=$?
   if [ "$rc" -eq 0 ]; then
     fail "讀取應該失敗" "workflow（cat -v）：$(show_file "$1")" "讀到的 pattern（cat -v）：$(show_file "$TEST_TMP/patterns.txt")"
   fi
@@ -1725,276 +1747,261 @@ assert_classified_as_version_bump() {
   assert_plan "version-bump" "0.1.0" "0.1.1"
 }
 
-# tag 之後只改 docs/spectra/ 底下的 tasks：沒有可發佈的變更
+# tag 之後只改 docs/spectra/changes/x/tasks.md（Spectra 文件）：沒有可發佈的變更
 # spectra-scenario: release-automation / Classify the file changed after the tag
 # spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_spectra_tasks_change_has_nothing_to_release() {
+test_release_files_spectra_tasks_change_has_nothing_to_release() {
   fixture_one_change_after_the_tag "docs/spectra/changes/x/tasks.md"
   run_release
   assert_classified_as_nothing_to_release
 }
 
-# tag 之後只改 docs/spectra/README.md：在 docs/spectra/ 底下，沒有可發佈的變更
+# tag 之後只改 README.md（根目錄的說明文件）：沒有可發佈的變更
 # spectra-scenario: release-automation / Classify the file changed after the tag
 # spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_spectra_readme_change_has_nothing_to_release() {
-  fixture_one_change_after_the_tag "docs/spectra/README.md"
-  run_release
-  assert_classified_as_nothing_to_release
-}
-
-# tag 之後只改根目錄的 README.md：沒有可發佈的變更
-# spectra-scenario: release-automation / Classify the file changed after the tag
-# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_root_readme_change_has_nothing_to_release() {
+test_release_files_root_readme_change_has_nothing_to_release() {
   fixture_one_change_after_the_tag "README.md"
   run_release
   assert_classified_as_nothing_to_release
 }
 
-# tag 之後只改根目錄的 CLAUDE.md：沒有可發佈的變更
+# tag 之後只改 docs/adding-a-provider.md（docs/ 的手冊）：沒有可發佈的變更
 # spectra-scenario: release-automation / Classify the file changed after the tag
 # spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_root_claude_md_change_has_nothing_to_release() {
-  fixture_one_change_after_the_tag "CLAUDE.md"
+test_release_files_provider_guide_change_has_nothing_to_release() {
+  fixture_one_change_after_the_tag "docs/adding-a-provider.md"
   run_release
   assert_classified_as_nothing_to_release
 }
 
-# tag 之後只改根目錄的 AGENTS.md：沒有可發佈的變更
+# tag 之後只改 .github/workflows/kotlin.yml（Kotlin 版的 workflow）：沒有可發佈的變更
 # spectra-scenario: release-automation / Classify the file changed after the tag
 # spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_root_agents_md_change_has_nothing_to_release() {
-  fixture_one_change_after_the_tag "AGENTS.md"
+test_release_files_kotlin_workflow_change_has_nothing_to_release() {
+  fixture_one_change_after_the_tag ".github/workflows/kotlin.yml"
   run_release
   assert_classified_as_nothing_to_release
 }
 
-# tag 之後只改 kotlin/gradle.properties（Kotlin 版的版號）：在 kotlin/ 底下，沒有可發佈的變更
+# tag 之後只改 Tests/LKAICoreTests/LKAIKitInfoTests.swift（Swift 版的測試）：沒有可發佈的變更
 # spectra-scenario: release-automation / Classify the file changed after the tag
 # spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_kotlin_gradle_properties_change_has_nothing_to_release() {
+test_release_files_tests_change_has_nothing_to_release() {
+  fixture_one_change_after_the_tag "Tests/LKAICoreTests/LKAIKitInfoTests.swift"
+  run_release
+  assert_classified_as_nothing_to_release
+}
+
+# tag 之後只改 kotlin/gradle.properties（Kotlin 版的版號）：沒有可發佈的變更
+# spectra-scenario: release-automation / Classify the file changed after the tag
+# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
+test_release_files_kotlin_gradle_properties_change_has_nothing_to_release() {
   fixture_one_change_after_the_tag "kotlin/gradle.properties"
   run_release
   assert_classified_as_nothing_to_release
 }
 
-# tag 之後只改 kotlin/README.md：在 kotlin/ 底下，沒有可發佈的變更（不是根目錄的 README.md 那一條讓它不發版）
+# tag 之後只改 kotlin/Package.swift（子資料夾的同名檔案，不是根目錄的 Package.swift）：沒有可發佈的變更
 # spectra-scenario: release-automation / Classify the file changed after the tag
 # spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_kotlin_readme_change_has_nothing_to_release() {
-  fixture_one_change_after_the_tag "kotlin/README.md"
+test_release_files_kotlin_package_manifest_change_has_nothing_to_release() {
+  fixture_one_change_after_the_tag "kotlin/Package.swift"
   run_release
   assert_classified_as_nothing_to_release
 }
 
-# tag 0.1.0 之後有一個改 kotlin/gradle.properties 的 commit，它有 Kotlin 版的 tag kotlin-9.9.9：
+# tag 之後只改 Sources/README.md（在 Sources/ 底下，不論檔名）：升版
+# spectra-scenario: release-automation / Classify the file changed after the tag
+# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
+test_release_files_sources_readme_change_is_a_version_bump() {
+  fixture_one_change_after_the_tag "Sources/README.md"
+  run_release
+  assert_classified_as_version_bump
+}
+
+# tag 之後只改 Package.swift（根目錄的 manifest）：升版
+# spectra-scenario: release-automation / Classify the file changed after the tag
+# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
+test_release_files_package_manifest_change_is_a_version_bump() {
+  fixture_one_change_after_the_tag "Package.swift"
+  run_release
+  assert_classified_as_version_bump
+}
+
+# tag 之後只改 Package.resolved（外部依賴的版本）：升版
+# spectra-scenario: release-automation / Classify the file changed after the tag
+# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
+test_release_files_package_resolved_change_is_a_version_bump() {
+  fixture_one_change_after_the_tag "Package.resolved"
+  run_release
+  assert_classified_as_version_bump
+}
+
+# tag 之後只改 action.yml（setup action）：升版
+# spectra-scenario: release-automation / Classify the file changed after the tag
+# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
+test_release_files_setup_action_change_is_a_version_bump() {
+  fixture_one_change_after_the_tag "action.yml"
+  run_release
+  assert_classified_as_version_bump
+}
+
+# tag 0.1.0 之後有一個改 kotlin/gradle.properties 的 commit，它有 Kotlin 版的 tag kmp-9.9.9：
 # 名稱不符合版號格式，不是版本 tag，不會被當成比目前版號更大的 tag 而失敗；沒有可發佈的變更
 # spectra-scenario: package-distribution / A Kotlin edition tag is not a Swift package version
 test_release_kotlin_edition_tag_is_not_a_version_tag() {
   new_release_repo 0.1.0
   make_version_tag 0.1.0
   commit_change "chore(kotlin): 版本號更新為 9.9.9" "kotlin/gradle.properties"
-  repo_git tag kotlin-9.9.9 || fail "無法建立 tag：kotlin-9.9.9"
-  repo_git push -q origin kotlin-9.9.9 || fail "無法推送 tag：kotlin-9.9.9"
+  repo_git tag kmp-9.9.9 || fail "無法建立 tag：kmp-9.9.9"
+  repo_git push -q origin kmp-9.9.9 || fail "無法推送 tag：kmp-9.9.9"
   finish_fixture
 
   run_release
 
-  assert_file_not_contains "$TEST_STDERR" "更大的版本 tag" "kotlin-9.9.9 不是版本 tag"
+  assert_file_not_contains "$TEST_STDERR" "更大的版本 tag" "kmp-9.9.9 不是版本 tag"
   assert_classified_as_nothing_to_release
 }
 
-# tag 之後只改 docs/README.md：子資料夾的同名檔案不是不發版的檔案，升版
-# spectra-scenario: release-automation / Classify the file changed after the tag
-# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_docs_readme_change_is_a_version_bump() {
-  fixture_one_change_after_the_tag "docs/README.md"
-  run_release
-  assert_classified_as_version_bump
-}
-
-# tag 之後只改 Sources/README.md：子資料夾的同名檔案不是不發版的檔案，升版
-# spectra-scenario: release-automation / Classify the file changed after the tag
-# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_sources_readme_change_is_a_version_bump() {
-  fixture_one_change_after_the_tag "Sources/README.md"
-  run_release
-  assert_classified_as_version_bump
-}
-
-# tag 之後只改 docs/adding-a-provider.md：docs/spectra/ 以外的文件照常發版，升版
-# spectra-scenario: release-automation / Classify the file changed after the tag
-# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
-test_release_neutral_files_provider_guide_change_is_a_version_bump() {
-  fixture_one_change_after_the_tag "docs/adding-a-provider.md"
-  run_release
-  assert_classified_as_version_bump
-}
-
-# 讀出真正的 release.yml 的 paths-ignore，依序每一條：commit 一個符合它的檔案、推上 origin、記下狀態、
-# 執行一次 release.sh 並確認沒有可發佈的變更，再處理下一條。第一條不符合時寫出 pattern、檔案與要改的地方。
-# pattern 先讀進陣列再跑迴圈：迴圈內的指令要是讀了 stdin，以清單餵入的 while 會被吃掉剩下的行而提早結束。
-# spectra-scenario: release-automation / Every pattern the workflow ignores is release-neutral to the script
-test_release_neutral_files_every_ignored_pattern_has_nothing_to_release() {
-  local tab=$'\t' line i runs=0
-  local patterns=() files=()
-  read_release_neutral_patterns "$REPO_ROOT/.github/workflows/release.yml" "$TEST_TMP/patterns.txt" "$REPO_ROOT"
-  while IFS= read -r line; do
-    patterns+=("${line%%"$tab"*}")
-    files+=("${line#*"$tab"}")
-  done <"$TEST_TMP/patterns.txt"
-  new_release_repo 0.1.0
-  make_version_tag 0.1.0
-  finish_fixture
-
-  for ((i = 0; i < ${#patterns[@]}; i++)); do
-    commit_change "docs: 只改符合 ${patterns[$i]} 的檔案" "${files[$i]}"
-    finish_fixture
-    run_release
-    runs=$((runs + 1))
-    if [ "$RC" -ne 0 ] || ! grep -x -F -q -- "計畫：nothing-to-release" "$TEST_STDOUT"; then
-      fail "release.yml 的 paths-ignore 有 ${patterns[$i]}，但 release.sh 把 ${files[$i]} 當成可發佈的變更" \
-        "要在 release.sh 的 release_neutral_patterns 加上同一條，或從 paths-ignore 拿掉；見 docs/releasing.md 5.2" \
-        "release.sh 的退出碼：$RC" \
-        "stdout（cat -v）：$(show_file "$TEST_STDOUT")"
-    fi
-    assert_nothing_to_release_report
-    assert_no_lkai_request
-    assert_repo_untouched
-  done
-
-  assert_equals "${#patterns[@]}" "$runs" "執行 release.sh 的次數要等於讀到的 pattern 數"
+# release.yml 的 paths 決定要不要開 runner，release.sh 的 release_relevant_patterns 決定要不要發版：
+# 只漏在 release.yml 時不會觸發，只漏在 release.sh 時開了 runner 卻不發版，所以兩份清單要相同（順序也相同，方便對照）
+# spectra-scenario: release-automation / The workflow and the script list the same patterns
+test_release_files_workflow_and_script_list_the_same_patterns() {
+  read_workflow_release_patterns "$REPO_ROOT/.github/workflows/release.yml" "$TEST_TMP/workflow-patterns.txt" "$REPO_ROOT"
+  read_script_release_patterns "$RELEASE_DIR/release.sh" "$TEST_TMP/script-patterns.txt"
+  assert_files_equal "$TEST_TMP/workflow-patterns.txt" "$TEST_TMP/script-patterns.txt" \
+    "release.yml 的 paths 與 release.sh 的 release_relevant_patterns 不同，兩處要一起改（見 docs/releasing.md 5.2）"
+  assert_file_equals "$TEST_TMP/workflow-patterns.txt" "Sources/**\nPackage.swift\nPackage.resolved\naction.yml\n"
 }
 
 # 讀取規則：清單結尾、下一個 key 上方的註解與空行略過，讀到清單的每一條，順序和 workflow 相同
-test_release_neutral_reading_skips_comments_and_blank_lines_after_the_list() {
+test_workflow_release_patterns_reading_skips_comments_and_blank_lines_after_the_list() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/spectra/**'
-      - 'README.md'
+    paths:
+      - 'Sources/**'
+      - 'Package.swift'
 
     # 手動觸發
   workflow_dispatch:
 WORKFLOW_EOF
-  read_release_neutral_patterns "$TEST_TMP/workflow.yml" "$TEST_TMP/patterns.txt"
-  assert_file_equals "$TEST_TMP/patterns.txt" "docs/spectra/**\tdocs/spectra/release-neutral-sample.md\nREADME.md\tREADME.md\n"
+  read_workflow_release_patterns "$TEST_TMP/workflow.yml" "$TEST_TMP/patterns.txt"
+  assert_file_equals "$TEST_TMP/patterns.txt" "Sources/**\nPackage.swift\n"
 }
 
 # 讀取規則：清單中間有一行和清單相同縮排的註解，讀取失敗
-test_release_neutral_reading_rejects_an_indented_comment_inside_the_list() {
+test_workflow_release_patterns_reading_rejects_an_indented_comment_inside_the_list() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
-      - 'docs/spectra/**'
-      # 根目錄的說明文件
-      - 'README.md'
+    paths:
+      - 'Sources/**'
+      # 根目錄的檔案
+      - 'Package.swift'
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "# 根目錄的說明文件"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "# 根目錄的檔案"
 }
 
-# 讀取規則：清單中間有一行從行首開始的註解（縮排比 paths-ignore: 淺），讀取失敗，不會在那一行結束清單
-test_release_neutral_reading_rejects_a_comment_at_the_start_of_a_line_inside_the_list() {
+# 讀取規則：清單中間有一行從行首開始的註解（縮排比 paths: 淺），讀取失敗，不會在那一行結束清單
+test_workflow_release_patterns_reading_rejects_a_comment_at_the_start_of_a_line_inside_the_list() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
-      - 'docs/spectra/**'
-#      - 'CLAUDE.md'
-      - 'README.md'
+    paths:
+      - 'Sources/**'
+#      - 'Package.resolved'
+      - 'Package.swift'
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "#      - 'CLAUDE.md'"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "#      - 'Package.resolved'"
 }
 
 # 讀取規則：某一條用雙引號，讀取失敗
-test_release_neutral_reading_rejects_a_double_quoted_pattern() {
+test_workflow_release_patterns_reading_rejects_a_double_quoted_pattern() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
-      - 'docs/spectra/**'
-      - "README.md"
+    paths:
+      - 'Sources/**'
+      - "Package.swift"
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "- \"README.md\""
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "- \"Package.swift\""
 }
 
 # 讀取規則：有一條認不得形狀的 pattern（? 在 GitHub 與 git 的語意不同），讀取失敗
-test_release_neutral_reading_rejects_a_pattern_of_an_unknown_shape() {
+test_workflow_release_patterns_reading_rejects_a_pattern_of_an_unknown_shape() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
-      - 'docs/spectra/**'
-      - 'docs/note?.md'
+    paths:
+      - 'Sources/**'
+      - 'Sources/note?.md'
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "docs/note?.md"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "Sources/note?.md"
 }
 
-# 讀取規則：paths-ignore: 底下一條都沒有，讀取失敗
-test_release_neutral_reading_rejects_an_empty_list() {
+# 讀取規則：paths: 底下一條都沒有，讀取失敗
+test_workflow_release_patterns_reading_rejects_an_empty_list() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
+    paths:
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "讀不到任何一條 pattern"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "讀不到任何一條 pattern"
 }
 
-# 讀取規則：paths-ignore 寫成同一行的清單，找不到整行只有 paths-ignore: 的行，讀取失敗
-test_release_neutral_reading_rejects_a_flow_style_list() {
+# 讀取規則：paths 寫成同一行的清單，找不到整行只有 paths: 的行，讀取失敗
+test_workflow_release_patterns_reading_rejects_a_flow_style_list() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore: ['docs/spectra/**', 'README.md']
+    paths: ['Sources/**', 'Package.swift']
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "整行只有 paths-ignore: 的行"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "整行只有 paths: 的行"
 }
 
 # 讀取規則：以 / 結尾的 pattern，git 把它當成整個資料夾，GitHub 只比對完整的路徑，讀取失敗
-test_release_neutral_reading_rejects_a_pattern_ending_with_a_slash() {
+test_workflow_release_patterns_reading_rejects_a_pattern_ending_with_a_slash() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
-      - 'docs/spectra/'
+    paths:
+      - 'Sources/'
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "認不得形狀的 pattern：docs/spectra/"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "認不得形狀的 pattern：Sources/"
 }
 
-# 讀取規則：含 . 路徑片段的 pattern，git 會正規化成 README.md，GitHub 很可能比對不到，讀取失敗
-test_release_neutral_reading_rejects_a_pattern_with_a_dot_segment() {
+# 讀取規則：含 . 路徑片段的 pattern，git 會正規化成 Package.swift，GitHub 很可能比對不到，讀取失敗
+test_workflow_release_patterns_reading_rejects_a_pattern_with_a_dot_segment() {
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
-      - './README.md'
+    paths:
+      - './Package.swift'
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "認不得形狀的 pattern：./README.md"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "認不得形狀的 pattern：./Package.swift"
 }
 
-# 讀取規則：pattern 在給定的根目錄中是資料夾，git 會排除整個資料夾，讀取失敗並提示改成 <pattern>/**
-test_release_neutral_reading_rejects_a_pattern_that_names_a_directory() {
+# 讀取規則：pattern 在給定的根目錄中是資料夾，git 會算進整個資料夾，讀取失敗並提示改成 <pattern>/**
+test_workflow_release_patterns_reading_rejects_a_pattern_that_names_a_directory() {
   mkdir -p "$TEST_TMP/root/Tests"
   cat >"$TEST_TMP/workflow.yml" <<'WORKFLOW_EOF'
 on:
   push:
-    paths-ignore:
+    paths:
       - 'Tests'
   workflow_dispatch:
 WORKFLOW_EOF
-  assert_release_neutral_reading_fails "$TEST_TMP/workflow.yml" "Tests/**" "$TEST_TMP/root"
+  assert_workflow_reading_fails "$TEST_TMP/workflow.yml" "Tests/**" "$TEST_TMP/root"
 }
 
 # ---------------------------------------------------------------------------
