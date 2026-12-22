@@ -1,3 +1,4 @@
+import com.vanniktech.maven.publish.DeploymentValidation
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinMultiplatform
 import com.vanniktech.maven.publish.SourcesJar
@@ -101,7 +102,8 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
     }
 }
 
-// 發佈到 Maven Central（Central Portal）。憑證與簽章金鑰只從 owner 的 ~/.gradle/gradle.properties 或環境變數讀取
+// 發佈到 Maven Central（Central Portal）。平常由 .github/workflows/kotlin-release.yml 自動執行，見 README「發佈」。
+// 憑證與簽章金鑰只從環境變數（ORG_GRADLE_PROJECT_ 開頭）或 owner 的 ~/.gradle/gradle.properties 讀取
 // （mavenCentralUsername、mavenCentralPassword、signingInMemoryKey、signingInMemoryKeyPassword），repo 裡沒有。
 mavenPublishing {
     // 版號只寫在 gradle.properties 的 VERSION_NAME，plugin 自己讀取並鎖定，這裡不能再傳 version。
@@ -110,7 +112,8 @@ mavenPublishing {
     // Central 要求每個 artifact 都有 javadoc jar，放空的；Android-KMP plugin 不需要指定要發佈的 variant。
     configure(KotlinMultiplatform(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources()))
 
-    publishToMavenCentral()
+    // publishAndReleaseToMavenCentral 等到 Central 回報「已發佈」才成功；plugin 的預設只等到驗證通過。
+    publishToMavenCentral(validateDeployment = DeploymentValidation.PUBLISHED)
     signAllPublications()
 
     pom {
@@ -139,9 +142,12 @@ mavenPublishing {
     }
 }
 
-// 發佈到 Maven Central 之前的檢查。Central 上的版本不能覆蓋也不能刪除，所以只從「乾淨、等於 origin 的 main、
-// 版號還沒有 tag」的 commit 發佈，並在同一次執行先跑完 check。只檢查發佈到 Central 的 task；publishToMavenLocal 不檢查。
-// 遠端的 main 與 tag 以 git ls-remote 直接問 origin，不依賴本機有沒有先 fetch。
+// 發佈到 Maven Central 之前的檢查。Central 上的版本不能覆蓋也不能刪除，所以只從「乾淨、在 origin 的 main 的歷史中、
+// origin 上的 kmp-<版號> tag 指向它」的 commit 發佈，並在同一次執行先跑完 check。只檢查發佈到 Central 的 task；
+// publishToMavenLocal 不檢查。
+// 先推送 tag 再上傳：上傳失敗時，tag 記住要發佈的是哪個 commit，之後從同一個 commit 接續。那時 main 可能已經有別的
+// commit，所以不要求 HEAD 是 main 最新的 commit。
+// main 與 tag 都直接問 origin（git fetch、git ls-remote），不看本機的 tag 與 remote-tracking branch。
 // 版號以 commit 裡的 gradle.properties 為準：-PVERSION_NAME、ORG_GRADLE_PROJECT_VERSION_NAME 或 ~/.gradle/gradle.properties
 // 都能蓋過檔案的值，發佈 plugin 讀的是蓋過之後的值，所以兩者不同時不發佈。
 // 本專案關閉 configuration cache（gradle.properties），這個 task 在執行階段讀 script 的值與 git，不相容 configuration cache。
@@ -179,12 +185,17 @@ val checkReleaseState = tasks.register("checkReleaseState") {
             if (git("status", "--porcelain", "--untracked-files=all").isNotEmpty()) {
                 add("工作目錄有沒有提交的修改或沒有追蹤的檔案")
             }
-            val remoteMain = git("ls-remote", "origin", "refs/heads/main").substringBefore('\t')
-            if (git("rev-parse", "HEAD") != remoteMain) {
-                add("HEAD 不是 origin 上 main 最新的 commit（${remoteMain.ifEmpty { "查不到" }}）")
+            git("fetch", "--quiet", "origin", "refs/heads/main")
+            if (git("rev-list", "--count", "FETCH_HEAD..HEAD") != "0") {
+                add("HEAD 不在 origin 的 main 的歷史中")
             }
-            if (git("tag", "--list", tag).isNotEmpty() || git("ls-remote", "--tags", "origin", "refs/tags/$tag").isNotEmpty()) {
-                add("tag $tag 已經存在：這個版號發佈過了，先在 gradle.properties 升版號")
+            // annotated tag 另有一行 refs/tags/<tag>^{}，是它指向的 commit；lightweight tag 只有一行，本身就是 commit
+            val remoteTag = git("ls-remote", "origin", "refs/tags/$tag", "refs/tags/$tag^{}").lines().filter { it.isNotEmpty() }
+            val taggedCommit = (remoteTag.find { it.endsWith("^{}") } ?: remoteTag.firstOrNull())?.substringBefore('\t')
+            if (taggedCommit == null) {
+                add("origin 上沒有 tag $tag：先把它推送到要發佈的 commit")
+            } else if (taggedCommit != git("rev-parse", "HEAD")) {
+                add("origin 上的 tag $tag 不是指向 HEAD，而是 $taggedCommit")
             }
         }
         if (problems.isNotEmpty()) {
