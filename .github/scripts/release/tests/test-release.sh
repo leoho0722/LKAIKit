@@ -36,21 +36,9 @@
 RELEASE_SCRIPT="$RELEASE_DIR/release.sh"
 VERSION_FILE_PATH="Sources/LKAICore/LKAIKitInfo.swift"
 
-# set_var 用的「沒有設定」：run-tests.sh 在每個測試開始前已經清掉相關變數，這個值表示維持沒有設定
-NOT_SET="<not set>"
-
 # ---------------------------------------------------------------------------
 # 工具
 # ---------------------------------------------------------------------------
-
-# set_var <名稱> <值>：值是 NOT_SET 時 unset 這個變數，否則 export（空字串也是一個值）
-set_var() {
-  if [ "$2" = "$NOT_SET" ]; then
-    unset "$1"
-  else
-    export "$1=$2"
-  fi
-}
 
 # set_provider_variables <PROVIDER> <MODEL> <DEFAULT_PROVIDER> <DEFAULT_MODEL>：依序設定四個變數
 set_provider_variables() {
@@ -63,74 +51,6 @@ set_provider_variables() {
 # run_release：在暫存 repo 的根目錄執行 release.sh，結果同 run_cmd
 run_release() {
   run_script "$RELEASE_SCRIPT"
-}
-
-# assert_has_line <檔案> <完整的一行> [<說明>]：檔案裡有一行逐字等於它
-assert_has_line() {
-  if ! grep -x -F -q -- "$2" "$1" 2>/dev/null; then
-    fail "${3:-檔案裡沒有這一行}：$2" "檔案（cat -v）：$(show_file "$1")"
-  fi
-}
-
-# assert_lacks_line <檔案> <完整的一行> [<說明>]：檔案裡沒有逐字等於它的一行
-assert_lacks_line() {
-  if grep -x -F -q -- "$2" "$1" 2>/dev/null; then
-    fail "${3:-檔案裡不該有這一行}：$2" "檔案（cat -v）：$(show_file "$1")"
-  fi
-}
-
-# call_count <假指令的記錄行>：calls.log 裡逐字等於這一行的行數；沒有 calls.log 時是 0
-call_count() {
-  if [ ! -f "$FAKE_LOG_DIR/calls.log" ]; then
-    echo 0
-    return
-  fi
-  grep -c -x -F -- "$1" "$FAKE_LOG_DIR/calls.log"
-}
-
-# lkai_request_count：送出幾次 AI 請求（升級等級加 Release Notes）
-lkai_request_count() {
-  echo $(($(call_count "lkai bump-level") + $(call_count "lkai release-notes")))
-}
-
-# assert_no_lkai_request：一次 AI 請求都沒有送
-assert_no_lkai_request() {
-  assert_equals "0" "$(lkai_request_count)" "不該送出任何 AI 請求"
-}
-
-# assert_no_release_created：假的 gh 沒有收到 release create
-assert_no_release_created() {
-  local count=0
-  if [ -f "$FAKE_LOG_DIR/calls.log" ]; then
-    count="$(grep -c '^gh release-create' "$FAKE_LOG_DIR/calls.log")"
-  fi
-  assert_equals "0" "$count" "不該建立任何 Release"
-}
-
-# snapshot_repo_state：記下暫存 repo 與 origin 目前的狀態，assert_repo_untouched 拿來比對
-snapshot_repo_state() {
-  repo_git rev-parse HEAD >"$TEST_TMP/state-head.txt"
-  git ls-remote "$TEST_REMOTE" >"$TEST_TMP/state-remote.txt"
-  repo_git tag --list >"$TEST_TMP/state-tags.txt"
-}
-
-# assert_repo_untouched：和 snapshot_repo_state 當時相比，HEAD、origin 的 main 與 tag、本機的 tag 都沒有改變，
-# 工作目錄是乾淨的（LKAIKitInfo.swift 沒有被修改）
-assert_repo_untouched() {
-  repo_git rev-parse HEAD >"$TEST_TMP/after-head.txt"
-  git ls-remote "$TEST_REMOTE" >"$TEST_TMP/after-remote.txt"
-  repo_git tag --list >"$TEST_TMP/after-tags.txt"
-  assert_files_equal "$TEST_TMP/state-head.txt" "$TEST_TMP/after-head.txt" "HEAD 被改變了"
-  assert_files_equal "$TEST_TMP/state-remote.txt" "$TEST_TMP/after-remote.txt" "origin 的 main 或 tag 被改變了"
-  assert_files_equal "$TEST_TMP/state-tags.txt" "$TEST_TMP/after-tags.txt" "本機的 tag 被改變了"
-  assert_equals "" "$(repo_git status --porcelain)" "工作目錄要是乾淨的"
-}
-
-# assert_files_equal <預期的檔案> <實際的檔案> <說明>：兩個檔案逐 byte 相同
-assert_files_equal() {
-  if ! cmp -s "$1" "$2"; then
-    fail "$3" "預期（cat -v）：$(show_file "$1")" "實際（cat -v）：$(show_file "$2")"
-  fi
 }
 
 # assert_nothing_to_release_report：沒有可發佈的變更時，報告之後有一行「沒有可發佈的變更。」，
@@ -384,7 +304,8 @@ test_release_unknown_provider_is_passed_to_lkai_and_its_rejection_fails_the_run(
 # 之後的維護：
 # - read_release_step_env 和 Release-neutral files 一節的 read_workflow_release_patterns 骨架相同（剛好一行的起點、
 #   依縮排找區塊的結尾、略過空行與註解），規則卻不同（區塊中能不能有註解），所以先各寫一份。出現第三個讀 workflow
-#   的檢查時，再抽出共用的區塊讀取，連同這一節搬到獨立的測試檔。
+#   的檢查時，再抽出共用的區塊讀取，連同這一節搬到獨立的測試檔。test-kotlin-release.sh 的 read_workflow_job
+#   不算：它只取出一整個 job 的文字，不解析清單或 env。
 # - assert_release_step_env 刻意只認原樣傳入的寫法。之後要檢查 LKAI_RELEASE_DRY_RUN 那一行時，改用字面比對，
 #   不要擴充成會求值 && 與 || 的寫法。
 
@@ -679,12 +600,6 @@ WORKFLOW_EOF
 # Release fallback provider
 # ---------------------------------------------------------------------------
 
-# set_fallback_variables <FALLBACK_PROVIDER> <FALLBACK_MODEL>：依序設定兩個 fallback 的變數
-set_fallback_variables() {
-  set_var LKAI_RELEASE_FALLBACK_PROVIDER "$1"
-  set_var LKAI_RELEASE_FALLBACK_MODEL "$2"
-}
-
 # assert_fallback_resolved <FALLBACK_PROVIDER> <FALLBACK_MODEL> <PROVIDER> <MODEL> <預期的 fallback 供應商>
 # <預期的 fallback 模型> <預期的警告行數>：<PROVIDER> 與 <MODEL> 是 LKAI_RELEASE_PROVIDER 與 LKAI_RELEASE_MODEL
 # 要設定的值（兩個都是 NOT_SET 時，主要的組合是 anthropic / claude-opus-5-5）。
@@ -880,37 +795,6 @@ assert_nth_line_outside_stop_commands() {
   if [ "$state" != "outside" ]; then
     fail "第 $3 個「$2」（第 ${number} 行）不該在 ::stop-commands::<token> 與 ::<token>:: 之間" "實際的位置：${state}" \
       "檔案（cat -v）：$(show_file "$1")"
-  fi
-}
-
-# args_without_provider_and_model <引數檔>：引數檔（一行一個引數）去掉 --provider 與 --model 後面各一行（值）之後的內容，
-# 旗標本身留著。同一個請求以主要供應商與以 fallback 各送一次時，只有這兩個值不同，其餘要相同
-args_without_provider_and_model() {
-  awk '{ if (skip) { skip = 0; next } print; if ($0 == "--provider" || $0 == "--model") { skip = 1 } }' "$1"
-}
-
-# assert_retried_with_the_fallback <種類>：<種類>（bump-level 或 release-notes）的請求剛好送了兩次（沒有第三次）：
-# 第一次是 anthropic / claude-opus-5-5，第二次是 codex / gpt-6.2-astra；除了這兩個值，兩次的引數相同
-# （--prompt-file 是同一個檔、--timeout 180，Release Notes 另有 --max-output-tokens 8192），兩次收到的 prompt 也相同
-assert_retried_with_the_fallback() {
-  local first_args="$FAKE_LOG_DIR/lkai-$1-1.args" second_args="$FAKE_LOG_DIR/lkai-$1-2.args"
-  assert_equals "2" "$(call_count "lkai $1")" "$1 的請求要送兩次，不多也不少"
-  if [ -e "$FAKE_LOG_DIR/lkai-$1-3.args" ]; then
-    fail "$1 的請求不該有第三次"
-  fi
-  assert_equals "anthropic" "$(args_after_flag "$first_args" "--provider" 1)" "第一次的 --provider"
-  assert_equals "claude-opus-5-5" "$(args_after_flag "$first_args" "--model" 1)" "第一次的 --model"
-  assert_equals "codex" "$(args_after_flag "$second_args" "--provider" 1)" "第二次的 --provider"
-  assert_equals "gpt-6.2-astra" "$(args_after_flag "$second_args" "--model" 1)" "第二次的 --model"
-  assert_equals "$(args_without_provider_and_model "$first_args")" "$(args_without_provider_and_model "$second_args")" \
-    "除了 --provider 與 --model 的值，兩次的引數要相同"
-  assert_files_equal "$FAKE_LOG_DIR/lkai-$1-1.prompt" "$FAKE_LOG_DIR/lkai-$1-2.prompt" "兩次收到的 prompt 要相同"
-  assert_has_line "$second_args" "--prompt-file" "第二次要帶 --prompt-file（沒有這一行，上面的比較沒有意義）"
-  assert_equals "180" "$(args_after_flag "$second_args" "--timeout" 1)" "第二次的 --timeout"
-  if [ "$1" = "release-notes" ]; then
-    assert_equals "8192" "$(args_after_flag "$second_args" "--max-output-tokens" 1)" "第二次的 --max-output-tokens"
-  else
-    assert_lacks_line "$second_args" "--max-output-tokens" "升級等級用預設的輸出上限"
   fi
 }
 
@@ -1366,14 +1250,6 @@ test_release_fallback_never_writes_the_credentials_anywhere() {
 # Release plan
 # ---------------------------------------------------------------------------
 
-# assert_plan <計畫> <上一版的那一行的值> <新版號>：報告的計畫、上一版與新版號三行。
-# 上一版沒有時寫「（無）」。
-assert_plan() {
-  assert_has_line "$TEST_STDOUT" "計畫：$1"
-  assert_has_line "$TEST_STDOUT" "上一版：$2"
-  assert_has_line "$TEST_STDOUT" "新版號：$3"
-}
-
 # assert_plan_rejected <訊息要含有的最高 tag>：以 1 結束，訊息寫出最高的 tag，沒有送出 AI 請求，
 # 報告的失敗步驟是「讀取版號」，沒有任何改變
 assert_plan_rejected() {
@@ -1575,144 +1451,6 @@ test_release_plan_reads_the_version_at_head_not_the_working_tree() {
 # ---------------------------------------------------------------------------
 # Release-neutral files
 # ---------------------------------------------------------------------------
-
-# has_glob_character <文字>：文字含有 * ? + [ ] ! 其中一個字元時回傳 0。
-# 這些字元在 GitHub 的 paths 與 git 的 :(glob) pathspec 中語意不同或沒有查證（見 docs/releasing.md 5.2），
-# 含有它們的 pattern 不能照抄到 release.sh。
-has_glob_character() {
-  case "$1" in
-    *'*'* | *'?'* | *'+'* | *'['* | *']'* | *'!'*) return 0 ;;
-  esac
-  return 1
-}
-
-# is_plain_path <文字>：不是空字串、不以 / 開頭或結尾、不含 //、沒有 . 或 .. 的路徑片段時回傳 0。
-# 以 / 結尾的路徑 git 當成整個資料夾，./README.md 這類寫法 git 會正規化，GitHub 的 pattern 卻要比對完整的路徑，
-# 兩邊的結果不同（見 docs/releasing.md 5.2）。
-is_plain_path() {
-  case "$1" in
-    '' | /* | */ | *//*) return 1 ;;
-  esac
-  case "/$1/" in
-    */./* | */../*) return 1 ;;
-  esac
-  return 0
-}
-
-# read_workflow_release_patterns <workflow 檔案> <輸出檔> [<repo 根目錄>]：讀出 workflow 的 paths，每一條
-# pattern 在輸出檔寫一行，順序和 workflow 相同。
-# - 起點：整行只有 paths:（前面只有空白）的那一行，必須剛好一行；寫成同一行的清單（paths: [...]）
-#   找不到這一行，讀取失敗。
-# - 區塊：起點之後，到第一個縮排不比起點深、而且不是註解的非空白行為止。YAML 的註解可以是任何縮排，不會結束
-#   清單，所以找結尾時略過註解行；區塊結尾的空白行與註解行（例如下一個 key 上方的說明）略過。
-# - 區塊內其餘每一行都必須是 - '<pattern>'：任何縮排的註解、空行、雙引號或沒有引號的寫法都讓讀取失敗，
-#   不會只讀到前面幾條而默默少檢查。
-# - pattern 的形狀：檔案的完整路徑（is_plain_path，而且不含 * ? + [ ] !），或以 /** 結尾、前段是這樣的路徑；
-#   其他形狀讓讀取失敗。
-# - 有給 repo 根目錄時，檔案路徑的 pattern 在根目錄中是資料夾的話讀取失敗：資料夾要寫成 <資料夾>/**。
-# - 一條都讀不到時失敗。
-# 失敗時以 fail 結束，所以要直接在測試函式中呼叫，不放在 $(...) 或管線中（見 helpers.sh 開頭）；
-# 迴圈只用 bash 的內建指令，以 < 重導檔案餵入。
-read_workflow_release_patterns() {
-  local workflow="$1" output="$2" root="${3:-}"
-  local header_re='^[[:space:]]*paths:[[:space:]]*$'
-  local item_re="^[[:space:]]*- '([^']+)'[[:space:]]*$"
-  local header_count line leading indent header_indent=-1 pattern prefix
-  local pending_line="" pending_number=0 line_number=0 count=0
-
-  header_count="$(grep -c -E "$header_re" "$workflow" 2>/dev/null)"
-  if [ "$header_count" != "1" ]; then
-    fail "找不到剛好一行整行只有 paths: 的行：$workflow" \
-      "符合的行數：${header_count:-0}" \
-      "paths 要寫成區塊形式的清單，每一條一行 - '<pattern>'，測試才讀得到每一條"
-  fi
-
-  : >"$output" || fail "無法寫入：$output"
-  while IFS= read -r line || [ -n "$line" ]; do
-    line_number=$((line_number + 1))
-    leading="${line%%[![:space:]]*}"
-    if [ "$header_indent" -lt 0 ]; then
-      if [[ $line =~ $header_re ]]; then
-        header_indent=${#leading}
-      fi
-      continue
-    fi
-    # 空白行與註解行先記下來：之後還有清單的項目時，它們在清單中間，讀取失敗；之後是區塊的結尾時略過
-    case "$line" in
-      "$leading" | "$leading#"*)
-        if [ "$pending_number" -eq 0 ]; then
-          pending_line="$line"
-          pending_number=$line_number
-        fi
-        continue
-        ;;
-    esac
-    indent=${#leading}
-    if [ "$indent" -le "$header_indent" ]; then
-      break
-    fi
-    if [ "$pending_number" -ne 0 ]; then
-      fail "paths 的清單中間有空行或註解（第 ${pending_number} 行），清單中不放註解與空行，說明寫在檔案開頭" \
-        "那一行：$pending_line"
-    fi
-    if [[ ! $line =~ $item_re ]]; then
-      fail "paths 的清單中有認不得的行（第 ${line_number} 行），每一條都要寫成 - '<pattern>'" \
-        "那一行：$line"
-    fi
-    pattern="${BASH_REMATCH[1]}"
-    prefix="${pattern%'/**'}"
-    if has_glob_character "$prefix" || ! is_plain_path "$prefix"; then
-      fail "paths 有這個測試認不得形狀的 pattern：$pattern" \
-        "只有兩種形狀可以照抄到 release.sh 的 release_relevant_patterns：檔案的完整路徑（不以 / 開頭或結尾，不含 // 與 . 或 .. 的路徑片段，也不含 * ? + [ ] !），以及 <資料夾>/**（前段是這樣的路徑）；資料夾要寫成 <資料夾>/**" \
-        "其他形狀要先確認 GitHub 與 git 的語意、換算 release.sh 的寫法，再擴充這個測試（見 docs/releasing.md 5.2）"
-    fi
-    if [ -n "$root" ] && [ "$prefix" = "$pattern" ] && [ -d "$root/$pattern" ]; then
-      fail "paths 的 ${pattern} 在 repo 中是資料夾，要寫成 ${pattern}/**" \
-        "git 把資料夾名稱當成整個資料夾，GitHub 的 pattern 只比對名稱相同的檔案，兩邊的結果不同（見 docs/releasing.md 5.2）"
-    fi
-    printf '%s\n' "$pattern" >>"$output" || fail "無法寫入：$output"
-    count=$((count + 1))
-  done <"$workflow"
-
-  if [ "$count" -eq 0 ]; then
-    fail "paths 底下讀不到任何一條 pattern：$workflow" \
-      "清單的項目要比 paths: 縮排更深，每一條一行 - '<pattern>'；項目和 paths: 同一層縮排時也讀不到"
-  fi
-}
-
-# read_script_release_patterns <release.sh> <輸出檔>：讀出 release.sh 的 release_relevant_patterns，每一條 pattern 在
-# 輸出檔寫一行，順序和 script 相同。陣列必須寫成一行一條的 '<pattern>'，中間不放註解與空行；找不到剛好一個陣列、
-# 有認不得的行，或一條都讀不到時失敗。和 read_workflow_release_patterns 一樣要直接在測試函式中呼叫。
-read_script_release_patterns() {
-  local script="$1" output="$2"
-  local item_re="^  '([^']+)'$"
-  local header_count line inside="" count=0
-
-  header_count="$(grep -c -x -F 'release_relevant_patterns=(' "$script" 2>/dev/null)"
-  if [ "$header_count" != "1" ]; then
-    fail "找不到剛好一行 release_relevant_patterns=( ：$script" "符合的行數：${header_count:-0}"
-  fi
-  : >"$output" || fail "無法寫入：$output"
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [ -z "$inside" ]; then
-      if [ "$line" = 'release_relevant_patterns=(' ]; then
-        inside="true"
-      fi
-      continue
-    fi
-    if [ "$line" = ')' ]; then
-      break
-    fi
-    if [[ ! $line =~ $item_re ]]; then
-      fail "release_relevant_patterns 中有認不得的行，每一條都要寫成兩個空格加 '<pattern>'" "那一行：$line"
-    fi
-    printf '%s\n' "${BASH_REMATCH[1]}" >>"$output" || fail "無法寫入：$output"
-    count=$((count + 1))
-  done <"$script"
-  if [ "$count" -eq 0 ]; then
-    fail "release_relevant_patterns 讀不到任何一條 pattern：$script"
-  fi
-}
 
 # assert_workflow_reading_fails <workflow 檔案> <訊息要含有的片段> [<repo 根目錄>]：在 subshell 中讀取，
 # 讀取要以非 0 結束，stderr 要含有片段；有給根目錄時一併交給讀取函式
@@ -2192,74 +1930,6 @@ test_release_invokes_lkai_with_the_documented_arguments() {
 # 報告與 AI 文字：報告只印一次、dry run、job summary、AI 文字的保護、API 金鑰
 # ---------------------------------------------------------------------------
 
-# use_step_summary：建立 GITHUB_STEP_SUMMARY 指向的暫存檔（先放一行「已有的內容」，附加時不能蓋掉它）
-use_step_summary() {
-  SUMMARY_FILE="$TEST_TMP/step-summary.md"
-  printf '已有的內容\n' >"$SUMMARY_FILE"
-  export GITHUB_STEP_SUMMARY="$SUMMARY_FILE"
-}
-
-# line_number <檔案> <完整的一行>：這一行第一次出現的行號；沒有這一行時什麼都不印
-line_number() {
-  grep -n -x -F -- "$2" "$1" 2>/dev/null | head -n 1 | cut -d: -f1
-}
-
-# assert_line_before <檔案> <行 a> <行 b>：兩行都在檔案裡，而且 a 在 b 之前
-assert_line_before() {
-  local a_number b_number
-  a_number="$(line_number "$1" "$2")"
-  b_number="$(line_number "$1" "$3")"
-  if [ -z "$a_number" ] || [ -z "$b_number" ] || [ "$a_number" -ge "$b_number" ]; then
-    fail "要先有「$2」，再有「$3」" "「$2」的行號：${a_number:-沒有}" "「$3」的行號：${b_number:-沒有}" \
-      "檔案（cat -v）：$(show_file "$1")"
-  fi
-}
-
-# assert_line_count <檔案> <完整的一行> <預期的次數>：這一行在檔案裡出現幾次
-assert_line_count() {
-  local count
-  count="$(grep -c -x -F -- "$2" "$1" 2>/dev/null)"
-  assert_equals "$3" "$count" "「$2」出現的次數"
-}
-
-# assert_wrapped_in_stop_commands <檔案> <被保護的那一行>：檔案裡有一行 ::stop-commands::<token>，
-# token 是至少 32 個十六進位字元，之後有一行 ::<token>::，而被保護的那一行在這兩行之間（同一個檔案，也就是同一個流）
-assert_wrapped_in_stop_commands() {
-  local file="$1" text="$2" start_number token end_number text_number
-  start_number="$(grep -n '^::stop-commands::' "$file" | head -n 1 | cut -d: -f1)"
-  if [ -z "$start_number" ]; then
-    fail "沒有 ::stop-commands::<token> 那一行" "檔案（cat -v）：$(show_file "$file")"
-  fi
-  token="$(sed -n "${start_number}p" "$file" | sed 's/^::stop-commands:://')"
-  if ! printf '%s\n' "$token" | grep -q -E '^[0-9a-fA-F]{32,}$'; then
-    fail "token 要是至少 32 個十六進位字元" "token（cat -v）：$(printf '%s' "$token" | cat -v)"
-  fi
-  end_number="$(line_number "$file" "::${token}::")"
-  text_number="$(line_number "$file" "$text")"
-  if [ -z "$end_number" ]; then
-    fail "沒有對應的 ::<token>:: 那一行" "token：${token}" "檔案（cat -v）：$(show_file "$file")"
-  fi
-  if [ -z "$text_number" ]; then
-    fail "沒有被保護的那一行：$text" "檔案（cat -v）：$(show_file "$file")"
-  fi
-  if [ "$start_number" -ge "$text_number" ] || [ "$text_number" -ge "$end_number" ]; then
-    fail "「${text}」要在 ::stop-commands::<token> 與 ::<token>:: 之間" \
-      "::stop-commands:: 的行號：${start_number}" "「${text}」的行號：${text_number}" "::<token>:: 的行號：${end_number}" \
-      "檔案（cat -v）：$(show_file "$file")"
-  fi
-}
-
-# assert_has_no_credential <檔案> <憑證的值>：檔案存在而且不含這個值（API 金鑰或 Codex 的 access token）。
-# 檔案不存在也失敗（不能因為讀不到而算通過）；失敗訊息只寫檔案名稱，不印出憑證的值
-assert_has_no_credential() {
-  if [ ! -f "$1" ]; then
-    fail "檔案不存在，無法檢查有沒有憑證：$1"
-  fi
-  if grep -F -q -- "$2" "$1"; then
-    fail "檔案含有憑證：$1"
-  fi
-}
-
 # ---------------------------------------------------------------------------
 # Dry run
 # ---------------------------------------------------------------------------
@@ -2506,24 +2176,6 @@ test_release_never_writes_the_api_key_anywhere() {
 #   - 照原樣發佈：沒有新的 commit，tag 在 HEAD，只推 tag，再建立 Release。
 #   - 目前版號的 tag 沒有 Release 時先補建（Release repair），再照常判斷之後的計畫。
 
-BOT_IDENTITY="github-actions[bot]|41898282+github-actions[bot]@users.noreply.github.com"
-
-# release_mode：正式發版
-release_mode() {
-  export GITHUB_ACTIONS=true
-  export LKAI_RELEASE_DRY_RUN=false
-}
-
-# remote_git <git 的引數>...：對 origin（bare repo）執行 git
-remote_git() {
-  git -C "$TEST_REMOTE" "$@"
-}
-
-# remote_tag_commit <tag>：remote 的 tag 指向的 commit；沒有這個 tag 時什麼都不印
-remote_tag_commit() {
-  remote_git rev-parse --verify --quiet "refs/tags/$1^{commit}"
-}
-
 # build_repair_repo：版號 0.1.1 的 tag 還沒有 Release（建立 Release 失敗之後的狀態）。
 # tag 0.1.0（有 Release）之後一個改 Sources/ 的 commit，再一個把版號改成 0.1.1 的 commit，tag 0.1.1 在 HEAD、沒有 Release。
 # 還沒有推上 origin 與記下狀態，呼叫端可以再加 commit，最後呼叫 finish_fixture。
@@ -2533,23 +2185,6 @@ build_repair_repo() {
   commit_change "feat: 0.1.1 的功能" "Sources/LKAICore/Feature.swift"
   commit_version 0.1.1
   make_version_tag 0.1.1 no-release
-}
-
-# arg_after <引數檔> <旗標>：假指令記錄的引數檔（一行一個引數）裡，跟在這個旗標後面的那一個引數
-arg_after() {
-  awk -v flag="$2" 'previous == flag { print; exit } { previous = $0 }' "$1"
-}
-
-# assert_calls_in_order <記錄行>...：calls.log 依序出現這些行（中間可以有別的呼叫）
-assert_calls_in_order() {
-  local previous_line=0 expected offset
-  for expected in "$@"; do
-    offset="$(tail -n +$((previous_line + 1)) "$FAKE_LOG_DIR/calls.log" | grep -n -x -F -m 1 -- "$expected" | cut -d: -f1)"
-    if [ -z "$offset" ]; then
-      fail "calls.log 沒有依序出現「${expected}」（要在第 ${previous_line} 行之後）" "calls.log（cat -v）：$(show_file "$FAKE_LOG_DIR/calls.log")"
-    fi
-    previous_line=$((previous_line + offset))
-  done
 }
 
 # assert_release_record <tag>：假的 gh 有為這個 tag 建立 Release，標題是 tag 本身；
@@ -3041,17 +2676,6 @@ assert_lkai_stderr_is_plain() {
   assert_has_line "$TEST_STDERR" "::add-mask::x" "要保留 lkai 的 stderr"
   assert_equals "0" "$(grep -c '^::stop-commands::' "$TEST_STDERR")" "不該有 ::stop-commands:: 那一行"
   assert_equals "0" "$(grep -c -E '^::[0-9a-fA-F]{32,}::$' "$TEST_STDERR")" "不該有 ::<token>:: 那一行"
-}
-
-# args_after_flag <引數檔> <旗標> <行數>：引數檔（一行一個引數）裡，旗標後面的幾行，以 | 接起來。
-# 引數裡有 LF 時，一個引數會佔多行，所以要看幾行
-args_after_flag() {
-  local number
-  number="$(line_number "$1" "$2")"
-  if [ -z "$number" ]; then
-    fail "引數檔裡沒有 $2：$1" "檔案（cat -v）：$(show_file "$1")"
-  fi
-  sed -n "$((number + 1)),$((number + $3))p" "$1" | paste -s -d '|' -
 }
 
 # GITHUB_ACTIONS 是 true，升級等級的請求以 1 結束，stderr 是多行、含 ::add-mask::x：lkai 的 stderr 是 AI 寫的文字

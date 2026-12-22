@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 測試用的假 gh（design「發版 script 以假的 lkai、gh、swift 與暫存 git repo 測試」的「假的指令」）。
-# 只支援下面兩個指令，其他指令以 2 結束。
+# 只支援下面三個指令，其他指令以 2 結束。
 #
 # - gh release list … --json tagName --jq '.[].tagName'：逐行印出 FAKE_LOG_DIR/releases 內有 Release 紀錄的
 #   tag。必須帶 --json tagName 與 --jq '.[].tagName'：真的 gh 少了它們印的是表格，script 讀不到 tag 名稱。
@@ -8,11 +8,14 @@
 #   - 沒有 --verify-tag 時失敗（真的 gh 會自己建立 tag，spec 要求用 --verify-tag 確認 tag 已在 remote）。
 #   - remote 沒有這個 tag 時失敗；這個 tag 已經有 Release 紀錄時失敗（和真的 gh 一樣）。
 #   - 成功時寫下 FAKE_LOG_DIR/releases/<tag>/ 的 Release 紀錄（title、notes），並印出一行假的網址。
+# - gh workflow run <workflow 檔名> --ref <branch>：只記錄。沒有帶 --ref 時失敗（真的 gh 會用預設的 branch，
+#   script 要明確指定）。
 #
 # 環境變數（都只由測試設定；假指令不讀、也不記錄其他環境變數，特別是 GH_TOKEN）：
 #   FAKE_LOG_DIR         必要：記錄的資料夾，見 fake-common.sh
 #   FAKE_GH_LIST_EXIT    gh release list 的退出碼，預設 0；不是 0 時以它結束，不印 tag
 #   FAKE_GH_CREATE_EXIT  gh release create 的退出碼，預設 0；不是 0 時失敗，不寫 Release 紀錄
+#   FAKE_GH_WORKFLOW_EXIT  gh workflow run 的退出碼，預設 0
 #   LKAI_RELEASE_REMOTE  檢查 tag 用的 remote，預設 origin（和 release.sh 用同一個變數）
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
@@ -130,5 +133,21 @@ if [ "${1:-}" = "release" ] && [ "${2:-}" = "create" ]; then
   exit 0
 fi
 
-echo "測試用的 gh 只支援 release list 與 release create" >&2
+if [ "${1:-}" = "workflow" ] && [ "${2:-}" = "run" ]; then
+  shift 2
+  index="$(fake_next_index gh-workflow-run)"
+  fake_write_args_file "$FAKE_LOG_DIR/gh-workflow-run-$index.args" "$@"
+  fake_log_call "gh workflow-run ${1:-}"
+  if [ "${2:-}" != "--ref" ] || [ -z "${3:-}" ]; then
+    echo "測試用的 gh：workflow run 要帶 --ref <branch>" >&2
+    exit 2
+  fi
+  if [ "${FAKE_GH_WORKFLOW_EXIT:-0}" != "0" ]; then
+    echo "測試用的 gh：workflow run 失敗" >&2
+    exit "$FAKE_GH_WORKFLOW_EXIT"
+  fi
+  exit 0
+fi
+
+echo "測試用的 gh 只支援 release list、release create 與 workflow run" >&2
 exit 2

@@ -2,13 +2,16 @@
 # package-version.sh get <file>
 # package-version.sh set <file> <version>
 #
-# 讀寫 LKAIKitInfo.swift 裡 public static let version: String = "<版號>" 宣告的版號。
+# 讀寫一個檔案裡宣告的版號。宣告的寫法依檔名決定：
+#
+# - gradle.properties（Kotlin 版的 kotlin/gradle.properties）：從行首開始的 VERSION_NAME=<任何值>，等號前後沒有空格。
+# - 其他檔案（Swift 版的 LKAIKitInfo.swift）：整行只有（前後可以有空白）
+#   public static let version: String = "<任何值>"。
 #
 # - get <file>：印出宣告的版號加 LF，退出碼 0。
 # - set <file> <version>：把宣告的值換成 <version>，寫到同一個資料夾的暫存檔再 mv，檔案的權限不變。
-# - get 與 set 以同一個規則定位宣告：整行只有（前後可以有空白）
-#   public static let version: String = "<任何值>"，而且整個檔案剛好一行才算找到。
-#   所以 /// 註解裡提到這個寫法的文字不會被當成宣告。
+# - get 與 set 以同一個規則定位宣告，而且整個檔案剛好一行才算找到。
+#   所以 /// 或 # 註解裡提到這個寫法的文字不會被當成宣告。
 # - 版號要符合 MAJOR.MINOR.PATCH：三段非負整數，除了 0 本身，每一段都不可以有前導的 0。
 #   get 找到之後，檢查值的格式；set 在做任何事之前，先檢查 <version> 的格式，
 #   通過之後才會放進替換，所以替換文字裡不會有 sed 有特殊意義的字元。
@@ -21,8 +24,24 @@
 
 version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 
-# 宣告那一行的樣式：grep -E 與 sed 都能用（只用 [ ]、*、^、$ 與字元類別）
-declaration_pattern='^[[:space:]]*public static let version: String = "[^"]*"[[:space:]]*$'
+# 宣告那一行的樣式與訊息裡的寫法，由 select_declaration 依檔名設定。樣式是 grep 與 sed 都能用的 BRE，
+# 剛好三個群組：值的前面、值、值的後面
+declaration_pattern=""
+declaration_example=""
+
+# select_declaration <檔案>：依檔名決定宣告的寫法。只以呼叫端給的檔案決定一次：set 的暫存檔名稱不同，但寫法相同
+select_declaration() {
+  case "$(basename "$1")" in
+    gradle.properties)
+      declaration_pattern='^\(VERSION_NAME=\)\(.*\)\([[:space:]]*\)$'
+      declaration_example='VERSION_NAME=…'
+      ;;
+    *)
+      declaration_pattern='^\([[:space:]]*public static let version: String = "\)\([^"]*\)\("[[:space:]]*\)$'
+      declaration_example='public static let version: String = "…"'
+      ;;
+  esac
+}
 
 # set 建立的暫存檔；任何結束的路徑都要刪掉它
 temp_file=""
@@ -68,11 +87,11 @@ locate_declaration() {
   if [ ! -r "$file" ]; then
     fail "讀不到檔案：$(printable "$file")"
   fi
-  count="$(grep -c -E -- "$declaration_pattern" "$file")"
+  count="$(grep -c -- "$declaration_pattern" "$file")"
   if [ "$count" != "1" ]; then
-    fail "在 $(printable "$file") 找到 $count 行版號的宣告，必須剛好一行（public static let version: String = \"…\"）"
+    fail "在 $(printable "$file") 找到 $count 行版號的宣告，必須剛好一行（${declaration_example}）"
   fi
-  declared_version="$(sed -n 's/^[[:space:]]*public static let version: String = "\([^"]*\)"[[:space:]]*$/\1/p' "$file")"
+  declared_version="$(sed -n "s/$declaration_pattern/\\2/p" "$file")"
 }
 
 # check_version_format <版號> <說明>：版號不符合 MAJOR.MINOR.PATCH 的格式時失敗
@@ -86,6 +105,7 @@ command_get() {
   if [ "$#" -ne 1 ]; then
     usage
   fi
+  select_declaration "$1"
   locate_declaration "$1"
   check_version_format "$declared_version" "宣告的版號"
   printf '%s\n' "$declared_version"
@@ -97,6 +117,7 @@ command_set() {
   fi
   local file="$1" version="$2" directory base
   check_version_format "$version" "要設定的版號"
+  select_declaration "$file"
   locate_declaration "$file"
 
   # 暫存檔放在同一個資料夾，mv 才是同一個檔案系統內的取代；先複製原檔的權限，再寫入內容
@@ -107,7 +128,7 @@ command_set() {
   # 原檔是唯讀時，暫存檔也跟著唯讀、寫不進去；mv 取代檔案只需要資料夾可寫，所以讓暫存檔可以寫入
   chmod u+w "$temp_file" || fail "無法準備暫存檔"
   # $version 已經通過格式檢查，只有數字與句點，放進替換是安全的
-  sed 's/^\([[:space:]]*public static let version: String = \)"[^"]*"\([[:space:]]*\)$/\1"'"$version"'"\2/' "$file" >"$temp_file" ||
+  sed "s/$declaration_pattern/\\1$version\\3/" "$file" >"$temp_file" ||
     fail "無法寫入暫存檔"
 
   # 取代之前，確認暫存檔裡剛好一行宣告，而且值是要設定的版號
