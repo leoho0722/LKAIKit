@@ -2,7 +2,7 @@
 
 ### Requirement: Release-neutral files
 
-A release-neutral file is a file whose path from the repository root is under `docs/spectra/` or under `kotlin/`, or is exactly `README.md`, `CLAUDE.md` or `AGENTS.md`. Outside `docs/spectra/` and `kotlin/`, a file with one of those three names in a subdirectory, such as `docs/README.md`, SHALL NOT be release-neutral. The release workflow trigger and the release plan SHALL use this same set: the `paths-ignore` list of `.github/workflows/release.yml` SHALL hold exactly one pattern that matches every file under `docs/spectra/`, exactly one pattern that matches every file under `kotlin/`, exactly one pattern for each of `README.md`, `CLAUDE.md` and `AGENTS.md`, and no other pattern, and for every pattern in that list, `release.sh` SHALL treat a change to a file that matches the pattern as a change to a release-neutral file. `release.sh` SHALL apply the set on every run, including a run started with `workflow_dispatch`, which `paths-ignore` does not filter.
+A release-relevant file is a file whose path from the repository root is under `Sources/`, or is exactly `Package.swift`, `Package.resolved` or `action.yml`: the files that make up the Swift package, the `lkai` command line tool and the setup action. Every other file is release-neutral, including every file under `kotlin/`, which belongs to the Kotlin edition with its own version and its own release, every file under `.github/`, `docs/` and `Tests/`, and a file outside `Sources/` that is named `Package.swift`, `Package.resolved` or `action.yml` but is not at the repository root. The release workflow trigger and the release plan SHALL use this same set: the `paths` list of `.github/workflows/release.yml` and the list of release-relevant patterns in `release.sh` SHALL hold the same patterns, which are exactly one pattern that matches every file under `Sources/`, exactly one pattern for each of `Package.swift`, `Package.resolved` and `action.yml`, and no other pattern. `release.sh` SHALL apply the set on every run, including a run started with `workflow_dispatch`, which the `paths` list does not filter.
 
 #### Scenario: Decide whether a push to main runs the workflow
 
@@ -15,18 +15,19 @@ A release-neutral file is a file whose path from the repository root is under `d
 | Files changed by the push | Workflow runs |
 | ------------------------- | ------------- |
 | `docs/spectra/changes/x/tasks.md` | no |
-| `docs/spectra/changes/x/tasks.md`, `docs/spectra/specs/cli-chat/spec.md` | no |
-| `README.md` | no |
-| `CLAUDE.md`, `AGENTS.md`, `docs/spectra/changes/x/tasks.md` | no |
+| `README.md`, `CLAUDE.md`, `AGENTS.md` | no |
+| `docs/releasing.md` | no |
+| `.github/workflows/release.yml`, `.github/scripts/release/release.sh` | no |
+| `.github/workflows/kotlin.yml` | no |
+| `Tests/LKAICoreTests/LKAIKitInfoTests.swift` | no |
 | `kotlin/gradle.properties` | no |
-| `kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt`, `kotlin/README.md`, `README.md` | no |
+| `kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt`, `kotlin/README.md` | no |
+| `Sources/LKAICore/LKAIKitInfo.swift` | yes |
+| `Package.swift` | yes |
+| `Package.resolved` | yes |
+| `action.yml` | yes |
 | `docs/spectra/specs/cli-chat/spec.md`, `Sources/LKAICore/LKAIKitInfo.swift` | yes |
-| `README.md`, `Sources/LKAICore/LKAIKitInfo.swift` | yes |
 | `kotlin/gradle.properties`, `Sources/LKAICore/LKAIKitInfo.swift` | yes |
-| `docs/README.md` | yes |
-| `docs/adding-a-provider.md` | yes |
-| `.github/workflows/ci.yml` | yes |
-| `.github/workflows/kotlin.yml` | yes |
 
 #### Scenario: Classify the file changed after the tag
 
@@ -40,23 +41,23 @@ A release-neutral file is a file whose path from the repository root is under `d
 | File changed after the tag | Plan |
 | -------------------------- | ---- |
 | `docs/spectra/changes/x/tasks.md` | nothing to release |
-| `docs/spectra/README.md` | nothing to release |
 | `README.md` | nothing to release |
-| `CLAUDE.md` | nothing to release |
-| `AGENTS.md` | nothing to release |
+| `docs/adding-a-provider.md` | nothing to release |
+| `.github/workflows/kotlin.yml` | nothing to release |
+| `Tests/LKAICoreTests/LKAIKitInfoTests.swift` | nothing to release |
 | `kotlin/gradle.properties` | nothing to release |
-| `kotlin/README.md` | nothing to release |
-| `docs/README.md` | version bump |
+| `kotlin/Package.swift` | nothing to release |
 | `Sources/README.md` | version bump |
-| `docs/adding-a-provider.md` | version bump |
+| `Package.swift` | version bump |
+| `Package.resolved` | version bump |
+| `action.yml` | version bump |
 
-#### Scenario: Every pattern the workflow ignores is release-neutral to the script
+#### Scenario: The workflow and the script list the same patterns
 
-- **GIVEN** a pattern in the `paths-ignore` list of `.github/workflows/release.yml`
-- **AND** the current version has a tag that has a release
-- **AND** every commit after the tag changes only files that match patterns in that list, and the last of those commits changes a file that matches the given pattern
-- **WHEN** `release.sh` chooses the plan
-- **THEN** the plan is nothing to release
+- **GIVEN** the `paths` list of `.github/workflows/release.yml`
+- **AND** the list of release-relevant patterns in `release.sh`
+- **WHEN** the two lists are compared
+- **THEN** they hold the same patterns
 
 ### Requirement: Change data in prompts
 

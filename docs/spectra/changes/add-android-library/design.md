@@ -31,7 +31,7 @@
 - Android 模組（minSdk 31）與 KMP 專案的 common 程式碼都能以 `io.github.leoho0722:lkaikit:<版號>` 從 Maven Central 取用，不需要憑證。
 - Anthropic 串流 client 的請求、事件、錯誤分類與 Swift 版一致；Kotlin 慣例的地方（`Flow`、取消、例外）照 Kotlin。每個 target 的行為相同。
 - HTTP 層可注入，BuyLedger 的測試能用假串流驗證，也能驗證送出的請求。
-- Swift 版的建置、測試、發版行為不變；只改 Kotlin 版時不發 Swift 的新版。
+- Swift 版的建置與測試不變；Kotlin 版的任何變更（包括它的 workflow、發版 script 與文件）都不發 Swift 的新版。
 - 兩個實作之後要一起維護，所以 Kotlin 版的結構（共同流程、SSE 解析、供應商的事件對應）照 Swift 版切分，對照起來容易。
 
 **Non-Goals:**
@@ -43,7 +43,7 @@
   - 這一條已由「提供 iOS target，只給 KMP 專案的 Kotlin 程式使用」取代，保留作為紀錄。
 - 不輸出 Swift 或 Objective-C 能直接匯入的 framework（XCFramework、SwiftPM 的 binary target）：iOS target 只給 KMP 專案的 Kotlin 程式使用，Swift App 繼續用 Swift 版。
 - 不提供 `iosArm64`、`iosSimulatorArm64`、`jvm`、Android 以外的 target（例如 `iosX64`、macOS、watchOS、JS、Wasm）；之後有取用端需要時再加，新增 target 不會破壞既有的取用端。
-- 不在這個 change 做 CI 自動發佈：第一版由 owner 在本機發佈（見「發佈」的決定），自動化另開 change。
+- 不在這個 change 做 CI 自動發佈，也不發佈第一版：自動化另開 change `automate-kotlin-release`，`0.1.0` 由它發佈（使用者 2026-12-22 決定）。在它完成之前，「發佈」決定的本機發佈方式仍然可用。
 - 不做公開 API 的 binary 相容檢查工具（例如 ABI validation），0.x 期間以 `kotlin/CHANGELOG.md`（每次發佈的 PR 加一版的條目，破壞性變更標明）與 review 把關。
 
 ## Decisions
@@ -219,9 +219,9 @@
 
 - `lkaikit` 模組以 vanniktech plugin 的 `KotlinMultiplatform(JavadocJar.Empty(), SourcesJar.Sources())`（不傳 `androidVariantsToPublish`，Android-KMP plugin 不需要）設定座標、POM（名稱、說明、網址、MIT 授權、開發者、SCM）、sources jar、空的 javadoc jar（Central 要求要有）與全部簽章，目的地是 Central Portal。
 - 發佈的內容是 KMP 的五個 publication：根 `lkaikit`（Gradle module metadata 指向各平台）、`lkaikit-android`（AAR）、`lkaikit-jvm`（jar）、`lkaikit-iosarm64` 與 `lkaikit-iossimulatorarm64`（klib）。取用端只寫 `io.github.leoho0722:lkaikit:<版號>`，Gradle 依 target 選平台的 artifact。
-- iOS 的 klib 要在 macOS 上編譯，所以由 owner 的 Mac 發佈；憑證只在 owner 的電腦，repo 與 CI 都沒有：Central 的 user token（`mavenCentralUsername`、`mavenCentralPassword`）放在 `~/.gradle/gradle.properties`，簽章金鑰（`signingInMemoryKey`、`signingInMemoryKeyPassword`）在發佈的那一次以 `ORG_GRADLE_PROJECT_` 開頭的環境變數傳入，不寫進檔案。2026-12-22 實作 5.1 時查 vanniktech 的 Central 文件：`signingInMemoryKey` 是 `gpg --export-secret-keys --armor` 的整段多行輸出，放進 `gradle.properties` 要另外處理換行，以環境變數傳入不必處理，私鑰也不會以明文留在磁碟上。發佈步驟寫在 `kotlin/README.md`：在乾淨的 `main` 最新 commit 執行測試、`publishToMavenCentral` 上傳後在 Central Portal 確認再發佈（或 `publishAndReleaseToMavenCentral` 一次完成）、在同一個 commit 打 `kotlin-<版號>` tag 並推送。
+- iOS 的 klib 要在 macOS 上編譯，所以由 owner 的 Mac 發佈；憑證只在 owner 的電腦，repo 與 CI 都沒有：Central 的 user token（`mavenCentralUsername`、`mavenCentralPassword`）放在 `~/.gradle/gradle.properties`，簽章金鑰（`signingInMemoryKey`、`signingInMemoryKeyPassword`）在發佈的那一次以 `ORG_GRADLE_PROJECT_` 開頭的環境變數傳入，不寫進檔案。2026-12-22 實作 5.1 時查 vanniktech 的 Central 文件：`signingInMemoryKey` 是 `gpg --export-secret-keys --armor` 的整段多行輸出，放進 `gradle.properties` 要另外處理換行，以環境變數傳入不必處理，私鑰也不會以明文留在磁碟上。發佈步驟寫在 `kotlin/README.md`：在乾淨的 `main` 最新 commit 執行測試、`publishToMavenCentral` 上傳後在 Central Portal 確認再發佈（或 `publishAndReleaseToMavenCentral` 一次完成）、在同一個 commit 打 `kmp-<版號>` tag 並推送。
 - 每次發佈、推送 tag 都要 owner 明確同意（BuyLedger 派工與本 repo 的規則）。
-- 發佈前的不變條件以 Gradle task `checkReleaseState` 檢查，發佈到 Central 的 task（`prepareMavenCentralPublishing` 與所有 `PublishToMavenRepository` 型別的 task）依賴它與 `check`，每個測試 task 都 `mustRunAfter` 它：工作目錄有修改或沒有追蹤的檔案（`git status --untracked-files=all`，不受使用者的 `status.showUntrackedFiles` 影響）、`HEAD` 不是 origin 上 `main` 最新的 commit、`VERSION_NAME` 不是 `MAJOR.MINOR.PATCH`、生效的 `VERSION_NAME` 和 `gradle.properties` 的不同（`-PVERSION_NAME` 等設定會蓋過檔案的值，發佈 plugin 讀的是蓋過之後的值）、`kotlin-<版號>` tag 已經存在（本機或 origin），或任何測試失敗時，在上傳之前失敗。上傳的 task 以 Gradle 的型別 `PublishToMavenRepository` 認（`publishToMavenLocal` 是另一個型別 `PublishToMavenLocal`，本模組唯一的遠端 repository 是 plugin 加的 `mavenCentral`），不靠 plugin 的 task 名稱，plugin 改了名稱也不會不出聲地漏掉檢查；簽章是否必須用同一個條件（第二輪審查 fable S2、opus S2–S4）。origin 的 `main` 與 tag 以 `git ls-remote` 直接查，不依賴本機有沒有先 fetch。`publishToMavenLocal` 不檢查。理由：Central 的版本不能覆蓋也不能刪除，原本這些條件只寫在 README 的步驟；Swift 版同類的條件由 `release.sh` 與它的測試守著（審查 fable S5）。在同一次執行跑 `check`，因為 CI 只在 PR 執行，`main` 的合併 commit 沒有跑過，發佈的機器（JDK 25）也和 CI（JDK 17）不同。2026-12-22 在 scratchpad 的暫時 repo（origin 是本機的 bare repo）實測範例表的每一列，加上 `status.showUntrackedFiles=no` 時的未追蹤檔案，結果都與 kotlin-library「Refuse to publish a state that cannot be released」的範例表相同；`publishToMavenCentral` 與 `publishAndReleaseToMavenCentral` 的 `--dry-run` 確認 `checkReleaseState` 排在每個測試 task 與所有上傳之前，`publishToMavenLocal` 不含它。升級發佈 plugin、KGP 或 Gradle 之後要重做這個 `--dry-run`，寫在 README 的「開發規範」。考慮過寫成 shell script：要遵守 bash 3.2 的限制並加進 `run-tests.sh`，也可能忘了執行；Gradle task 直接成為發佈 task 的依賴。
+- 發佈前的不變條件以 Gradle task `checkReleaseState` 檢查，發佈到 Central 的 task（`prepareMavenCentralPublishing` 與所有 `PublishToMavenRepository` 型別的 task）依賴它與 `check`，每個測試 task 都 `mustRunAfter` 它：工作目錄有修改或沒有追蹤的檔案（`git status --untracked-files=all`，不受使用者的 `status.showUntrackedFiles` 影響）、`HEAD` 不是 origin 上 `main` 最新的 commit、`VERSION_NAME` 不是 `MAJOR.MINOR.PATCH`、生效的 `VERSION_NAME` 和 `gradle.properties` 的不同（`-PVERSION_NAME` 等設定會蓋過檔案的值，發佈 plugin 讀的是蓋過之後的值）、`kmp-<版號>` tag 已經存在（本機或 origin），或任何測試失敗時，在上傳之前失敗。上傳的 task 以 Gradle 的型別 `PublishToMavenRepository` 認（`publishToMavenLocal` 是另一個型別 `PublishToMavenLocal`，本模組唯一的遠端 repository 是 plugin 加的 `mavenCentral`），不靠 plugin 的 task 名稱，plugin 改了名稱也不會不出聲地漏掉檢查；簽章是否必須用同一個條件（第二輪審查 fable S2、opus S2–S4）。origin 的 `main` 與 tag 以 `git ls-remote` 直接查，不依賴本機有沒有先 fetch。`publishToMavenLocal` 不檢查。理由：Central 的版本不能覆蓋也不能刪除，原本這些條件只寫在 README 的步驟；Swift 版同類的條件由 `release.sh` 與它的測試守著（審查 fable S5）。在同一次執行跑 `check`，因為 CI 只在 PR 執行，`main` 的合併 commit 沒有跑過，發佈的機器（JDK 25）也和 CI（JDK 17）不同。2026-12-22 在 scratchpad 的暫時 repo（origin 是本機的 bare repo）實測範例表的每一列，加上 `status.showUntrackedFiles=no` 時的未追蹤檔案，結果都與 kotlin-library「Refuse to publish a state that cannot be released」的範例表相同；`publishToMavenCentral` 與 `publishAndReleaseToMavenCentral` 的 `--dry-run` 確認 `checkReleaseState` 排在每個測試 task 與所有上傳之前，`publishToMavenLocal` 不含它。升級發佈 plugin、KGP 或 Gradle 之後要重做這個 `--dry-run`，寫在 README 的「開發規範」。考慮過寫成 shell script：要遵守 bash 3.2 的限制並加進 `run-tests.sh`，也可能忘了執行；Gradle task 直接成為發佈 task 的依賴。
 - owner 的一次性準備：Central Portal 帳號（以 GitHub 登入時 `io.github.leoho0722` 命名空間自動驗證）、產生 user token、建立 GPG 金鑰並把公鑰上傳到 keyserver（例如 `keys.openpgp.org`）。LeoKit 改發佈到 Maven Central 時共用同一個命名空間與金鑰。
 - plugin 的信任：它在發佈時讀得到簽章金鑰與 Central 的 token。它是 Kotlin 生態系發佈到 Central 最常用的 plugin，版本固定在 version catalog，只在 owner 發佈的那次建置執行；CI 的測試不提供任何憑證。
 - 0.37.0 測試過的組合（Gradle 9.7.0-milestone-1、AGP 9.4.0-alpha01、KGP 2.4.0）比本專案的 Gradle 9.8.1、AGP 9.4.1、KGP 2.5.0 舊，所以本機以 `publishToMavenLocal`（不簽章、不上傳）檢查產出的檔案，並以「以暫時的 Android App 與 KMP 專案驗證取用」實際取用一次；實作時確認沒有簽章金鑰時這個 task 可以執行。
@@ -233,13 +233,30 @@
 ### Kotlin 版的版號與 tag 獨立
 
 - 版號只有一個來源：`kotlin/gradle.properties` 的 `VERSION_NAME`，格式 `MAJOR.MINOR.PATCH`，從 `0.1.0` 開始，與 Swift 版的 `LKAIKitInfo.version` 無關。
-- 發佈的 commit 打 `kotlin-<版號>` tag（例如 `kotlin-0.1.0`），同一個版號只發佈一次（Maven Central 不允許覆蓋）。第一版提案的 tag 是 `android-<版號>`，改成 KMP 後產物不只給 Android，前綴跟著資料夾改成 `kotlin-`。
-- `kotlin-` 開頭的 tag 不符合 SwiftPM 的版本格式，SwiftPM 解析 Swift 版時不會看到它；`release.sh` 只把名稱符合版號格式的 tag 當成版本 tag，也不受影響。package-distribution「Release tag matches the package version」改成只約束 `MAJOR.MINOR.PATCH` 形式的 tag。
+- 發佈的 commit 打 `kmp-<版號>` tag（例如 `kmp-0.1.0`），同一個版號只發佈一次（Maven Central 不允許覆蓋）。第一版提案的前綴是 `android-`，改成 KMP 後是 `kotlin-`；使用者在 2026-12-22、第一次發佈之前決定改成 `kmp-`，沒有任何已經存在的 tag 要處理。
+- Swift 版的 tag 維持 `MAJOR.MINOR.PATCH`，沒有前綴就是 Swift 版。使用者考慮過把 Swift 版改成 `ios-<版號>`、之後移除現有的 tag，2026-12-22 以 Swift 6.4.4 在暫時的 repo 實測後決定不改：
+  - 只有 `ios-0.1.0` tag 時，`exact: "0.1.0"`、`from: "0.1.0"` 都失敗（`no versions of 'lib' match the requirement`）；`exact: "ios-0.1.0"` 連 manifest 都讀不過（`Invalid semantic version string`）。`revision: "ios-0.1.0"` 可以解析，但以版本號發佈的套件不能依賴它。
+  - 移除 `0.1.0` tag 之後，以 `exact: "0.1.0"` 釘選的 App 還有 `Package.resolved` 時能解析，`swift package update` 就失敗；BuyLedger iOS 是這樣釘選的。
+  - `x.y.z` 與 `ios-x.y.z` 並存時 SwiftPM 只看前者，所以 `ios-` 只能當標示；Swift 版也支援 macOS、Kotlin 版也有 iOS target，這個標示容易誤會，不加。
+- `kmp-` 開頭的 tag 不符合 SwiftPM 的版本格式，SwiftPM 解析 Swift 版時不會看到它；`release.sh` 只把名稱符合版號格式的 tag 當成版本 tag，也不受影響。package-distribution「Release tag matches the package version」改成只約束 `MAJOR.MINOR.PATCH` 形式的 tag。
 - 理由：兩版的 API 與發佈節奏不同，綁同一個版號會讓只改一邊時另一邊也要發一個沒有變更的版本。
 - 0.x 期間的版號規則與 Swift 版相同：破壞公開 API 時升 MINOR，其他升 PATCH。提高取用端的最低需求也算破壞、升 MINOR：Kotlin 版本（klib 不向前相容，取用端要跟著升）、Ktor 的 major 版（`HttpClientEngine` 在公開的建構子上）、JVM 版本、`minSdk`，或移除 target（審查 fable S1）。
 
+### Swift 版只在產品的檔案變更時發版
+
+**Supersedes**: skip-release-for-root-docs / 不排除其他文件或設定：`docs/adding-a-provider.md`、`docs/releasing.md`、`.github/`、`LICENSE`、`.gitignore` 等照常發版。使用者這次只要求這三個檔案；要再加時依 `docs/releasing.md` 5.2 修改。
+
+- 會發 Swift 版的檔案只有 `Sources/` 底下的檔案，與根目錄的 `Package.swift`、`Package.resolved`、`action.yml`：Swift Package、`lkai` 與 setup action 都由它們組成，和 `make-prompt.sh` 的 `<diff>` 範圍相同。其他檔案（`kotlin/`、`.github/`、`docs/`、`Tests/`、根目錄的說明文件）都是不發版的檔案。
+- 理由：使用者在 2026-12-22 要求 Kotlin 版的任何工作都不影響 Swift 版號。排除清單做不到：Kotlin 版的 workflow、發版 script 與手冊在 `.github/` 與 `docs/`，改了就會發一個 Swift 版沒有變更的 PATCH，連合併這個 change 也會。`skip-release-for-root-docs` 的 design 也寫明要加第三批路徑時，再評估改成正向清單；`kotlin/` 就是第三批。
+- 作法：`release.yml` 的 `paths-ignore` 換成 `paths`，`release.sh` 的 `release_neutral_patterns` 換成 `release_relevant_patterns`，兩份清單的 pattern 相同；`release.sh` 以 `:(glob)<pattern>` 交給 `git diff`，結果是空的就沒有可發佈的變更。GitHub 文件（workflow syntax 的 paths 一節，2026-12-22 查證）：「If at least one path matches a pattern in the `paths` filter, the workflow runs.」；push 以前後兩個 commit 的 two-dot diff 判斷；超過 1,000 個 commit 或產生 diff 逾時時一律執行，這時由 `release.sh` 擋下。
+- spec 保留 requirement 的名稱「Release-neutral files」與「不發版的檔案」這個詞，只改定義：其他 requirement 與手冊都引用它，不必跟著改。
+- 測試：範例表的每一列各一個測試；兩份清單不同步時，漏在 `release.yml` 的會不觸發、漏在 `release.sh` 的會開了 runner 卻不發版，所以測試直接比對兩份清單，取代原本「`paths-ignore` 的每一條都讓 `release.sh` 不發版」的測試。
+- 取捨：改發版 script 或 workflow 之後不會立刻有一次發版驗證它，要等下一次 Swift 的變更；需要時以 `workflow_dispatch` 的 dry run 試跑。之後新增產品的檔案（例如 `Sources/` 以外的 plugin 資料夾）要加進兩份清單，忘了加時不會自動發版。
+- 考慮過的替代方案：在排除清單加 `.github/**`、`docs/**` 等：每多一類檔案就要再加一條，漏加的結果是多發一版；正向清單只跟產品的組成有關。否決。
+
 ### kotlin/ 不觸發 Swift 發版
 
+- 觸發與發版判斷的部分（下面三點）已由「Swift 版只在產品的檔案變更時發版」取代，保留作為紀錄；給 AI 的 prompt 排除 Kotlin 版的部分（最後一點）仍然有效。
 - release-automation「Release-neutral files」加入 `kotlin/` 底下的所有檔案；`release.yml` 的 `paths-ignore` 與 `release.sh` 的 `release_neutral_patterns` 各加一條 `kotlin/**`（依 `docs/releasing.md` 5.2 的寫法與同步規則），`docs/releasing.md` 3.1 的清單同步。
 - `test-release.sh` 已經逐條讀 `paths-ignore` 並確認 `release.sh` 判斷為不發版，新的一條自動被涵蓋；spec 的兩張範例表加上 `kotlin/` 的列，並補對應的 bash 測試。
 - `.github/workflows/kotlin.yml` 在 `.github/` 底下，不是不發版的檔案；這是現行規則（改 `.github/` 會升版），這個 change 不改。
@@ -252,7 +269,7 @@
 - 在 `xcode-27` runner 執行：iOS 模擬器的測試只能在 macOS 跑，這個 runner 也已經有 JDK 17、Android SDK（platform 37、Build Tools 36.0.0）與 iOS 27 的模擬器。第一版提案用 `ubuntu-latest`，改成 KMP 後換成這個 runner。
 - 以 `actions/setup-java` 安裝 JDK 17（Temurin）、`gradle/actions/setup-gradle` 驗證 Gradle wrapper，再於 `kotlin/` 執行 `./gradlew check :lkaikit:compileKotlinIosArm64`：`check` 跑 JVM、Android host 與 iOS 模擬器的測試，但不編譯只能在實機執行、沒有測試 task 的 `iosArm64`（2026-12-22 審查 opus S3 後以 `--dry-run` 確認），所以另外編譯。第三方 action 以完整的 commit SHA 固定，`actions/checkout` 用和 `ci.yml` 相同的 SHA。
 - 不快取 Gradle 的資料夾（`cache-disabled: true`）。2026-12-22 實作 4.1 時查 setup-gradle v6.5.0 的文件：它只在預設分支寫入快取，`pull_request` 的快取範圍是 `refs/pull/<編號>/merge`，只有同一個 PR 之後的 run 讀得到；這個 workflow 只在 PR 執行，照預設快取永遠不會被寫入。第一版的 design 寫「驗證 Gradle wrapper 並快取 Gradle 的資料夾」，這個前提不成立，所以明確關掉，每次 run 都從空的 Gradle 資料夾開始。
-- 逾時 30 分鐘：Kotlin/Native 的工具鏈與所有依賴在每次 run 下載，估計整個 job 在 15 分鐘內（沒有量測），第一個 PR 的 run 記下實際時間。超過 20 分鐘時再決定怎麼加快：同樣受上面的快取範圍限制，只在 PR 執行時寫入的快取（包括另外快取 `~/.konan`）只有同一個 PR 之後的 run 用得到，要讓每個 PR 都用到，得另外在 `main` 執行一次寫入快取的 job。
+- 逾時 30 分鐘：Kotlin/Native 的工具鏈與所有依賴在每次 run 下載。第一個 PR（#19）的 run 實測整個 job 6 分 26 秒，「執行 Kotlin 的測試」這一步 5 分 48 秒，不必加快。超過 20 分鐘時再決定怎麼加快：同樣受上面的快取範圍限制，只在 PR 執行時寫入的快取（包括另外快取 `~/.konan`）只有同一個 PR 之後的 run 用得到，要讓每個 PR 都用到，得另外在 `main` 執行一次寫入快取的 job。
 - 不提供任何金鑰，實際 API 測試不會呼叫 API。
 
 ### 測試：kotlin.test 與 MockEngine 在每個 target 執行，實際 API 測試以環境變數開啟
@@ -311,7 +328,7 @@
 
 **範圍**
 
-- 在範圍內：`kotlin/` 的 Gradle 專案與 `lkaikit` 模組、`.github/workflows/kotlin.yml`、不發版清單的同步修改、文件。
+- 在範圍內：`kotlin/` 的 Gradle 專案與 `lkaikit` 模組、`.github/workflows/kotlin.yml`、Swift 版發版條件改成正向清單、文件。
 - 不在範圍內：Swift 的程式與 `Package.swift`、`ci.yml`、其他供應商、拒答備援、Swift 能匯入的 framework、其他 target、CI 自動發佈、實際發佈到 Maven Central 與推送 tag（各自取得 owner 同意後執行）。
 
 ## Risks / Trade-offs
@@ -330,17 +347,15 @@
 - [每次收集建立 HttpClient 的成本沒有量測] → 估計可以忽略；量測方式寫在決定裡，App 有大量短請求的需求時再量。
 - [OkHttp engine 預設的讀取逾時是 10 秒，比 iOS 的 60 秒短] → `kotlin/README.md` 寫明並建議設 60 秒；函式庫不自己設定（見「HTTP 層注入 Ktor 的 HttpClientEngine」）。
 - [沒有在 Android 實機或模擬器上執行過] → Android host test 是 JVM 上的 OkHttp，ART 上的差異（例如 TLS 的實作）沒有驗證；請 BuyLedger 在發佈前以 `publishToMavenLocal` 的產物試用、第一次整合時在實機確認，記在 `kotlin/README.md`「延後處理的事項」（審查 fable S6）。
-- [合併這個 change 會發出一個 Swift 的 PATCH] → 現行規則下改 `.github/` 與 `docs/releasing.md` 都會發版；Release Notes 會寫到發版流程的調整，可以接受。這次的 commit 標題會描述 Kotlin 版，prompt 的範本要求 AI 不把它算進升級等級；7.1 記下實際的等級，不是 patch 時檢討範本。
+- [合併這個 change 不應該發出 Swift 版] → 改動的檔案都不在「Swift 版只在產品的檔案變更時發版」的清單，push 用的是合併後的 `release.yml`，不會執行發版的 workflow；7.1 確認 `gh run list --workflow release.yml` 沒有新的 run、`LKAIKitInfo.version` 仍是 `0.3.1`。這些 commit 會出現在下一次 Swift 發版的 `<commits>`（同時改 `kotlin/` 以外檔案的才會），prompt 的範本要求 AI 不把描述 Kotlin 版的部分算進升級等級。
 - [第一次發佈前 owner 的 Central Portal 準備沒有完成] → 程式與文件可以先合併，BuyLedger 在發佈完成、收到座標之後才開始整合。
 
 ## Migration Plan
 
 1. 合併前：`./gradlew check`、三個 target 的實際 API 測試、`publishToMavenLocal`、暫時專案的建置、bash 測試與 lint 都通過；審查完成。
-2. owner 同意後 commit、推送並開 PR，合併到 `main`（會觸發一次 Swift 的 PATCH 發版）。
+2. owner 同意後 commit、推送並開 PR，合併到 `main`（不會觸發 Swift 的發版）。
 3. owner 同意後以 Orca mail 請 BuyLedger 在發佈前確認：共用模組的 target（有沒有 `iosX64`）與 Kotlin 版本（要 2.5.0 以上），可以先以 `publishToMavenLocal` 的產物試用。Maven Central 的版本不能刪除，target 或版本的需求不合時，先改再發佈（審查 fable S6）。
-4. owner 完成 Central Portal 與 GPG 的準備，把憑證放進 `~/.gradle/gradle.properties`。
-5. owner 同意後，依 `kotlin/README.md` 從 `main` 最新 commit 發佈 `0.1.0`，確認 Central 上可以下載，再打 `kotlin-0.1.0` tag 並推送。
-6. 以 Orca mail 回覆 BuyLedger 的對話：座標與版號、公開 API 摘要、提供的 target、minSdk 與 Kotlin 版本。
+4. 之後的步驟由 `automate-kotlin-release` 處理：owner 的 Central Portal 與 GPG 準備、發佈 `0.1.0` 並打 `kmp-0.1.0` tag、以 Orca mail 回覆 BuyLedger 的對話（座標與版號、公開 API 摘要、提供的 target、minSdk 與 Kotlin 版本）。
 - 回退：發佈前可以直接 revert 合併的 commit；發佈後 Maven Central 的版本不能刪除，有問題時修正並發佈新的 PATCH。
 
 ## Open Questions

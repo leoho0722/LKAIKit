@@ -76,7 +76,7 @@ The tests of kotlin-chat-client and kotlin-anthropic-provider SHALL be common te
 
 ### Requirement: Kotlin library publication to Maven Central
 
-The `lkaikit` module SHALL be publishable to Maven Central through the Central Portal as signed publications: the root publication with its Gradle module metadata and POM, and one publication for each target with its AAR, jar or klib, sources jar, javadoc jar, POM and Gradle module metadata. The POMs SHALL name the library, describe it, link `https://github.com/leoho0722/LKAIKit`, declare the MIT license, name the developer `leoho0722`, and give the SCM URL. The publishing credentials and the signing key SHALL come only from Gradle properties or environment variables outside the repository, and the repository SHALL NOT contain them. An app SHALL be able to resolve a published version with only `google()` and `mavenCentral()` in its repositories and no credentials. Publishing SHALL NOT be part of `./gradlew check`, and `./gradlew :lkaikit:publishToMavenLocal` SHALL succeed without any credentials or signing key. Because a version on Maven Central can be neither replaced nor deleted, every task that publishes to Maven Central SHALL first run the task `checkReleaseState`, before any test task, and then `check`, and SHALL fail before uploading anything when the git working tree has changes or untracked files, when `HEAD` is not the commit of `main` on `origin`, when `VERSION_NAME` is not `MAJOR.MINOR.PATCH`, when the `VERSION_NAME` in effect differs from the one in `kotlin/gradle.properties`, such as when a command line property overrides it, when the tag `kotlin-<VERSION_NAME>` exists locally or on `origin`, or when a test fails. `publishToMavenLocal` SHALL NOT depend on these checks.
+The `lkaikit` module SHALL be publishable to Maven Central through the Central Portal as signed publications: the root publication with its Gradle module metadata and POM, and one publication for each target with its AAR, jar or klib, sources jar, javadoc jar, POM and Gradle module metadata. The POMs SHALL name the library, describe it, link `https://github.com/leoho0722/LKAIKit`, declare the MIT license, name the developer `leoho0722`, and give the SCM URL. The publishing credentials and the signing key SHALL come only from Gradle properties or environment variables outside the repository, and the repository SHALL NOT contain them. An app SHALL be able to resolve a published version with only `google()` and `mavenCentral()` in its repositories and no credentials. Publishing SHALL NOT be part of `./gradlew check`, and `./gradlew :lkaikit:publishToMavenLocal` SHALL succeed without any credentials or signing key. Because a version on Maven Central can be neither replaced nor deleted, every task that publishes to Maven Central SHALL first run the task `checkReleaseState`, before any test task, and then `check`, and SHALL fail before uploading anything when the git working tree has changes or untracked files, when `HEAD` is not the commit of `main` on `origin`, when `VERSION_NAME` is not `MAJOR.MINOR.PATCH`, when the `VERSION_NAME` in effect differs from the one in `kotlin/gradle.properties`, such as when a command line property overrides it, when the tag `kmp-<VERSION_NAME>` exists locally or on `origin`, or when a test fails. `publishToMavenLocal` SHALL NOT depend on these checks.
 
 #### Scenario: Publish locally without credentials
 
@@ -96,13 +96,13 @@ The `lkaikit` module SHALL be publishable to Maven Central through the Central P
 
 | State | Result |
 | ----- | ------ |
-| clean, `HEAD` equals `main` on `origin`, no tag `kotlin-0.1.0` | succeeds |
+| clean, `HEAD` equals `main` on `origin`, no tag `kmp-0.1.0` | succeeds |
 | an untracked file in the working tree | fails |
 | `HEAD` has a commit that `main` on `origin` does not have | fails |
 | `VERSION_NAME` is `0.1` | fails |
 | `-PVERSION_NAME=0.1.1` is given on the command line | fails |
-| the tag `kotlin-0.1.0` exists locally | fails |
-| the tag `kotlin-0.1.0` exists only on `origin` | fails |
+| the tag `kmp-0.1.0` exists locally | fails |
+| the tag `kmp-0.1.0` exists only on `origin` | fails |
 
 #### Scenario: Resolve a published version
 
@@ -112,10 +112,10 @@ The `lkaikit` module SHALL be publishable to Maven Central through the Central P
 
 ### Requirement: Kotlin library release tags
 
-Each version of `lkaikit` published to Maven Central SHALL be marked by a git tag named `kotlin-<VERSION_NAME>`, such as `kotlin-0.1.0`, that points to the commit the version was built from, and the `VERSION_NAME` in `kotlin/gradle.properties` of that commit SHALL equal the version in the tag name. A version SHALL be published at most once.
+Each version of `lkaikit` published to Maven Central SHALL be marked by a git tag named `kmp-<VERSION_NAME>`, such as `kmp-0.1.0`, that points to the commit the version was built from, and the `VERSION_NAME` in `kotlin/gradle.properties` of that commit SHALL equal the version in the tag name. A version SHALL be published at most once.
 
 #### Scenario: Inspect a Kotlin release tag
 
-- **GIVEN** the tag `kotlin-0.1.0`
-- **WHEN** `git show kotlin-0.1.0:kotlin/gradle.properties` is inspected
+- **GIVEN** the tag `kmp-0.1.0`
+- **WHEN** `git show kmp-0.1.0:kotlin/gradle.properties` is inspected
 - **THEN** it contains `VERSION_NAME=0.1.0`
