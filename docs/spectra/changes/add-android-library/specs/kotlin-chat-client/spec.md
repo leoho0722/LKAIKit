@@ -1,0 +1,307 @@
+## Purpose
+
+The kotlin-chat-client capability defines the provider-independent chat interface of the Kotlin Multiplatform edition of LKAIKit that Android apps and Kotlin Multiplatform projects use, with the same behavior on every target of the library: the request content and its validation, streaming through a cold `Flow`, the non-streaming call, cancellation, the single exception type `LKAIException` with its kinds and retryability, and the rule that error messages and text representations carry no secrets or conversation content.
+
+## ADDED Requirements
+
+### Requirement: Kotlin chat request content
+
+The library SHALL provide `LKAIChatRequest` with the properties `model: String`, `messages: List<LKAIMessage>`, `systemPrompt: String?` (default `null`), `maxOutputTokens: Int` and `effort: LKAIEffort?` (default `null`), and `LKAIMessage` with `role: LKAIMessageRole` (`USER` or `ASSISTANT`) and `text: String`. `LKAIEffort` SHALL have the entries `NO_REASONING`, `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH` and `MAX`, in this order, and `LKAIMessageRole` the entries `USER` and `ASSISTANT`, in this order. Creating a request SHALL NOT validate it. When a client of this library collects the stream of a request, it SHALL validate the request before sending any network request and SHALL fail with `LKAIException.InvalidRequest` for the first rule that the request violates, in this order: `model` is the empty string, `messages` is empty, `maxOutputTokens` is less than 1. A model name that consists only of whitespace SHALL pass validation.
+
+#### Scenario: Reject an invalid request before sending it
+
+- **GIVEN** an Anthropic client whose engine records every request it receives
+- **WHEN** the stream of a request that violates a rule is collected
+- **THEN** the collection fails with `LKAIException.InvalidRequest` whose `developerMessage` is the message listed
+- **AND** the engine receives no request
+
+##### Example: validation rules
+
+| Request | `developerMessage` |
+| ------- | ------------------ |
+| `model` is `""`, one message, `maxOutputTokens` 16 | `model must not be empty` |
+| `model` is `claude-haiku-5-5`, no messages, `maxOutputTokens` 16 | `messages must not be empty` |
+| `model` is `claude-haiku-5-5`, one message, `maxOutputTokens` 0 | `maxOutputTokens must be at least 1` |
+| `model` is `""`, no messages, `maxOutputTokens` 0 | `model must not be empty` |
+
+#### Scenario: Create a request without validating it
+
+- **GIVEN** the model `""`, no messages and `maxOutputTokens` 0
+- **WHEN** an `LKAIChatRequest` is created from them
+- **THEN** the creation succeeds
+- **AND** the request has those values, with `systemPrompt` and `effort` `null`
+
+#### Scenario: Accept a model name of whitespace
+
+- **GIVEN** a request whose `model` is a single space, with one user message and `maxOutputTokens` 16
+- **WHEN** its stream is collected with an engine that answers with a complete stream
+- **THEN** the request is sent
+
+#### Scenario: List the effort levels and roles
+
+- **GIVEN** the enums `LKAIEffort` and `LKAIMessageRole`
+- **WHEN** the names of their `entries` are read
+- **THEN** they are `NO_REASONING`, `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH`, `MAX` and `USER`, `ASSISTANT`, in this order
+
+### Requirement: Kotlin streaming call
+
+The library SHALL provide the interface `LKAIChatClient` with `fun stream(request: LKAIChatRequest): Flow<LKAIChatStreamEvent>`. The returned `Flow` SHALL be cold: calling `stream` SHALL NOT send a request, and each collection SHALL send one request. `LKAIChatStreamEvent` SHALL have the subclasses `TextDelta(text: String)` and `Finished(completion: LKAIChatCompletion)`. A successful collection SHALL emit the text pieces as `TextDelta` events in the order the provider produced them, then exactly one `Finished` event as the last event, and SHALL then complete without reading the rest of the response. `LKAIChatCompletion` SHALL carry `finishReason: LKAIFinishReason`, `usage: LKAIUsage?` and `respondingModel: String?`, and `LKAIFinishReason` SHALL have the entries `COMPLETED`, `MAX_OUTPUT_TOKENS` and `CONTEXT_WINDOW_EXCEEDED`, in this order.
+
+#### Scenario: Calling stream does not send a request
+
+- **GIVEN** an Anthropic client whose engine records every request it receives
+- **WHEN** `stream` is called with a valid request and the returned `Flow` is not collected
+- **THEN** the engine receives no request
+
+#### Scenario: Each collection sends one request
+
+- **GIVEN** an Anthropic client whose engine answers every request with a complete stream
+- **WHEN** the `Flow` returned by one call to `stream` is collected twice
+- **THEN** the engine receives two requests
+
+#### Scenario: Emit text pieces then one finish event
+
+- **GIVEN** an engine that answers with a stream whose text deltas are `Hel` and `lo` and whose stop reason is `end_turn`
+- **WHEN** the stream is collected into a list
+- **THEN** the list is `TextDelta("Hel")`, `TextDelta("lo")`, then one `Finished` whose finish reason is `COMPLETED`
+
+#### Scenario: List the finish reasons
+
+- **GIVEN** the enum `LKAIFinishReason`
+- **WHEN** the names of its `entries` are read
+- **THEN** they are `COMPLETED`, `MAX_OUTPUT_TOKENS` and `CONTEXT_WINDOW_EXCEEDED`, in this order
+
+### Requirement: Kotlin non-streaming call
+
+`LKAIChatClient` SHALL provide `suspend fun invoke(request: LKAIChatRequest): LKAIChatResponse` with a default implementation that collects `stream(request)`, concatenates the text of every `TextDelta` in order, and returns `LKAIChatResponse(text, completion)` when it receives the `Finished` event. When the stream completes without a `Finished` event, `invoke` SHALL throw `LKAIException.InvalidResponse` whose `reason` is `Stream ended before a finish event`. Any `LKAIException` that the stream throws, including `LKAIException.Refused`, SHALL propagate from `invoke` unchanged, without returning the text received before it.
+
+#### Scenario: Concatenate the streamed text
+
+- **GIVEN** a client whose stream emits `TextDelta("Hel")`, `TextDelta("lo")` and a `Finished` with finish reason `COMPLETED`
+- **WHEN** `invoke` is called
+- **THEN** it returns a response whose `text` is `Hello` and whose completion has finish reason `COMPLETED`
+
+#### Scenario: Ignore events after the finish event
+
+- **GIVEN** a test double of `LKAIChatClient` whose stream emits `TextDelta("A")`, a `Finished` with finish reason `COMPLETED`, then `TextDelta("B")`
+- **WHEN** `invoke` is called through the default implementation
+- **THEN** it returns a response whose `text` is `A`
+
+#### Scenario: A stream that ends without a finish event
+
+- **GIVEN** a test double of `LKAIChatClient` whose stream emits `TextDelta("Hel")` and then completes
+- **WHEN** `invoke` is called through the default implementation
+- **THEN** it throws `LKAIException.InvalidResponse` whose `reason` is `Stream ended before a finish event`
+
+#### Scenario: A refusal after some text
+
+- **GIVEN** an Anthropic client whose engine answers with a stream that emits the text `Sure` and ends with stop reason `refusal`
+- **WHEN** `invoke` is called
+- **THEN** it throws `LKAIException.Refused`
+
+### Requirement: Kotlin cancellation
+
+When the coroutine that collects the stream of a client of this library is cancelled, the client SHALL abort the HTTP exchange of that collection and SHALL let the `CancellationException` propagate unchanged; it SHALL NOT convert the cancellation into an `LKAIException`. An exception that the collector throws from inside its own collection code SHALL propagate unchanged and SHALL NOT be converted into an `LKAIException`.
+
+#### Scenario: Cancel while the response body is streaming
+
+- **GIVEN** an engine that answers with status 200 and a body channel that delivers one text delta and then stays open
+- **WHEN** the collector receives the first `TextDelta` and its coroutine is then cancelled
+- **THEN** the body channel is cancelled
+- **AND** the collecting job ends cancelled, and no `LKAIException` is observed
+
+#### Scenario: Cancel before the response arrives
+
+- **GIVEN** an engine whose handler suspends until it is cancelled
+- **WHEN** the coroutine that collects the stream is cancelled while the handler is suspended
+- **THEN** the handler's coroutine is cancelled
+- **AND** the collecting job ends cancelled, and no `LKAIException` is observed
+
+#### Scenario: An exception thrown by the collector
+
+- **GIVEN** an engine that answers with a complete stream whose first text delta is `Hi`
+- **WHEN** the collector throws `kotlinx.io.IOException("downstream")` when it receives the first `TextDelta`
+- **THEN** the collection fails with that same `IOException` instance, not with `LKAIException.Transport`
+
+### Requirement: Kotlin error kinds and retryability
+
+Every failure of a call SHALL be thrown as a subclass of the abstract class `LKAIException`, which extends `Exception`, except for cancellation as defined in "Kotlin cancellation". The constructor of `LKAIException` SHALL be `internal`, so that code outside the library cannot add subclasses and a `when` over the kinds requires an `else` branch. The library SHALL provide the following public subclasses, each with a public constructor, and each SHALL report `isRetryable` as listed. `LKAIChatStreamEvent` SHALL likewise be an abstract class with an `internal` constructor.
+
+| Kind | Properties | `isRetryable` |
+| ---- | ---------- | ------------- |
+| `LKAIException.InvalidApiKey` | none | `false` |
+| `LKAIException.PermissionDenied` | none | `false` |
+| `LKAIException.RateLimited` | `retryAfter: kotlin.time.Duration?` | `true` |
+| `LKAIException.QuotaExceeded` | none | `false` |
+| `LKAIException.ServiceUnavailable` | `statusCode: Int`, `retryAfter: kotlin.time.Duration?` | `true` |
+| `LKAIException.InvalidRequest` | `developerMessage: String?` | `false` |
+| `LKAIException.Refused` | `detail: String?` | `false` |
+| `LKAIException.Transport` | `cause: Throwable` (the `Throwable.cause`) | `true` |
+| `LKAIException.InvalidResponse` | `reason: String` | `false` |
+
+#### Scenario: Report retryability of each kind
+
+- **GIVEN** one instance of each kind listed in the table
+- **WHEN** `isRetryable` is read on each
+- **THEN** the values are as listed in the table
+
+#### Scenario: Catch every kind through the base class
+
+- **GIVEN** an Anthropic client whose engine answers with status 401
+- **WHEN** the stream is collected inside `try { } catch (e: LKAIException) { }`
+- **THEN** the catch block receives an `LKAIException.InvalidApiKey`
+
+### Requirement: Kotlin default HTTP status classification
+
+When a provider cannot classify a response whose status code is outside 200 to 299, the client SHALL classify it by status code: 401 is `InvalidApiKey`, 402 is `QuotaExceeded`, 403 is `PermissionDenied`, 429 is `RateLimited`, any other 4xx is `InvalidRequest` with a `null` `developerMessage`, any 5xx is `ServiceUnavailable` with that status code, and any other status code is `InvalidResponse` whose `reason` is `Unexpected HTTP status <code>`. For 429 and 5xx, `retryAfter` SHALL be the number of seconds in the `retry-after` header when the header value consists only of the ASCII digits `0` to `9`, has at least one digit and fits in a 64-bit signed integer; otherwise `retryAfter` SHALL be `null`.
+
+#### Scenario: Classify status codes without a provider error body
+
+- **GIVEN** an Anthropic client whose engine answers with the status code and `retry-after` header listed and the body `not json`
+- **WHEN** the stream is collected
+- **THEN** the collection fails with the kind listed
+
+##### Example: status codes
+
+| Status | `retry-after` | Kind |
+| ------ | ------------- | ---- |
+| 401 | none | `InvalidApiKey` |
+| 402 | none | `QuotaExceeded` |
+| 403 | none | `PermissionDenied` |
+| 404 | none | `InvalidRequest` with `developerMessage` `null` |
+| 429 | `7` | `RateLimited` with `retryAfter` 7 seconds |
+| 429 | `+7` | `RateLimited` with `retryAfter` `null` |
+| 429 | `Wed, 21 Oct 2026 07:28:00 GMT` | `RateLimited` with `retryAfter` `null` |
+| 503 | `30` | `ServiceUnavailable` with `statusCode` 503 and `retryAfter` 30 seconds |
+| 503 | `` (empty) | `ServiceUnavailable` with `statusCode` 503 and `retryAfter` `null` |
+| 302 | none | `InvalidResponse` with `reason` `Unexpected HTTP status 302` |
+
+### Requirement: Kotlin transport failures
+
+When the engine throws a `kotlinx.io.IOException` while the client sends the request or reads the response, the client SHALL throw `LKAIException.Transport` whose `cause` is that exception. `kotlinx.io.IOException` is `java.io.IOException` on the JVM and Android, and its subclasses include Ktor's timeout exceptions and the Darwin engine's `DarwinHttpRequestException`. On the JVM and Android, the client SHALL also throw `LKAIException.Transport` for a `java.nio.channels.UnresolvedAddressException`, which Ktor's CIO engine throws when it cannot resolve the host. A `CancellationException` that the engine throws while the collecting coroutine is still active is not a cancellation of the collection, so the client SHALL throw `LKAIException.Transport` whose `cause` is that exception, as the Swift edition does for a cancelled `URLError` when its task is not cancelled; otherwise the collector would see a `CancellationException` and its coroutine would end silently. Any other `Exception` from the engine that is not an `LKAIException` SHALL be thrown as `LKAIException.InvalidResponse` whose `reason` starts with `Unexpected error: ` followed by the exception's class name and whose `cause` is that exception. A `Throwable` that is not an `Exception`, such as an `AssertionError` or an `OutOfMemoryError`, SHALL propagate unchanged.
+
+#### Scenario: Connection failure
+
+- **GIVEN** an engine whose handler throws `kotlinx.io.IOException("connection reset")`
+- **WHEN** the stream is collected
+- **THEN** the collection fails with `LKAIException.Transport` whose `cause` is that exception
+- **AND** `isRetryable` is `true`
+
+#### Scenario: Failure while reading the body
+
+- **GIVEN** an engine that answers with status 200 and a body channel that delivers one text delta and is then closed with `kotlinx.io.IOException("broken pipe")`
+- **WHEN** the stream is collected
+- **THEN** the collector first receives the `TextDelta`
+- **AND** the collection then fails with `LKAIException.Transport`
+
+#### Scenario: Unresolved host on the JVM and Android
+
+- **GIVEN** the JVM or Android host test run, and an engine whose handler throws `java.nio.channels.UnresolvedAddressException()`
+- **WHEN** the stream is collected
+- **THEN** the collection fails with `LKAIException.Transport` whose `cause` is that exception
+
+#### Scenario: Unexpected engine exception
+
+- **GIVEN** an engine whose handler throws `IllegalStateException("boom")`
+- **WHEN** the stream is collected
+- **THEN** the collection fails with `LKAIException.InvalidResponse` whose `reason` is `Unexpected error: IllegalStateException`
+
+#### Scenario: Engine cancellation while the collector is active
+
+- **GIVEN** an engine whose handler throws `CancellationException("engine closed")`
+- **WHEN** the stream is collected by a coroutine that is not cancelled
+- **THEN** the collection fails with `LKAIException.Transport` whose `cause` is a `CancellationException`
+- **AND** `isRetryable` is `true`
+
+#### Scenario: An error that is not an exception
+
+- **GIVEN** an engine whose handler throws `AssertionError("engine bug")`
+- **WHEN** the stream is collected
+- **THEN** the collection fails with that same `AssertionError` instance, not with an `LKAIException`
+
+### Requirement: Kotlin invalid responses
+
+When a successful response ends before the provider's finish event, the collection SHALL fail with `LKAIException.InvalidResponse` whose `reason` is `Stream ended before a finish event`, after the text pieces received before the end have been emitted.
+
+#### Scenario: Body ends without a finish event
+
+- **GIVEN** an engine that answers with status 200 and a body that holds one text delta `Hi` and then ends
+- **WHEN** the stream is collected
+- **THEN** the collector receives `TextDelta("Hi")`
+- **AND** the collection then fails with `LKAIException.InvalidResponse` whose `reason` is `Stream ended before a finish event`
+
+### Requirement: Kotlin unrecognized stream errors
+
+When a provider reports an error event after the stream has started and the event maps to no known kind, the client SHALL throw `LKAIException.InvalidResponse` whose `reason` is `Unrecognized stream error code <code>: <message>`, with `no message` in place of `<message>` when the event has no message, if the event carries an error code; and SHALL throw `LKAIException.ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` if the event carries no error code.
+
+#### Scenario: Map stream errors that no rule recognizes
+
+- **GIVEN** an Anthropic stream that emits `TextDelta("Hi")` and then an `error` event whose `error` object is as listed
+- **WHEN** the stream is collected
+- **THEN** the collector receives `TextDelta("Hi")` and the collection then fails as listed
+
+##### Example: unrecognized error objects
+
+| `error` object | Failure |
+| -------------- | ------- |
+| `{"type":"brand_new_error","message":"Something new"}` | `InvalidResponse` with `reason` `Unrecognized stream error code brand_new_error: Something new` |
+| `{"type":"brand_new_error"}` | `InvalidResponse` with `reason` `Unrecognized stream error code brand_new_error: no message` |
+| `{"message":"Something"}` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
+
+### Requirement: Kotlin error messages carry no secrets or provider text
+
+The `message` of every `LKAIException` SHALL be the fixed English text listed for its kind, regardless of the values of its properties, so that it never contains an API key, a request URL, the `developerMessage` of an invalid-request error, the `detail` of a refused error, the `reason` of an invalid-response error, or the text of the cause of a transport error.
+
+| Kind | `message` |
+| ---- | --------- |
+| `InvalidApiKey` | `The API key is invalid.` |
+| `PermissionDenied` | `You don't have permission to use this service.` |
+| `RateLimited` | `Too many requests. Please try again later.` |
+| `QuotaExceeded` | `The usage limit has been reached.` |
+| `ServiceUnavailable` | `The service is temporarily unavailable. Please try again later.` |
+| `InvalidRequest` | `The request couldn't be processed.` |
+| `Refused` | `The AI declined to respond to this request.` |
+| `Transport` | `Couldn't connect to the service. Check your network connection.` |
+| `InvalidResponse` | `The service returned an unexpected response.` |
+
+#### Scenario: Keep provider text out of the message
+
+- **GIVEN** `InvalidRequest` with `developerMessage` `max_tokens: too large`, `Refused` with `detail` `cyber`, and `Transport` whose cause has the message `https://api.anthropic.com/v1/messages timed out`
+- **WHEN** their `message` and `toString()` are read
+- **THEN** none of them contains `max_tokens: too large`, `cyber` or `https://`
+
+### Requirement: Kotlin text representations omit conversation content
+
+`toString()` of `LKAIChatRequest`, `LKAIMessage`, `LKAIChatStreamEvent.TextDelta` and `LKAIChatResponse` SHALL NOT contain the text of any message, the system prompt or the response text; it SHALL show the length of that text instead. `LKAIChatRequest`, `LKAIMessage`, `LKAIChatCompletion`, `LKAIUsage`, `LKAIChatResponse` and the two event subclasses SHALL implement `equals` and `hashCode` by value.
+
+#### Scenario: Log a request that contains customer data
+
+- **GIVEN** a request whose system prompt is `secret-system` and whose only message text is `Order for Alice`
+- **WHEN** `toString()` of the request, of its message, of `TextDelta("Order for Alice")` and of a response whose text is `Order for Alice` are read
+- **THEN** none of them contains `Alice` or `secret-system`
+
+#### Scenario: Compare values in tests
+
+- **GIVEN** two `TextDelta` events created with the text `Hi`
+- **WHEN** they are compared with `==`
+- **THEN** they are equal
+
+### Requirement: Kotlin token usage
+
+`LKAIUsage` SHALL have `inputTokens: Int` that includes tokens read from a cache, `outputTokens: Int` that includes reasoning tokens, `cachedInputTokens: Int?` and `reasoningOutputTokens: Int?`, where `null` means the provider did not report the value, not zero.
+
+#### Scenario: Usage without cache or reasoning details
+
+- **GIVEN** an Anthropic stream whose usage reports 10 input tokens and 5 output tokens and no cache or thinking fields
+- **WHEN** the stream is collected
+- **THEN** the usage of the `Finished` event has `inputTokens` 10, `outputTokens` 5, `cachedInputTokens` `null` and `reasoningOutputTokens` `null`
+
+### Requirement: Kotlin test doubles
+
+An app SHALL be able to implement `LKAIChatClient` by overriding only `stream`, returning any `Flow` of events that it builds with the public constructors of `TextDelta`, `Finished`, `LKAIChatCompletion` and `LKAIUsage`, and SHALL get `invoke` from the default implementation.
+
+#### Scenario: A test double built from flowOf
+
+- **GIVEN** a test double whose `stream` returns `flowOf(TextDelta("A"), Finished(LKAIChatCompletion(LKAIFinishReason.COMPLETED, null, null)))`
+- **WHEN** `invoke` is called on it
+- **THEN** it returns a response whose `text` is `A`

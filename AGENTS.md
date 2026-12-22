@@ -44,8 +44,9 @@ LKAIKit 是 Leo Ho 個人專案使用的 Swift Package，以一組和供應商�
 
 - `LKAIKit` library：給 iOS App 整合，App 只要 `import LKAIKit`。
 - `lkai` executable（`LKAIKitCLI` target）：給 CI/CD 使用；這個 repo 的發版流程用它請 AI 判斷升級等級、撰寫 Release Notes。`--provider` 認得 `anthropic`、`openai`、`google` 與 `codex`；`codex` 用 ChatGPT 方案的額度，只用在私有 repo 的 CI 與本 repo 發版的 fallback。
+- Kotlin 版（`kotlin/`）：Kotlin Multiplatform 的 Gradle 專案，單一模組 `lkaikit`，給 Android 與 KMP 專案使用，只有 Anthropic。座標 `io.github.leoho0722:lkaikit`，版號只寫在 `kotlin/gradle.properties` 的 `VERSION_NAME`，與 Swift 版分開；取用端需要 Kotlin 2.5.0 以上與 JVM 17，target 有 Android（minSdk 31）、JVM、`iosArm64`、`iosSimulatorArm64`。工具的版本寫在 `kotlin/gradle/libs.versions.toml` 與 Gradle wrapper；取用、開發規範與發佈步驟見 `kotlin/README.md`。
 
-只能在 macOS 上建置與測試：網路層依賴 Linux 沒有的 `URLSession.bytes(for:)`。
+只能在 macOS 上建置與測試：Swift 版的網路層依賴 Linux 沒有的 `URLSession.bytes(for:)`，Kotlin 版的 iOS target 要用 Xcode 編譯。
 
 ## 常用指令
 
@@ -79,6 +80,22 @@ bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的 bash 測�
 
 - iOS 模擬器建置：`.swiftpm/xcode/package.xcworkspace` 的 `LKAIKit` scheme。
 - 改了 workflow 或 shell script 之後，執行 `actionlint` 與 `shellcheck -x -s bash`。
+- Kotlin 版的指令在 `kotlin/` 執行（需要 JDK 17 以上、Android SDK 與 Xcode 27）：
+
+  ```bash
+  ./gradlew check                    # JVM、Android host 與 iOS 模擬器的測試；沒有金鑰時實際 API 測試不呼叫 API
+  ./gradlew :lkaikit:jvmTest --tests 'io.github.leoho0722.lkaikit.anthropic.LKAnthropicClientStreamTest'
+  ./gradlew :lkaikit:publishToMavenLocal   # 不需要憑證，也不簽章
+  ```
+
+- Kotlin 版的實際 API 測試：iOS 模擬器只收到 `SIMCTL_CHILD_` 開頭的環境變數，所以兩個都要設；iOS 要先開機一台模擬器並加 `-Plkaikit.iosSimulatorDevice=booted`（KGP 預設的 `--standalone` 模式無法驗證 TLS 憑證，原因見 `kotlin/README.md`）。有金鑰時 build script 讓測試 task 每次都執行，不必加 `--rerun`：
+
+  ```bash
+  xcrun simctl boot <模擬器的 UDID>
+  KEY="$(security find-generic-password -s lkai-anthropic-api-key -w)"
+  LKAI_ANTHROPIC_API_KEY="$KEY" SIMCTL_CHILD_LKAI_ANTHROPIC_API_KEY="$KEY" ./gradlew -Plkaikit.iosSimulatorDevice=booted check
+  xcrun simctl shutdown <模擬器的 UDID>
+  ```
 
 ## 架構
 
@@ -94,8 +111,9 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 - 測試以各家 client 的 `package init(apiKey:httpClient:…)`（Codex 是 `init(accessToken:httpClient:)`）注入 `LKAITestSupport` 的 `LKAIMockHTTPClient`，不連網。
 - 金鑰一律以 `LKAIAPIKey` 保存，不用 `String`；能讀原始值 `unredactedValue` 的位置有限定，見 `docs/adding-a-provider.md` 第 3 章。
 - **`lkai`**：`LKAICommand.run()` 是唯一讀環境變數、建立 `URLSession` 與標準輸出入的地方，其餘流程在 `execute(environment:makeClient:output:)`，測試從參數注入替身。`lkai` 對 `LKAICore` 的 `LKAIError`、`LKAIFinishReason`、`LKAIChatStreamEvent` 三個 enum 刻意列出每個 case、不寫 `@unknown default`，在這三個 enum 增減 case 時它會編譯失敗；`LKAIEffort` 增減 case 時，編譯失敗的是三個供應商 target 的 `switch`，`lkai` 的 `--effort` 會自動多或少一個值。
-- **CI**：每個 PR 在 `xcode-27` runner 上試跑本 repo 的 setup action（`action.yml`），再執行 `swift test` 與發版 script 的測試；不提供任何真實金鑰。
-- **發版**：push 到 `main` 時，`release.yml` 執行 `.github/scripts/release/release.sh`，依 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`，版號的唯一來源）與 tag 決定要不要發版。push 改動的檔案全部是不發版的檔案時不發版，清單見 `docs/releasing.md` 3.1；只要有一個其他檔案就會發版。主要供應商沒有回答時，改用 repository variables 設定的 fallback 重送一次（規則見 `docs/releasing.md` 3.5）；本 repo 的 fallback 是 codex，token 是 secret `LKAI_CODEX_ACCESS_TOKEN`。
+- **Kotlin 版**：`kotlin/lkaikit` 的程式全部在 `commonMain`，平台的 source set 只有「哪些例外算連線失敗」的 `actual`。套件 `io.github.leoho0722.lkaikit` 放與供應商無關的型別與共同流程，`io.github.leoho0722.lkaikit.anthropic` 放 Anthropic。共同流程（請求檢查、送出、錯誤分類、SSE 切行與解析）是 internal 的 `LKAIServerSentEventChatStreaming.makeStream`，對應 Swift 的同名 protocol；`stream` 回傳冷的 `Flow`（`channelFlow`），取消時 `CancellationException` 原樣傳遞。App 注入 Ktor 的 `HttpClientEngine`，每次收集建立並關閉自己的 `HttpClient`，不關閉 engine；測試注入 `MockEngine`，不連網。錯誤是單一的 `LKAIException`，之後可能新增種類的型別是建構子為 `internal` 的抽象類別、不用 `sealed`。
+- **CI**：每個 PR 在 `xcode-27` runner 上試跑本 repo 的 setup action（`action.yml`），再執行 `swift test` 與發版 script 的測試；`kotlin.yml` 另外在同一種 runner 以 JDK 17 執行 Kotlin 版的 `./gradlew check :lkaikit:compileKotlinIosArm64`（`check` 不編譯只能在實機執行的 `iosArm64`）。兩個 workflow 都不提供任何真實金鑰。
+- **發版**：push 到 `main` 時，`release.yml` 執行 `.github/scripts/release/release.sh`，依 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`，版號的唯一來源）與 tag 決定要不要發版。push 改動的檔案全部是不發版的檔案時不發版，清單見 `docs/releasing.md` 3.1；只要有一個其他檔案就會發版。主要供應商沒有回答時，改用 repository variables 設定的 fallback 重送一次（規則見 `docs/releasing.md` 3.5）；本 repo 的 fallback 是 codex，token 是 secret `LKAI_CODEX_ACCESS_TOKEN`。Kotlin 版不經過這個流程：`kotlin/` 底下的檔案是不發版的檔案，Kotlin 版由 owner 在本機發佈到 Maven Central 並打 `kotlin-<版號>` tag（`release.sh` 只把名稱是 `MAJOR.MINOR.PATCH` 的 tag 當成版本 tag）。
 
 ## 規則
 
@@ -112,7 +130,9 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 ## 改之前先讀
 
 - 新增供應商，或修改 chat-client spec、任一供應商 spec、`LKAICore` 的共同流程、`lkai`：開始前讀 `docs/adding-a-provider.md`，封存前把新的查證結果與決定更新回去。
+- 修改 chat-client 或 anthropic-provider spec，或 `Sources/LKAICore` 共同流程、`Sources/LKAIAnthropic` 的行為（不改 spec 的修正也算）：一併檢查 Kotlin 版的 `kotlin-chat-client`、`kotlin-anthropic-provider` spec 與程式要不要跟著改。反過來，修改 Kotlin 版的行為或查到 Anthropic API 的新事實時，檢查 Swift 版的 spec 與 `docs/adding-a-provider.md` 第 4 章 Anthropic 那一欄。Kotlin 版是 Swift 版的移植，兩版各以自己的 spec 為準，一邊改了另一邊不會自動跟著改；決定不跟時在 proposal 寫明。
+- 修改 `kotlin/`：開始前讀 `kotlin/README.md` 的「開發規範」與「延後處理的事項」（有幾項的觸發條件在 `kotlin/` 以外，例如 Swift 版新增結束原因）；改了 Gradle、AGP、Kotlin 或依賴的版本時，確認 `kotlin/README.md` 的需求與安裝兩節。
 - 修改 `LKAIOpenAI` 中與 Codex 共用的四個型別（`LKOpenAIResponsesRequestBody`、`LKOpenAIStreamEvent`、`LKOpenAIStreamState`、`LKOpenAIErrorBody`）：開始前讀 `docs/adding-a-provider.md` 第 3 章「沿用那一家的實作」那一條的反向義務，Codex 沒有自己的一份，它們一改，Codex 的行為跟著改。
 - 修改 release-automation spec、`release.yml` 或 `.github/scripts/release/`：開始前讀 `docs/releasing.md`，封存前更新它。
 - 在 `Package.swift` 或 `Package.resolved` 加入或升級外部依賴、build tool plugin 或 macro：開始前讀 `docs/releasing.md` 5.2 的「延後處理的事項」，那裡說明哪些情況算觸發（依賴讓 `lkai` 的建置用到 build tool plugin 或 macro 算；一般的 library 依賴不算，要評估的是信不信任它）。發版的 `swift build` 在有 AI 憑證與 `GH_TOKEN` 的「發版」step 執行，這類依賴的第三方程式會看得到它們。
-- 權威順序：spec（`docs/spectra/specs/`）優先於這兩份手冊，手冊優先於封存的 design（`docs/spectra/changes/archive/`）。
+- 權威順序：spec（`docs/spectra/specs/`）優先於這兩份手冊與 `kotlin/README.md`，它們優先於封存的 design（`docs/spectra/changes/archive/`）。

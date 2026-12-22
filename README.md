@@ -5,6 +5,7 @@ LKAIKit 是 Leo Ho 個人專案使用的 AI 服務套件，以一組和供應商
 - **`LKAIKit` library**：給 iOS／macOS App 整合，`import LKAIKit` 一個模組就能使用 Anthropic、OpenAI、Gemini 三家（Codex 只給 `lkai`）。
 - **`lkai` 命令列工具**：給 CI/CD 使用，送出一次對話請求，把回答印到 stdout，並以退出碼回報結果。除了三家供應商，還支援只給 `lkai` 使用的 Codex（見「支援的供應商」）。
 - **Setup lkai GitHub Action**：在 macOS runner 上建置 `lkai` 並加進 `PATH`。
+- **Kotlin 版（`kotlin/`）**：給 Android 與 Kotlin Multiplatform 專案使用的 Kotlin 函式庫，Maven Central 的座標是 `io.github.leoho0722:lkaikit`，提供 Android、JVM、`iosArm64` 與 `iosSimulatorArm64`。目前只有 Anthropic，版號與發佈和 Swift 版分開；需求、用法與和 Swift 版的差異見 [`kotlin/README.md`](kotlin/README.md)。
 
 ## 需求
 
@@ -202,10 +203,13 @@ bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的測試
 
 合併到 `main` 之後，release workflow 會自動判斷要不要發版：版號的唯一來源是 `LKAIKitInfo.version`，由 `lkai` 請 AI 判斷升級等級並撰寫 Release Notes，再由 script 算出新版號、建立 commit、tag 與 GitHub Release。只改不發版的檔案（清單見 `docs/releasing.md` 3.1）的合併不會發版。主要供應商沒有回答（額度不足、被限速、服務異常等）時，請求可以改用 repository variables 設定的 fallback 供應商與模型重送一次，本 repo 設定成 Codex；設定與風險見 [`docs/releasing.md`](docs/releasing.md) 3.5。觸發、試跑、切換供應商與模型、失敗時怎麼接手，見 [`docs/releasing.md`](docs/releasing.md)。
 
+Kotlin 版不經過這個流程：它的版號寫在 `kotlin/gradle.properties`，由 owner 在本機發佈到 Maven Central 並打 `kotlin-<版號>` tag，`kotlin/` 底下的檔案也是不發版的檔案；步驟見 [`kotlin/README.md`](kotlin/README.md) 的「發佈」。
+
 ## 文件
 
 - [`docs/adding-a-provider.md`](docs/adding-a-provider.md)：新增供應商時要讀的清單，包含必須遵守的規則與供應商對照表。
 - [`docs/releasing.md`](docs/releasing.md)：發版操作手冊。
+- [`kotlin/README.md`](kotlin/README.md)：Kotlin 版的取用方式、開發與發佈。
 - [`docs/spectra/specs/`](docs/spectra/specs/)：各項功能的 spec。
 
 ## 授權
