@@ -354,11 +354,11 @@
 
 1. 合併前：`./gradlew check`、三個 target 的實際 API 測試、`publishToMavenLocal`、暫時專案的建置、bash 測試與 lint 都通過；審查完成。
 2. owner 同意後 commit、推送並開 PR，合併到 `main`（不會觸發 Swift 的發版）。
-3. owner 同意後以 Orca mail 請 BuyLedger 在發佈前確認：共用模組的 target（有沒有 `iosX64`）與 Kotlin 版本（要 2.5.0 以上），可以先以 `publishToMavenLocal` 的產物試用。Maven Central 的版本不能刪除，target 或版本的需求不合時，先改再發佈（審查 fable S6）。
+3. owner 同意後以 Orca mail 請 BuyLedger 在發佈前確認：共用模組的 target（有沒有 `iosX64`）與 Kotlin 版本（要 2.5.0 以上），可以先以 `publishToMavenLocal` 的產物試用。Maven Central 的版本不能刪除，target 或版本的需求不合時，先改再發佈（審查 fable S6）。結果（2026-12-22）：使用者直接確認不需要 `iosX64`、可以用 Kotlin 2.5.0，所以沒有寄這封信。
 4. 之後的步驟由 `automate-kotlin-release` 處理：owner 的 Central Portal 與 GPG 準備、發佈 `0.1.0` 並打 `kmp-0.1.0` tag、以 Orca mail 回覆 BuyLedger 的對話（座標與版號、公開 API 摘要、提供的 target、minSdk 與 Kotlin 版本）。
 - 回退：發佈前可以直接 revert 合併的 commit；發佈後 Maven Central 的版本不能刪除，有問題時修正並發佈新的 PATCH。
 
 ## Open Questions
 
 - owner 的 Central Portal 帳號、`io.github.leoho0722` 命名空間與 GPG 金鑰是否已經為 LeoKit 準備好，目前不知道；在發佈那一步確認，沒有時由 owner 依 `kotlin/README.md` 的步驟準備。這不影響程式與文件的實作。
-- BuyLedger 共用模組的 target 與 Kotlin 版本目前不知道；發佈前以 Orca mail 請 BuyLedger 確認（Migration Plan 第 3 步、tasks 7.2）。這不影響實作，但會影響要發佈的內容。
+- （已確認，2026-12-22）BuyLedger 共用模組的 target 與 Kotlin 版本：使用者確認不需要 `iosX64`，可以用 Kotlin 2.5.0，目前提供的 target 不必增加（tasks 7.2）。

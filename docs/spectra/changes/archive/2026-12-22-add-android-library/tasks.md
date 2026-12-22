@@ -6,6 +6,8 @@
 
 **變更紀錄（2026-12-22，非任務）**：PR #19 開啟之後、合併之前，使用者決定 Kotlin 版的 tag 前綴改成 `kmp-`、Swift 版維持 `MAJOR.MINOR.PATCH`、Kotlin 版的任何變更都不影響 Swift 版號，並且要有自動發版。新增 6.4 與 6.5；7.1 改為依賴 6.5，合併後要確認的事改成「沒有觸發 Swift 發版」。原本的 7.3（發佈 `0.1.0` 並打 tag）與 7.4（回覆 BuyLedger）還沒有開始，取消並移到另一個 change `automate-kotlin-release`：`0.1.0` 由自動發版的 workflow 發佈，不在本機發佈。6.3 以前已完成的任務描述中的 `kotlin-<版號>` 與 `kotlin/**` 不發版清單是當時的作法，保留作為紀錄。
 
+**變更紀錄（2026-12-22，非任務）**：7.2 原本要寄 Orca mail 請 BuyLedger 確認 target 與 Kotlin 版本。PR #19 合併時使用者直接回答了這兩件事，所以不寄確認信；7.2 改以使用者的回答完成，任務描述保留原文。發佈後回覆 BuyLedger 的信仍由 `automate-kotlin-release` 的 7.4 寄出。
+
 ## 1. Gradle 專案
 
 - [x] 1.1 依 design「做成 Kotlin Multiplatform 函式庫，放在 repo 的 kotlin/ 資料夾」「提供 iOS target，只給 KMP 專案的 Kotlin 程式使用」「單一模組 lkaikit，套件分 core 與 anthropic」「工具鏈：Kotlin 2.5.0、AGP 9.4.1、Gradle 9.8.1、JVM 17、Xcode 27」「依賴範圍」建立 `kotlin/` 的 Gradle 專案：Gradle 9.8.1 wrapper（`gradle-wrapper.properties` 含 `distributionSha256Sum`；本機沒有 Gradle，借 LeoKit 的 wrapper 產生）、`settings.gradle.kts`（`google()` 與 `mavenCentral()`）、`gradle/libs.versions.toml`、`gradle.properties`（`VERSION_NAME=0.1.0`、`org.gradle.jvmargs` 含 `-Dfile.encoding=UTF-8`）、`lkaikit/build.gradle.kts`（`org.jetbrains.kotlin.multiplatform` 2.5.0 與 `com.android.kotlin.multiplatform.library` 9.4.1；Android target 的 `namespace`、`compileSdk` 37、`minSdk` 31、`jvmTarget` 17、`withHostTest {}`；`jvm` target 的 `jvmTarget` 17 加 `-Xjdk-release=17`；`iosArm64`、`iosSimulatorArm64`；`explicitApi()`；`commonMain` 的 `api` 依賴 coroutines 與 ktor-client-core、`implementation` 依賴 serialization-json；`commonTest`、`jvmTest`、`androidHostTest`、`iosTest` 的測試依賴），本機以 `kotlin/local.properties` 的 `sdk.dir` 指向 `~/Library/Android/sdk`；根目錄 `.gitignore` 加入 `kotlin/` 的建置輸出（`.gradle/`、`build/`、`.kotlin/`）與 `kotlin/local.properties`。完成時 requirement「Kotlin library project and coordinates」的專案、target 與版號部分成立。驗證：`./gradlew :lkaikit:build` 成功（AGP 自動下載 platform 37 與 Build Tools 的結果、Kotlin 對 Xcode 27.3 有沒有警告，記在本任務下方）；暫時在 `commonMain` 加一個沒有可見度修飾的頂層 class，`./gradlew :lkaikit:compileKotlinJvm` 因 explicit API 失敗後移除；`git status --short --ignored kotlin/` 確認建置輸出與 `local.properties` 被忽略。
@@ -116,6 +118,9 @@
 
 ## 7. Owner 同意後的提交與確認
 
-- [ ] 7.1 [after: 6.5] owner 同意後 commit、推送分支並開 PR，PR 的 `ci.yml` 與 `kotlin.yml` 都通過後，由 owner 同意才合併。驗證：PR 頁面兩個 check 通過，`kotlin.yml` 的執行時間記在本任務下方；合併後 `git log origin/main` 有本 change 的 commit，`gh run list --workflow release.yml` 沒有因為這次合併多出 run，`main` 的 `LKAIKitInfo.version` 仍是 `0.3.1`。
+- [x] 7.1 [after: 6.5] owner 同意後 commit、推送分支並開 PR，PR 的 `ci.yml` 與 `kotlin.yml` 都通過後，由 owner 同意才合併。驗證：PR 頁面兩個 check 通過，`kotlin.yml` 的執行時間記在本任務下方；合併後 `git log origin/main` 有本 change 的 commit，`gh run list --workflow release.yml` 沒有因為這次合併多出 run，`main` 的 `LKAIKitInfo.version` 仍是 `0.3.1`。
   - PR #19 第一次的檢查（2026-12-22，commit `81f60aa`）：`Kotlin / check` 通過，整個 job 6 分 26 秒，低於 20 分鐘，不必加快；`CI / test` 通過，4 分 33 秒。
-- [ ] 7.2 [after: 7.1] owner 同意後，在發佈之前以 Orca mail 請 BuyLedger 的「遷移到 KMP」對話確認共用模組的 target（有沒有 `iosX64`）與 Kotlin 版本（要 2.5.0 以上），並說明可以先以 `publishToMavenLocal` 的產物試用（依 design 的 Migration Plan 第 3 步：Maven Central 的版本不能刪除）。驗證：orca 指令回報送出成功，送出的內容與 BuyLedger 的回覆記在本任務下方；需求不合時（例如需要 `iosX64`，或 Kotlin 低於 2.5.0）先以 `/spectra-ingest` 更新本 change，不進行 `automate-kotlin-release` 的發佈。
+  - 合併前最後一次的檢查（2026-12-22，commit `87159df`）：`Kotlin / check` 通過，5 分 24 秒；`CI / test` 通過，4 分 55 秒。
+  - 合併（2026-12-22，owner 同意）：merge commit `5bd9175`，`git log origin/main` 有本 change 的 commit。`gh run list --workflow release.yml` 最新一筆仍是 2026-12-11 的 `0ac2374`，沒有因為這次合併多出 run；`origin/main` 的 `LKAIKitInfo.version` 仍是 `0.3.1`，origin 沒有新的 tag。
+- [x] 7.2 [after: 7.1] owner 同意後，在發佈之前以 Orca mail 請 BuyLedger 的「遷移到 KMP」對話確認共用模組的 target（有沒有 `iosX64`）與 Kotlin 版本（要 2.5.0 以上），並說明可以先以 `publishToMavenLocal` 的產物試用（依 design 的 Migration Plan 第 3 步：Maven Central 的版本不能刪除）。驗證：orca 指令回報送出成功，送出的內容與 BuyLedger 的回覆記在本任務下方；需求不合時（例如需要 `iosX64`，或 Kotlin 低於 2.5.0）先以 `/spectra-ingest` 更新本 change，不進行 `automate-kotlin-release` 的發佈。
+  - 結果（2026-12-22）：沒有寄信。使用者直接確認 BuyLedger 的共用模組不需要 `iosX64`、可以用 Kotlin 2.5.0，和目前提供的 target 與最低 Kotlin 版本相符，不必更新 spec。
