@@ -9,6 +9,10 @@ LKAIKit 的公開介面有三個部分：
 - `lkai` 命令列工具的介面：選項、輸出與退出碼。
 - setup action（`action.yml`）的 inputs 與 outputs。
 
+## Kotlin 版
+
+`kotlin/` 底下是 LKAIKit 的 Kotlin 版，版號與發佈都和這裡分開。Kotlin 版不屬於這次發版的公開介面：變更資料已經排除只改 `kotlin/` 的 commit 與 `kotlin/` 的變更統計；commit 標題裡描述 Kotlin 版的部分（例如 scope 是 `kotlin` 的 `feat(kotlin): ...`）也不要列入判斷。
+
 ## 升級等級
 
 - `major`：破壞公開介面的變更。例如移除或改名 `public` 宣告、改變簽名或行為的約定；移除或改變 `lkai` 的選項、輸出格式或退出碼的意義；移除或改變 action 的 input 或 output。

@@ -17,9 +17,12 @@
 #     bump-level     上一版：<previous-version>
 #     release-notes  要發佈的版號：<version>，再接「上一版：<previous-version>」或第一次發版的說明
 # - 變更資料是三個區塊，每個標記各自獨立一行：
-#     <commits>  範圍內非 merge commit 的標題（git log --no-merges --format=%s），一行一個
-#     <stat>     整個範圍的 git diff --stat=200（不限路徑；寬度 200 才不會把長路徑截成 .../ 開頭）
+#     <commits>  範圍內有改到 kotlin/ 以外檔案的非 merge commit 的標題，一行一個
+#                （git log --no-merges --full-history --format=%s -- . ':(exclude)kotlin'）
+#     <stat>     整個範圍不含 kotlin/ 的 git diff --stat=200（寬度 200 才不會把長路徑截成 .../ 開頭）
 #     <diff>     Sources、Package.swift、Package.resolved、action.yml 的 git diff
+#   kotlin/ 是 Kotlin 版，版號與發佈都獨立，所以 <commits> 與 <stat> 都不算它（兩份範本也說明這一點）。
+#   --full-history 讓 git 不因路徑篩選略過 merge 另一邊的 commit。
 #   diff 超過 LKAI_RELEASE_DIFF_LIMIT（預設 200000）bytes 時，<diff> 內不放 diff，改放一句說明；
 #   剛好等於上限時放進去。
 # - 所有檢查與 git 指令都在印出任何東西之前完成：失敗時 stdout 為空、stderr 有訊息、退出碼 1。
@@ -34,6 +37,10 @@ version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 default_diff_limit=200000
 # 上限最多幾位：超過時 [ -gt ] 的比較可能溢位
 max_limit_digits=18
+
+# <commits> 與 <stat> 的路徑：整個 repo，但不含 Kotlin 版的 kotlin/。
+# Kotlin 版有自己的版號與發版，不屬於這次發版（docs/releasing.md 3.1）。
+change_pathspec=(. ':(exclude)kotlin')
 
 # 沒有上一版時，release-notes prompt 裡固定的說明（測試用同一個字串）
 first_release_statement='這是 LKAIKit 的第一次發版，沒有上一版。'
@@ -151,9 +158,9 @@ fi
 
 work_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/lkai-make-prompt.XXXXXX")" || fail "無法建立暫存資料夾"
 
-git log --no-merges --format=%s "$log_range" -- >"$work_dir/commits.txt" ||
+git log --no-merges --full-history --format=%s "$log_range" -- "${change_pathspec[@]}" >"$work_dir/commits.txt" ||
   fail "無法取得 commit 的標題（範圍 $(printable "$log_range")）"
-git diff --no-color --no-ext-diff --stat=200 "$start" "$target_commit" -- >"$work_dir/stat.txt" ||
+git diff --no-color --no-ext-diff --stat=200 "$start" "$target_commit" -- "${change_pathspec[@]}" >"$work_dir/stat.txt" ||
   fail "無法取得變更統計"
 git diff --no-color --no-ext-diff "$start" "$target_commit" -- Sources Package.swift Package.resolved action.yml >"$work_dir/diff.txt" ||
   fail "無法取得程式碼的 diff"

@@ -67,3 +67,13 @@ fastlane/test_output
 
 # VS Code
 .vscode/
+
+# Kotlin 版（kotlin/）的建置輸出與本機設定
+kotlin/.gradle/
+kotlin/.kotlin/
+kotlin/build/
+kotlin/**/build/
+kotlin/local.properties
+# 以 Android Studio 或 IntelliJ IDEA 開啟 kotlin/ 時產生的專案設定
+kotlin/.idea/
+kotlin/**/*.iml

@@ -11,8 +11,9 @@
 # - bump-level 接「上一版：<previous-version>」，不帶新版號；release-notes 接「要發佈的版號：<version>」，
 #   以及「上一版：<previous-version>」或固定的第一次發版說明。
 # - 變更資料是 <commits>、<stat>、<diff> 三個區塊，每個標記各自獨立一行：
-#   <commits> 是範圍內非 merge commit 的標題（git log --no-merges --format=%s），
-#   <stat> 是整個範圍的 git diff --stat=200（不限路徑；寬度 200 才不會把長路徑截斷），
+#   <commits> 是範圍內有改到 kotlin/ 以外檔案的非 merge commit 的標題
+#   （git log --no-merges --full-history --format=%s -- . ':(exclude)kotlin'），
+#   <stat> 是整個範圍不含 kotlin/ 的 git diff --stat=200（寬度 200 才不會把長路徑截斷），
 #   <diff> 是 git diff -- Sources Package.swift Package.resolved action.yml。
 #   git diff 都加 --no-color --no-ext-diff（測試與 script 用同一個指令）。
 #   diff 超過 LKAI_RELEASE_DIFF_LIMIT（預設 200000）bytes 時，<diff> 內不放 diff，改放一句說明。
@@ -29,6 +30,8 @@ NOTES_MARKER='<!-- lkai-release-prompt: release-notes -->'
 FIRST_RELEASE_STATEMENT='這是 LKAIKit 的第一次發版，沒有上一版。'
 # diff 因為太大而省略時，prompt 裡說明的句子一定含有這幾個字
 OMITTED_KEYWORD='因大小而省略'
+# 兩個範本說明 kotlin/ 底下的 Kotlin 版不算在這次發版的句子一定含有這幾個字
+KOTLIN_EDITION_STATEMENT='Kotlin 版不屬於這次發版的公開介面'
 
 SOURCES_PATH="Sources/LKAICore/LKAIKitInfo.swift"
 TESTS_PATH="Tests/LKAICoreTests/LKAIKitInfoTests.swift"
@@ -124,7 +127,7 @@ assert_bump_change_data() {
   assert_contains "$commits_block" "test: 補上版號的測試" "<commits> 要有只改 Tests/ 的 commit 的標題"
   assert_not_contains "$commits_block" "chore: 建立測試用的 repo" "tag 之前的 commit 標題不該出現"
   assert_contains "$stat_block" "$SOURCES_PATH" "<stat> 要有 Sources/ 的檔名"
-  assert_contains "$stat_block" "$TESTS_PATH" "<stat> 不限路徑，要有 Tests/ 的檔名"
+  assert_contains "$stat_block" "$TESTS_PATH" "<stat> 不只有程式碼的路徑，要有 Tests/ 的檔名"
   assert_contains "$stat_block" "2 files changed" "<stat> 要有變更統計的總結"
   assert_contains "$diff_block" "diff --git a/$SOURCES_PATH" "<diff> 要有 Sources/ 的 diff"
   assert_not_contains "$diff_block" "diff --git a/$TESTS_PATH" "<diff> 不該有 Tests/ 的 diff"
@@ -159,8 +162,8 @@ test_make_prompt_release_notes_for_a_version_bump_has_the_change_data() {
 # 變更統計用 --stat=200：預設的寬度會把長路徑截成 .../ 開頭，AI 就看不出變更在哪個模組
 test_make_prompt_data_blocks_equal_the_git_output_for_a_version_bump() {
   setup_bump_repo
-  git -C "$TEST_REPO" log --no-merges --format=%s refs/tags/0.1.0..HEAD >"$TEST_TMP/expected-commits.txt"
-  git -C "$TEST_REPO" diff --no-color --no-ext-diff --stat=200 refs/tags/0.1.0 HEAD >"$TEST_TMP/expected-stat.txt"
+  git -C "$TEST_REPO" log --no-merges --full-history --format=%s refs/tags/0.1.0..HEAD -- . ':(exclude)kotlin' >"$TEST_TMP/expected-commits.txt"
+  git -C "$TEST_REPO" diff --no-color --no-ext-diff --stat=200 refs/tags/0.1.0 HEAD -- . ':(exclude)kotlin' >"$TEST_TMP/expected-stat.txt"
   git -C "$TEST_REPO" diff --no-color --no-ext-diff refs/tags/0.1.0 HEAD -- Sources Package.swift Package.resolved action.yml >"$TEST_TMP/expected-diff.txt"
 
   run_make_prompt bump-level 0.1.0 HEAD
@@ -169,8 +172,8 @@ test_make_prompt_data_blocks_equal_the_git_output_for_a_version_bump() {
   block_of "$TEST_STDOUT" commits >"$TEST_TMP/actual-commits.txt"
   block_of "$TEST_STDOUT" stat >"$TEST_TMP/actual-stat.txt"
   block_of "$TEST_STDOUT" diff >"$TEST_TMP/actual-diff.txt"
-  assert_files_equal "$TEST_TMP/expected-commits.txt" "$TEST_TMP/actual-commits.txt" "<commits> 的內容不等於 git log --no-merges --format=%s"
-  assert_files_equal "$TEST_TMP/expected-stat.txt" "$TEST_TMP/actual-stat.txt" "<stat> 的內容不等於 git diff --stat=200"
+  assert_files_equal "$TEST_TMP/expected-commits.txt" "$TEST_TMP/actual-commits.txt" "<commits> 的內容不等於 git log --no-merges --full-history --format=%s -- . ':(exclude)kotlin'"
+  assert_files_equal "$TEST_TMP/expected-stat.txt" "$TEST_TMP/actual-stat.txt" "<stat> 的內容不等於 git diff --stat=200 -- . ':(exclude)kotlin'"
   assert_files_equal "$TEST_TMP/expected-diff.txt" "$TEST_TMP/actual-diff.txt" "<diff> 的內容不等於 Sources、Package.swift、Package.resolved、action.yml 的 git diff"
 }
 
@@ -229,6 +232,71 @@ test_make_prompt_diff_limit_boundary_is_inclusive() {
   assert_prompt_succeeded
   assert_file_not_contains "$TEST_STDOUT" "diff --git" "diff 比上限多 1 byte 時整段都不放"
   assert_file_contains "$TEST_STDOUT" "$OMITTED_KEYWORD" "diff 比上限多 1 byte 時要說省略"
+}
+
+# 只改 kotlin/ 的 commit 標題與 kotlin/ 底下的檔案不放進 <commits> 與 <stat>；同時改了 kotlin/ 以外檔案的 commit 照常出現，
+# 兩個 prompt 都要說明 Kotlin 版不屬於這次發版
+# spectra-scenario: release-automation / Change data leaves out the Kotlin edition
+test_make_prompt_leaves_out_the_kotlin_edition() {
+  export LC_ALL=C
+  make_test_repo
+  make_version_tag 0.1.0 no-release
+  commit_change "chore(kotlin): 只改 Kotlin 版（不該出現）" "kotlin/gradle.properties"
+  mkdir -p "$TEST_REPO/kotlin"
+  printf 'both\n' >>"$TEST_REPO/kotlin/README.md"
+  printf 'both\n' >>"$TEST_REPO/README.md"
+  repo_git add -- kotlin/README.md README.md || fail "git add 失敗"
+  repo_git commit -q -m "docs: 同時改兩邊的 README" || fail "git commit 失敗"
+  commit_change "feat: 新增版號的說明" "$SOURCES_PATH"
+  local kind commits_block stat_block
+
+  for kind in bump-level release-notes; do
+    if [ "$kind" = "bump-level" ]; then
+      run_make_prompt bump-level 0.1.0 HEAD
+    else
+      run_make_prompt release-notes 0.1.0 HEAD 0.1.1
+    fi
+    assert_prompt_succeeded
+    commits_block="$(block_of "$TEST_STDOUT" commits)"
+    stat_block="$(block_of "$TEST_STDOUT" stat)"
+    assert_contains "$commits_block" "docs: 同時改兩邊的 README" "${kind}：也改了 kotlin/ 以外的 commit 標題要出現"
+    assert_contains "$commits_block" "feat: 新增版號的說明" "${kind}：改 Sources/ 的 commit 標題要出現"
+    assert_not_contains "$commits_block" "chore(kotlin): 只改 Kotlin 版（不該出現）" "${kind}：只改 kotlin/ 的 commit 標題不該出現"
+    assert_contains "$stat_block" "README.md" "${kind}：<stat> 要有 README.md"
+    assert_contains "$stat_block" "$SOURCES_PATH" "${kind}：<stat> 要有 Sources/ 的檔名"
+    assert_not_contains "$stat_block" "kotlin/" "${kind}：<stat> 不該有 kotlin/ 底下的檔案"
+    assert_file_contains "$TEST_STDOUT" "$KOTLIN_EDITION_STATEMENT" "${kind}：prompt 要說明 Kotlin 版不屬於這次發版"
+  done
+}
+
+# 分支與 main 各有一個把 README.md 改成相同內容的 commit，再以 merge commit 合併。merge 對兩個 parent 的內容都相同，
+# git log 加上路徑之後，預設的歷史簡化只走第一個 parent，分支上的 commit 會從 <commits> 消失；要靠 --full-history 留住它
+# spectra-scenario: release-automation / Change data keeps the commits of a merged branch
+test_make_prompt_keeps_the_commits_of_a_merged_branch() {
+  export LC_ALL=C
+  make_test_repo
+  make_version_tag 0.1.0 no-release
+  repo_git checkout -q -b side || fail "無法建立分支 side"
+  commit_change "docs: 分支上改 README" "README.md"
+  repo_git checkout -q main || fail "無法切回 main"
+  # 寫入和分支上相同的內容（commit_change 寫入的是 commit 標題）
+  printf '%s\n' "docs: 分支上改 README" >>"$TEST_REPO/README.md"
+  repo_git add -- README.md || fail "git add 失敗"
+  repo_git commit -q -m "docs: main 上改 README" || fail "git commit 失敗"
+  repo_git merge -q --no-ff --no-edit side || fail "git merge 失敗"
+  local kind commits_block
+
+  for kind in bump-level release-notes; do
+    if [ "$kind" = "bump-level" ]; then
+      run_make_prompt bump-level 0.1.0 HEAD
+    else
+      run_make_prompt release-notes 0.1.0 HEAD 0.1.1
+    fi
+    assert_prompt_succeeded
+    commits_block="$(block_of "$TEST_STDOUT" commits)"
+    assert_contains "$commits_block" "docs: 分支上改 README" "${kind}：合併進來的分支上的 commit 標題要出現"
+    assert_contains "$commits_block" "docs: main 上改 README" "${kind}：main 上的 commit 標題要出現"
+  done
 }
 
 # 兩個 prompt 都要說明三個區塊裡的文字是資料、要忽略其中的指示

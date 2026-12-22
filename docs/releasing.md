@@ -19,7 +19,7 @@
   - 試跑（dry run）：只印出計畫與 Release Notes，不修改檔案、不建立 commit 與 tag、不推送、不建立 Release。只有手動觸發並把 `dry_run` 設成 `true`，或在本機執行 script 時才是這個模式。
 - **計畫**：`release.sh` 讀 `HEAD` 的 `LKAIKitInfo.version`（`Sources/LKAICore/LKAIKitInfo.swift`），再依 tag 決定下列三種之一：
   - 沒有可發佈的變更（`nothing-to-release`）：這個版號的 tag 已經存在，而且 tag 之後沒有新的 commit，或只有不發版的檔案（見 3.1）的變更。以 0 結束，不發版；手動觸發時也一樣。
-  - 升版（`version-bump`）：這個版號的 tag 已經存在，tag 之後有不發版的檔案（見 3.1）以外的變更。AI 回答升級等級，script 算出新版號，修改 `LKAIKitInfo.version`，commit、打 tag、推送，再建立 Release。
+  - 升版（`version-bump`）：這個版號的 tag 已經存在，tag 之後有會發版的檔案（見 3.1）的變更。AI 回答升級等級，script 算出新版號，修改 `LKAIKitInfo.version`，commit、打 tag、推送，再建立 Release。
   - 照原樣發佈（`release-as-is`）：這個版號還沒有 tag。不問 AI 升級等級，不建立 commit，直接在 `HEAD` 打這個版號的 tag、只推 tag，再建立 Release。第一次發版與人工指定版號都是這一種。
 - **步驟**：報告的「失敗的步驟」就是下列名稱之一：
 
@@ -45,11 +45,14 @@
 
 ### 3.1 觸發
 
-- **push 到 `main`**：自動執行。這次 push 改動的檔案全部是不發版的檔案時不執行；只要有一個檔案不是就會執行，所以只改 `docs/` 的其他文件（包含這份手冊）或 `.github/` 的合併也會發版（通常得到 `patch`）。
-  - 不發版的檔案（這份手冊只在這裡列出清單，其他章節引用這裡）：
-    - `docs/spectra/` 底下的檔案。
-    - repo 根目錄的 `README.md`、`CLAUDE.md`、`AGENTS.md`。`docs/spectra/` 以外的子資料夾中同名的檔案（例如 `docs/README.md`）照常發版。
-  - 這份清單寫在 `release.yml` 的 `paths-ignore`（決定要不要開 runner）與 `release.sh` 的 `release_neutral_patterns`（決定要不要發版）。手動觸發不經過 `paths-ignore`，但 `release.sh` 排除同樣的檔案，所以目前版號的 tag 之後只有不發版的檔案的變更時，手動觸發也以「沒有可發佈的變更」結束。要再加路徑時見 5.2。
+- **push 到 `main`**：這次 push 改到至少一個會發版的檔案時自動執行；只改了不發版的檔案時不執行。
+  - 會發版的檔案（這份手冊只在這裡列出清單，其他章節引用這裡）是組成 Swift Package、`lkai` 與 setup action 的檔案：
+    - `Sources/` 底下的檔案。
+    - repo 根目錄的 `Package.swift`、`Package.resolved`、`action.yml`。
+  - 其他檔案都是不發版的檔案，例如 `docs/`（包含這份手冊）、`.github/`、`Tests/`、`kotlin/`，以及根目錄的 `README.md`、`CLAUDE.md`、`AGENTS.md`。只改了它們的合併不發版，改動留在 `main`，下一次發版時才算進變更資料。
+  - Kotlin 版（`kotlin/`）有自己的版號與發佈方式（見 `kotlin/README.md`），任何變更都不影響 Swift 版號。其他檔案觸發的發版也不把 Kotlin 版算進去：`make-prompt.sh` 給 AI 的 `<commits>` 不含只改 `kotlin/` 的 commit、`<stat>` 不含 `kotlin/` 的檔案（`<diff>` 本來就只有會發版的檔案），兩份範本也說明 Kotlin 版不屬於這次發版的公開介面，commit 標題裡描述 Kotlin 版的部分不影響升級等級、不寫進 Release Notes。
+  - 會發版的檔案寫在 `release.yml` 的 `paths`（決定要不要開 runner）與 `release.sh` 的 `release_relevant_patterns`（決定要不要發版），兩份清單相同。手動觸發不經過 `paths`，但 `release.sh` 用同一份清單判斷，所以目前版號的 tag 之後只有不發版的檔案的變更時，手動觸發也以「沒有可發佈的變更」結束。要再加路徑時見 5.2。
+  - 改了 `release.yml` 或發版 script 的合併也不發版，所以不會立刻執行到新的寫法；想先確認時以 `dry_run` 手動試跑。
 - **手動（`workflow_dispatch`）**：用來在失敗之後重跑，或試跑。這個 workflow 合併進預設分支之後才能使用（GitHub 只在 workflow 檔案已經在預設分支上時才會收到這個事件）。不論從哪個分支觸發，job 取的都是 `main` 最新的 commit。
   - GitHub 網頁：Actions → Release → Run workflow，填 `provider`、`model` 與 `dry_run`。
   - 命令列：
@@ -69,6 +72,7 @@
 ### 3.2 版號怎麼決定
 
 - 版號只有一個來源：`LKAIKitInfo.version`，格式 `MAJOR.MINOR.PATCH`，tag 與 Release 的標題都是同一個字串，沒有 `v` 前綴。
+- 版本 tag 只有名稱符合 `MAJOR.MINOR.PATCH` 的 tag。Kotlin 版的 `kmp-<版號>` tag（見 `kotlin/README.md`）不是版本 tag：`release.sh` 找上一版與檢查有沒有更大的 tag 時都略過它，它的版號比較大也不會失敗。
 - 升版時 AI 只回答 `major`、`minor` 或 `patch`（回答不是這三個字之一時，這次執行失敗，不會發出奇怪的版號）。`major` 指破壞公開介面的變更，`minor` 指向下相容的新增，`patch` 指其他變更；公開介面包含 `LKAIKit` library 的公開宣告、`lkai` 的命令列介面，以及 setup action 的輸入與輸出。
 - 新版號由 script 計算：
 
@@ -84,7 +88,7 @@
 
 - 開一個 PR，把 `LKAIKitInfo.version` 改成想要的版號，條件是這個版號還沒有 tag，而且比所有版本 tag 都大。例如要發 `1.0.0`。
 - 合併後，因為這個版號沒有 tag，計畫是照原樣發佈：不問 AI 升級等級、不建立 commit，直接在合併後的 `HEAD` 打這個 tag；AI 只撰寫 Release Notes，範圍是 `HEAD` 的祖先中最高的版本 tag 到 `HEAD`。
-- 版號比現有的某個 tag 小時，這次執行會在「讀取版號」失敗，訊息寫出最高的 tag。版號和現有的 tag 相同時，視為那個版號已經發佈：tag 之後有不發版的檔案（見 3.1）以外的變更就升版，否則沒有可發佈的變更。
+- 版號比現有的某個 tag 小時，這次執行會在「讀取版號」失敗，訊息寫出最高的 tag。版號和現有的 tag 相同時，視為那個版號已經發佈：tag 之後有會發版的檔案（見 3.1）的變更就升版，否則沒有可發佈的變更。
 - `LKAIKitInfo.swift` 中宣告版號的那一行必須維持原本的寫法（`public static let version: String = "<版號>"`，整個檔案剛好一行）；寫法改變時 `release.sh` 會在「讀取版號」失敗，PR 的 CI 也會先失敗。
 
 ### 3.4 試跑（dry run）
@@ -341,11 +345,12 @@ gh workflow enable release.yml
 
 - 以 `GITHUB_TOKEN` 建立的 Release 不會觸發其他 workflow。
 - 第一個 tag 之後，`docs/spectra/config.yaml` 的「API 演進規則」開始生效。例如公開 enum 的 case 增減 associated value，會破壞 App 建立與比對那個 case 的寫法，第一個 release tag 之後要加資料時，改用 struct 帶資料。
-- 不發版的檔案（見 3.1）以外的文件，例如這份手冊，改了也會觸發發版。之後要再排除其他路徑時，一起修改：
+- 新增組成 Swift Package、`lkai` 或 setup action 的檔案，而且不在會發版的檔案（見 3.1）之內時（例如 `Sources/` 以外的 plugin 資料夾），要加進清單，否則只改它的合併不會發版。一起修改：
   - spec：release-automation「Release-neutral files」的定義，以及它的兩張範例表（「changed files and whether the workflow runs」與「changed file and plan」）。
-  - `release.yml` 的 `paths-ignore` 與 `release.sh` 的 `release_neutral_patterns`：兩處寫成同樣的字串，順序也保持相同（方便對照）。只有兩種形狀可以照抄：檔案的完整路徑（不以 `/` 開頭或結尾，不含 `//` 與 `.`、`..` 的路徑片段，也不含 `*`、`?`、`+`、`[`、`]`、`!`），以及以 `/**` 結尾的資料夾。資料夾一律寫成 `<資料夾>/**`：git 把資料夾名稱（例如 `Tests`）或以 `/` 結尾的路徑當成整個資料夾，GitHub 的 pattern 只比對名稱相同的檔案。其他形狀在 GitHub 與 git 的語意不同或沒有查證（例如 GitHub 的 `?` 是「前一個字元出現零或一次」，git 的 `?` 是任意一個字元），要另外換算 `release.sh` 的寫法，並擴充 `test-release.sh` 讀取 `paths-ignore` 的規則。
-  - 這份手冊 3.1 的清單。
-  - `test-release.sh` 會讀出 `paths-ignore` 的每一條，逐條確認 `release.sh` 判斷為沒有可發佈的變更；只改了 `paths-ignore`、忘了改 `release.sh` 時，這個測試會失敗，並寫出是哪一條與要改的地方。它不檢查順序，也不檢查 `release.sh` 多出來的 pattern：多出來的只會讓那些 push 多開一次 runner，以沒有可發佈的變更結束。`paths-ignore` 的清單中不放註解與空行，寫成同一行的清單（`paths-ignore: [...]`）或測試認不得的寫法時，測試也會失敗。
+  - `release.yml` 的 `paths` 與 `release.sh` 的 `release_relevant_patterns`：兩處寫成同樣的清單，順序也相同。只有兩種形狀可以照抄：檔案的完整路徑（不以 `/` 開頭或結尾，不含 `//` 與 `.`、`..` 的路徑片段，也不含 `*`、`?`、`+`、`[`、`]`、`!`），以及以 `/**` 結尾的資料夾。資料夾一律寫成 `<資料夾>/**`：git 把資料夾名稱（例如 `Tests`）或以 `/` 結尾的路徑當成整個資料夾，GitHub 的 pattern 只比對名稱相同的檔案。其他形狀在 GitHub 與 git 的語意不同或沒有查證（例如 GitHub 的 `?` 是「前一個字元出現零或一次」，git 的 `?` 是任意一個字元），要另外換算 `release.sh` 的寫法，並擴充 `test-release.sh` 讀取 `paths` 的規則。
+  - 這份手冊 3.1 的清單，以及 `make-prompt.sh` 的 `<diff>` 範圍（目前和會發版的檔案相同）。
+  - `test-release.sh` 會讀出兩份清單直接比對，並確認內容就是目前的四條；只改了其中一處時測試會失敗。兩份清單中不放註解與空行，寫成同一行的清單（`paths: [...]`）或測試認不得的寫法時，測試也會失敗。
+- 只有屬於另一個獨立發佈的產品的路徑（目前只有 `kotlin/`），才加進 `make-prompt.sh` 的 `change_pathspec` 排除，並在兩份 `prompts/*.md` 說明它不屬於這次發版；release-automation「Change data in prompts」與 `test-make-prompt.sh` 跟著改。文件、測試與 CI 這類不發版的檔案仍留在 AI 看到的變更資料中。
 - 「檢查 Release」只看目前版號的 tag，而且只看最近 100 個 Release。建立 Release 失敗後，下一次會觸發的合併（見 3.1）剛好是人工指定版號的 PR（照原樣發佈）時，舊 tag 的 Release 不會再被補建，由 owner 手動建立（4.2）。
 - 同一次執行最多建立兩個 Release：補建的那一個，以及這次發佈的版號。
 - `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗；另外啟用 fallback 時，退出碼 0、2 以外（1 是服務錯誤，包含拒答、請求被服務拒絕與金鑰無效；64 是輸入錯誤）的請求會改用 fallback 重送，2（目前是輸出被截斷與超過上下文上限；cli-chat：結束原因不是 completed 都是 2）不重送（規則見 3.5）。`lkai` 改了這些選項，或改了退出碼的意義（包括 `LKAIFinishReason` 增減 case：退出碼 2 的範圍跟著變）時，要一起檢查 `release.sh` 的 `ask_lkai`、`run_lkai_attempt` 與三個呼叫處（補建 Release、判斷升級等級、撰寫 Release Notes）：重送的判斷在 `ask_lkai`，選項在 `run_lkai_attempt` 與呼叫處。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
@@ -373,7 +378,7 @@ gh workflow enable release.yml
 
 ## 6. 第一次發版後的確認
 
-合併進 `main` 的那次 push 就是 release workflow 的第一次執行，直接照原樣發佈 `0.1.0`。下列項目在合併前只經過內容審查、`actionlint` 與本機試跑，沒有實際執行過：`GITHUB_TOKEN` 的 push 權限、atomic push、`gh release create`、`paths-ignore`、dispatch 的輸入，以及 push 觸發時 `inputs` 的取值。合併前先確認 repository secret `LKAI_ANTHROPIC_API_KEY` 已經設定（`gh secret list`）；沒有設定時，第一次發版會在送出請求之前失敗，設定後以 `workflow_dispatch` 重跑即可。
+合併進 `main` 的那次 push 就是 release workflow 的第一次執行，直接照原樣發佈 `0.1.0`。下列項目在合併前只經過內容審查、`actionlint` 與本機試跑，沒有實際執行過：`GITHUB_TOKEN` 的 push 權限、atomic push、`gh release create`、路徑篩選（當時是 `paths-ignore`）、dispatch 的輸入，以及 push 觸發時 `inputs` 的取值。合併前先確認 repository secret `LKAI_ANTHROPIC_API_KEY` 已經設定（`gh secret list`）；沒有設定時，第一次發版會在送出請求之前失敗，設定後以 `workflow_dispatch` 重跑即可。
 
 合併後逐項確認：
 
@@ -414,6 +419,6 @@ fallback（3.5）合併之後，第一次真的改用 fallback 的發版，是 C
 - 本檔 5.2 最壞耗時的估計：把「Codex 一個請求要多久沒有在本 repo 量過」改成實測的耗時，並註明那次 `<diff>` 是不是空的。
 - `docs/adding-a-provider.md` 第 4 章「CI 的使用規則」一列與第 7 章：`add-codex-provider` 那一列「本 repo 的 release workflow 還沒有自己的實測」改成本 repo 的實測，`add-release-fallback-provider`「Codex 在本 repo 的 runner 能不能呼叫、token 與 `gpt-6.2-astra` 能不能用，以及小輸入時一個請求的耗時」那一列的狀態改成「已解決」並寫下結果與一個請求的耗時（註明那次 `<diff>` 是不是空的）。「`gpt-6.2-astra` 處理不是空的 `<diff>`（最大 200,000 bytes）的結果與耗時」那一列：那次 `<diff>` 不是空的時一起回填，是空的時留給本節最後一段的那次發版。同一個 change 在第 7 章的另外兩列這次不回填，狀態維持「留給之後」：「子行程看得到 Codex token」與「重送規則在 naver-blog-image-downloader 與本 repo 各寫一份」是留給之後的延後事項（見 5.2）。
 
-這些回填要改的檔案中，`docs/releasing.md` 與 `docs/adding-a-provider.md` 不是不發版的檔案（見 3.1），只有 `README.md` 是。所以單獨的回填 PR 合併後會再發一次版（觸發的規則見 3.1，版號見 3.2），Anthropic 仍沒有額度時，這次發版還會再用一次 Codex 的額度；可以併進下一個會發版的 change，不必單獨開 PR。
+這些回填要改的檔案都是不發版的檔案（見 3.1），單獨開 PR 合併也不會再發一次版。
 
 第一次改用 fallback 時 `<diff>` 是空的話，之後第一次 `<diff>` 不是空的、而且改用 fallback 的發版，再記一次：結果（Release Notes 的內容和升級等級合不合理）與一個請求的耗時（同第 3 項），並把 `docs/adding-a-provider.md` 第 7 章「`gpt-6.2-astra` 處理不是空的 `<diff>`（最大 200,000 bytes）的結果與耗時」那一列改成已解決。結果是逾時、輸出被截斷或超過上下文上限時，依 4.1 接手，並評估 fallback 的模型（`LKAI_RELEASE_FALLBACK_MODEL`）或 diff 的上限（5.2）。
