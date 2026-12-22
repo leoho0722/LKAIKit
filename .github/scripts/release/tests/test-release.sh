@@ -1770,6 +1770,41 @@ test_release_neutral_files_root_agents_md_change_has_nothing_to_release() {
   assert_classified_as_nothing_to_release
 }
 
+# tag 之後只改 kotlin/gradle.properties（Kotlin 版的版號）：在 kotlin/ 底下，沒有可發佈的變更
+# spectra-scenario: release-automation / Classify the file changed after the tag
+# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
+test_release_neutral_files_kotlin_gradle_properties_change_has_nothing_to_release() {
+  fixture_one_change_after_the_tag "kotlin/gradle.properties"
+  run_release
+  assert_classified_as_nothing_to_release
+}
+
+# tag 之後只改 kotlin/README.md：在 kotlin/ 底下，沒有可發佈的變更（不是根目錄的 README.md 那一條讓它不發版）
+# spectra-scenario: release-automation / Classify the file changed after the tag
+# spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan
+test_release_neutral_files_kotlin_readme_change_has_nothing_to_release() {
+  fixture_one_change_after_the_tag "kotlin/README.md"
+  run_release
+  assert_classified_as_nothing_to_release
+}
+
+# tag 0.1.0 之後有一個改 kotlin/gradle.properties 的 commit，它有 Kotlin 版的 tag kotlin-9.9.9：
+# 名稱不符合版號格式，不是版本 tag，不會被當成比目前版號更大的 tag 而失敗；沒有可發佈的變更
+# spectra-scenario: package-distribution / A Kotlin edition tag is not a Swift package version
+test_release_kotlin_edition_tag_is_not_a_version_tag() {
+  new_release_repo 0.1.0
+  make_version_tag 0.1.0
+  commit_change "chore(kotlin): 版本號更新為 9.9.9" "kotlin/gradle.properties"
+  repo_git tag kotlin-9.9.9 || fail "無法建立 tag：kotlin-9.9.9"
+  repo_git push -q origin kotlin-9.9.9 || fail "無法推送 tag：kotlin-9.9.9"
+  finish_fixture
+
+  run_release
+
+  assert_file_not_contains "$TEST_STDERR" "更大的版本 tag" "kotlin-9.9.9 不是版本 tag"
+  assert_classified_as_nothing_to_release
+}
+
 # tag 之後只改 docs/README.md：子資料夾的同名檔案不是不發版的檔案，升版
 # spectra-scenario: release-automation / Classify the file changed after the tag
 # spectra-scenario: release-automation / Classify the file changed after the tag / changed file and plan

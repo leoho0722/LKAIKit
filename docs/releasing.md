@@ -48,8 +48,9 @@
 - **push 到 `main`**：自動執行。這次 push 改動的檔案全部是不發版的檔案時不執行；只要有一個檔案不是就會執行，所以只改 `docs/` 的其他文件（包含這份手冊）或 `.github/` 的合併也會發版（通常得到 `patch`）。
   - 不發版的檔案（這份手冊只在這裡列出清單，其他章節引用這裡）：
     - `docs/spectra/` 底下的檔案。
-    - repo 根目錄的 `README.md`、`CLAUDE.md`、`AGENTS.md`。`docs/spectra/` 以外的子資料夾中同名的檔案（例如 `docs/README.md`）照常發版。
-  - 這份清單寫在 `release.yml` 的 `paths-ignore`（決定要不要開 runner）與 `release.sh` 的 `release_neutral_patterns`（決定要不要發版）。手動觸發不經過 `paths-ignore`，但 `release.sh` 排除同樣的檔案，所以目前版號的 tag 之後只有不發版的檔案的變更時，手動觸發也以「沒有可發佈的變更」結束。要再加路徑時見 5.2。
+    - `kotlin/` 底下的檔案：Kotlin 版有自己的版號與發佈方式（見 `kotlin/README.md`），改了不發 Swift 版。其他檔案觸發的發版也不把 Kotlin 版算進去：`make-prompt.sh` 給 AI 的 `<commits>` 不含只改 `kotlin/` 的 commit、`<stat>` 不含 `kotlin/` 的檔案（`<diff>` 本來就只有程式碼的路徑），兩份範本也說明 Kotlin 版不屬於這次發版的公開介面，commit 標題裡描述 Kotlin 版的部分不影響升級等級、不寫進 Release Notes。
+    - repo 根目錄的 `README.md`、`CLAUDE.md`、`AGENTS.md`。`docs/spectra/` 與 `kotlin/` 以外的子資料夾中同名的檔案（例如 `docs/README.md`）照常發版。
+  - 這份清單寫在 `release.yml` 的 `paths-ignore`（決定要不要開 runner）與 `release.sh` 的 `release_neutral_patterns`（決定要不要發版）；`kotlin/` 另外寫在 `make-prompt.sh` 的 `change_pathspec`（決定 AI 看到哪些變更）。手動觸發不經過 `paths-ignore`，但 `release.sh` 排除同樣的檔案，所以目前版號的 tag 之後只有不發版的檔案的變更時，手動觸發也以「沒有可發佈的變更」結束。要再加路徑時見 5.2。
 - **手動（`workflow_dispatch`）**：用來在失敗之後重跑，或試跑。這個 workflow 合併進預設分支之後才能使用（GitHub 只在 workflow 檔案已經在預設分支上時才會收到這個事件）。不論從哪個分支觸發，job 取的都是 `main` 最新的 commit。
   - GitHub 網頁：Actions → Release → Run workflow，填 `provider`、`model` 與 `dry_run`。
   - 命令列：
@@ -69,6 +70,7 @@
 ### 3.2 版號怎麼決定
 
 - 版號只有一個來源：`LKAIKitInfo.version`，格式 `MAJOR.MINOR.PATCH`，tag 與 Release 的標題都是同一個字串，沒有 `v` 前綴。
+- 版本 tag 只有名稱符合 `MAJOR.MINOR.PATCH` 的 tag。Kotlin 版的 `kotlin-<版號>` tag（見 `kotlin/README.md`）不是版本 tag：`release.sh` 找上一版與檢查有沒有更大的 tag 時都略過它，它的版號比較大也不會失敗。
 - 升版時 AI 只回答 `major`、`minor` 或 `patch`（回答不是這三個字之一時，這次執行失敗，不會發出奇怪的版號）。`major` 指破壞公開介面的變更，`minor` 指向下相容的新增，`patch` 指其他變更；公開介面包含 `LKAIKit` library 的公開宣告、`lkai` 的命令列介面，以及 setup action 的輸入與輸出。
 - 新版號由 script 計算：
 
@@ -345,12 +347,14 @@ gh workflow enable release.yml
   - spec：release-automation「Release-neutral files」的定義，以及它的兩張範例表（「changed files and whether the workflow runs」與「changed file and plan」）。
   - `release.yml` 的 `paths-ignore` 與 `release.sh` 的 `release_neutral_patterns`：兩處寫成同樣的字串，順序也保持相同（方便對照）。只有兩種形狀可以照抄：檔案的完整路徑（不以 `/` 開頭或結尾，不含 `//` 與 `.`、`..` 的路徑片段，也不含 `*`、`?`、`+`、`[`、`]`、`!`），以及以 `/**` 結尾的資料夾。資料夾一律寫成 `<資料夾>/**`：git 把資料夾名稱（例如 `Tests`）或以 `/` 結尾的路徑當成整個資料夾，GitHub 的 pattern 只比對名稱相同的檔案。其他形狀在 GitHub 與 git 的語意不同或沒有查證（例如 GitHub 的 `?` 是「前一個字元出現零或一次」，git 的 `?` 是任意一個字元），要另外換算 `release.sh` 的寫法，並擴充 `test-release.sh` 讀取 `paths-ignore` 的規則。
   - 這份手冊 3.1 的清單。
+  - 只有屬於另一個獨立發佈的產品的路徑（目前只有 `kotlin/`），才另外加進 `make-prompt.sh` 的 `change_pathspec`，並在兩份 `prompts/*.md` 說明它不屬於這次發版；release-automation「Change data in prompts」與 `test-make-prompt.sh` 跟著改。文件與 spec 這類不發版的檔案仍留在 AI 看到的變更資料中。
   - `test-release.sh` 會讀出 `paths-ignore` 的每一條，逐條確認 `release.sh` 判斷為沒有可發佈的變更；只改了 `paths-ignore`、忘了改 `release.sh` 時，這個測試會失敗，並寫出是哪一條與要改的地方。它不檢查順序，也不檢查 `release.sh` 多出來的 pattern：多出來的只會讓那些 push 多開一次 runner，以沒有可發佈的變更結束。`paths-ignore` 的清單中不放註解與空行，寫成同一行的清單（`paths-ignore: [...]`）或測試認不得的寫法時，測試也會失敗。
 - 「檢查 Release」只看目前版號的 tag，而且只看最近 100 個 Release。建立 Release 失敗後，下一次會觸發的合併（見 3.1）剛好是人工指定版號的 PR（照原樣發佈）時，舊 tag 的 Release 不會再被補建，由 owner 手動建立（4.2）。
 - 同一次執行最多建立兩個 Release：補建的那一個，以及這次發佈的版號。
 - `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗；另外啟用 fallback 時，退出碼 0、2 以外（1 是服務錯誤，包含拒答、請求被服務拒絕與金鑰無效；64 是輸入錯誤）的請求會改用 fallback 重送，2（目前是輸出被截斷與超過上下文上限；cli-chat：結束原因不是 completed 都是 2）不重送（規則見 3.5）。`lkai` 改了這些選項，或改了退出碼的意義（包括 `LKAIFinishReason` 增減 case：退出碼 2 的範圍跟著變）時，要一起檢查 `release.sh` 的 `ask_lkai`、`run_lkai_attempt` 與三個呼叫處（補建 Release、判斷升級等級、撰寫 Release Notes）：重送的判斷在 `ask_lkai`，選項在 `run_lkai_attempt` 與呼叫處。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
 - `--timeout 180`、`--max-output-tokens 8192` 與 diff 的上限 200,000 bytes 都是估計值，輸入比 `lkai` 的實際 API 測試大很多。逾時（`lkai` 以 1 結束）時，啟用 fallback 會改用 fallback（規則見 3.5），沒有啟用或 fallback 也失敗時這次執行失敗；輸出被截斷（以 2 結束）時不改用 fallback，這次執行失敗。兩種情況都不會發出不完整的 Release Notes。調整的地方：`--timeout` 在 `release.sh` 的 `run_lkai_attempt`（主要供應商與 fallback 的每一次嘗試用同一個值），`--max-output-tokens` 在撰寫 Release Notes 與補建 Release 的兩個呼叫處，diff 的上限是 `make-prompt.sh` 的預設值（讀 `LKAI_RELEASE_DIFF_LIMIT`，預設 200000；測試以它改小）。
 - 啟用 fallback 時，最壞的耗時是估計值，不是實測：主要供應商連線後一直沒有資料，每次嘗試都等滿 `--timeout 180` 的閒置逾時（它是閒置逾時，不是總時間上限），三個請求 × 兩次 × 180 秒 = 18 分鐘，加上 Setup lkai 約 1.5 分鐘（實測：run 47517006367、47516276663、48060671264 的步驟時間約 65～94 秒）與升版時的重新建置，仍在 `timeout-minutes: 30` 之內，所以沒有調整。額度不足時主要供應商幾乎立刻失敗（實測：run 48060671264 的「發版」step 從開始到失敗約 1.3 秒，含組 prompt），多試一次 fallback 只多一次 fallback 的時間；Codex 一個請求要多久沒有在本 repo 量過。改了 `--timeout` 或 `timeout-minutes` 時，重新檢查這個估計。
+- Kotlin 版留下的延後事項中有一項屬於發版流程：改 `.github/workflows/kotlin.yml` 也會發 Swift 版的 PATCH，要不要把 `kotlin*.yml` 列為不發版的檔案，觸發條件與到時要決定的事見 `kotlin/README.md` 的「延後處理的事項」。
 - 延後處理的事項：`add-release-fallback-provider` 決定現在不做，各自的觸發條件成立時再評估。處理其中一件（或判斷不再需要）時，把 `docs/adding-a-provider.md` 第 7 章對應的那一列改成已解決。
   - **AI 憑證在最後一個 AI 請求之後仍在環境中**：API 金鑰與 Codex 的 access token 都以環境變數傳進「發版」step，三個 AI 請求結束之後，子行程（`git`、`gh`、重新建置時的 `swift build`）仍看得到。現在不清掉：
     - `lkai` 本身就在有憑證的環境執行，而同一批子行程也看得到有寫入權限的 `GH_TOKEN`，只清 AI 憑證減少的風險有限。這一句不能單獨當理由：`GH_TOKEN`（`github.token`）在 job 結束時就失效，Codex 的 token 最多約 10 天、API 金鑰長期有效，兩者不等價，所以到時的評估不只看這一句。

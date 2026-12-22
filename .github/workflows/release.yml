@@ -23,6 +23,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'docs/spectra/**'
+      - 'kotlin/**'
       - 'README.md'
       - 'CLAUDE.md'
       - 'AGENTS.md'

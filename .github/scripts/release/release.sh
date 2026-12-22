@@ -96,6 +96,7 @@ answer_preview_bytes=200
 #   語意不同或沒有查證，要另外換算並擴充測試（見 docs/releasing.md 5.2）。
 release_neutral_patterns=(
   'docs/spectra/**'
+  'kotlin/**'
   'README.md'
   'CLAUDE.md'
   'AGENTS.md'
