@@ -220,7 +220,12 @@ class LKOpenAIClientErrorTest {
                 "ServiceUnavailable(statusCode=500, retryAfter=null)",
             """{"type":"error","error":{"type":"new_type","code":"new_unknown_code","message":"Something went wrong."}}""" to
                 "InvalidResponse(reason=Unrecognized stream error code new_unknown_code: Something went wrong.)",
+            """{"type":"error","error":{"type":"invalid_request_error","code":"context_length_exceeded",""" +
+                """"message":"Your input exceeds the context window of this model."}}""" to
+                "InvalidRequest(developerMessage=Your input exceeds the context window of this model.)",
             """{"type":"error","error":{}}""" to "ServiceUnavailable(statusCode=500, retryAfter=null)",
+            """{"type":"error","code":5,"message":5,"error":{"code":"server_is_overloaded"}}""" to
+                "ServiceUnavailable(statusCode=503, retryAfter=null)",
             """{"type":"error","error":null,"code":"insufficient_quota","message":"You exceeded your current quota."}""" to
                 "QuotaExceeded",
             """{"type":"error","error":"server_error"}""" to "Malformed",

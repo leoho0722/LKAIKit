@@ -91,7 +91,7 @@ Kotlin 版（`kotlin/lkaikit`）目前只有 Anthropic。`add-android-library` �
 
 PR #25 的獨立審查指出，OpenAI 的 `error` 事件實際上有兩種格式：文件寫的平的格式（`code`、`message` 在最外層），以及把 `type`、`code`、`message` 放在 `error` 物件裡的巢狀格式。2026-12-23 查證：
 
-- microsoft/FreeHand issue #764 與 vercel/ai issue #21360 各有實際收到的內容，前者是額度用完（`type` 是 `insufficient_quota`、`code` 是 `credit_balance_exhausted`），後者的 `code` 是 `null`。
+- microsoft/FreeHand issue #764 與 vercel/ai issue #21360 各有實際收到的內容，前者是額度用完（`type` 是 `insufficient_quota`、`code` 是 `credit_balance_exhausted`），後者的 `code` 是 `null`。maccavelli/go-llmprovider-sdk issue #14 記錄了直接對 `https://api.openai.com/v1/responses` 收到的內容：HTTP 200 之後先送巢狀的 `error` 事件，再送 `response.failed`（用的是 ChatGPT 方案的 token，不是 API 金鑰）。
 - Vercel 的 AI SDK 兩種格式都解析，註解寫明巢狀格式是 HTTP 200 之後實際收到的、和文件不同；官方 Codex CLI 解析的是巢狀格式。
 - API reference 與 openai-python 的型別只有平的格式。
 

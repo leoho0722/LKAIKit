@@ -65,3 +65,4 @@
 - [x] 5.2 [after: 5.1] 其餘的審查意見：沒有 `// spectra-scenario:` 標記的 8 個測試補上標記；`kotlin/README.md`「和 Swift 版刻意不同的地方」與 `docs/adding-a-provider.md` 第 4、7 章寫明兩種 `error` 事件格式與 `context_length_exceeded`，並在第 7 章記下 Swift 版待處理的兩項，以及兩版的 Gemini 都不保留 Google 通用格式的說明文字。驗證：以 script 確認每個 Kotlin 測試函式上方都有標記；`spectra validate` 與 `spectra coverage` 通過；內容審查。
   - 結果（2026-12-23）：以 script 掃過 148 個 Kotlin 測試函式，每個上方都有標記。文件與第 7 章的三列已補上；「發版的 fallback 不受影響」以 `LKAICommand` 的退出碼確認：對話失敗一律是 1，和錯誤的種類無關。
   - 審查另外提到 Gemini 的 `failed` 只讀 `errors`、不讀 `error`：審查者查證後不建議修改，維持 spec 的寫法。
+  - 複審（2026-12-23）沒有需要修正的問題，另外依它的建議補上：spec 寫明有 `error` 物件時不讀最外層的 `code` 與 `message`，範例表多兩列（巢狀的 `context_length_exceeded`、最外層的欄位型別不符），design 與 `docs/adding-a-provider.md` 多一個公開的依據。程式不用改，`LKOpenAIClientErrorTest` 通過。
