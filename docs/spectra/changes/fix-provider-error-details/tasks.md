@@ -23,4 +23,7 @@
 - [x] 3.1 [after: 2.2] 文件和完成後的行為一致：`docs/adding-a-provider.md` 第 3 章寫明第五個要求、遮蔽的位置與 `unredactedValue` 的允許清單，第 4 章「錯誤格式」與相關的列寫兩版現在的行為，第 5 章記下被改寫的舊決定，第 7 章把處理完的四列標成已解決；`kotlin/README.md` 移除三條已經不存在的差異、更新「用不到的欄位」與移植基準的說明；`AGENTS.md` 的共同流程寫明第五個要求。驗證：內容審查，並以 `grep` 確認沒有留下「四個要求」「Swift 版只讀平的格式」之類的舊敘述。
   - 結果（2026-12-23）：`grep` 確認 `docs/adding-a-provider.md`、`kotlin/README.md`、`AGENTS.md` 與兩版程式都沒有「四個要求」「只讀平的格式」「Swift 版還不認得」；`redactAPIKey` 只剩第 5 章記錄舊決定的地方提到舊的做法。
   - 結果（2026-12-23）：`kotlin/README.md` 另外寫明服務的文字放在哪些欄位、其中的金鑰已經遮蔽。
-- [ ] 3.2 [after: 3.1] 兩版的完整檢查通過：`swift test`、`bash .github/scripts/release/tests/run-tests.sh`、iOS 模擬器建置、`./gradlew check :lkaikit:compileKotlinIosArm64`；以 Keychain 的三把金鑰與 Codex 的 access token 重跑兩版的實際 API 測試；`spectra validate` 與 `spectra coverage` 沒有缺漏。驗證：上述指令的結果記在這個任務下，並以 script 確認輸出與報告不含任何金鑰。
+- [x] 3.2 [after: 3.1] 兩版的完整檢查通過：`swift test`、`bash .github/scripts/release/tests/run-tests.sh`、iOS 模擬器建置、`./gradlew check :lkaikit:compileKotlinIosArm64`；以 Keychain 的三把金鑰與 Codex 的 access token 重跑兩版的實際 API 測試；`spectra validate` 與 `spectra coverage` 沒有缺漏。驗證：上述指令的結果記在這個任務下，並以 script 確認輸出與報告不含任何金鑰。
+  - 結果（2026-12-23）：Swift 七個測試 target 共 326 個測試通過（其中 4 個 known issue 是測試刻意驗證的失敗）；設定 Anthropic、OpenAI、Gemini 三把金鑰與 Codex 的 access token 後重跑，實際 API 測試（含 `LKAICommandLiveTests`）全部通過。發版 script 的測試 298 個全部通過，`LKAIKit` scheme 的 iOS 模擬器建置成功。
+  - 結果（2026-12-23）：`./gradlew check :lkaikit:compileKotlinIosArm64` 通過（JVM 148、Android host 147、iOS 模擬器 146，沒有失敗也沒有略過）；以三把金鑰重跑，每個 target 的 7 個實際 API 測試都有執行並通過。
+  - 結果（2026-12-23）：`spectra validate` 通過；`spectra coverage` 有 37 個情境與範例標了測試，沒有缺漏。以 script 在兩版的測試輸出、Gradle 的報告、`.gradle` 與 `build` 搜尋金鑰，沒有找到。
