@@ -87,10 +87,13 @@ tasks.named<Test>("jvmTest") {
 
 // 實際 API 測試的金鑰不是測試 task 的輸入（也不該是：值會進到 Gradle 的狀態檔與 build cache 的 key），
 // 所以設了金鑰執行時，Gradle 可能判斷 task 已是最新或從 build cache 取出上次的結果，沒有呼叫 API 卻顯示成功。
-// 環境變數有金鑰時（JVM 與 Android host 讀 LKAI_ANTHROPIC_API_KEY，iOS 模擬器讀 SIMCTL_CHILD_ 開頭的那個），
-// 所有測試 task 不追蹤狀態：一律執行，結果也不存進 build cache。只看有沒有設定，不讀取值。
-val liveTestApiKeyIsSet = listOf("LKAI_ANTHROPIC_API_KEY", "SIMCTL_CHILD_LKAI_ANTHROPIC_API_KEY")
-    .any { name -> !providers.environmentVariable(name).orNull.isNullOrEmpty() }
+// 環境變數有任何一家的金鑰時（JVM 與 Android host 讀 LKAI_<供應商>_API_KEY，iOS 模擬器讀 SIMCTL_CHILD_ 開頭的那個），
+// 所有測試 task 不追蹤狀態：一律執行，結果也不存進 build cache。只看值是不是空的，不把值放進任何地方。
+// 以前綴與結尾判斷，新增供應商時不必修改；限定 LKAI_ 開頭，不受環境裡其他工具的 *_API_KEY 影響。
+val liveTestApiKeyIsSet = listOf("LKAI_", "SIMCTL_CHILD_LKAI_").any { prefix ->
+    providers.environmentVariablesPrefixedBy(prefix).get()
+        .any { (name, value) -> name.endsWith("_API_KEY") && value.isNotEmpty() }
+}
 tasks.withType<AbstractTestTask>().configureEach {
     if (liveTestApiKeyIsSet) {
         doNotTrackState("設定了實際 API 測試的金鑰，每次都要真的呼叫 API")
