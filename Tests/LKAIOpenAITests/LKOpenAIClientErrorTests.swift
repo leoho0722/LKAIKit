@@ -94,6 +94,12 @@ struct LKOpenAIClientErrorTests {
         ErrorResponseCase(
             statusCode: 429,
             extraHeaders: [:],
+            body: #"{"error":{"message":"API key spend limit exceeded.","type":"requests","code":"api_key_spend_limit_exceeded"}}"#,
+            expectedError: .quotaExceeded
+        ),
+        ErrorResponseCase(
+            statusCode: 429,
+            extraHeaders: [:],
             body: #"{"error":{"message":"Billing hard limit reached.","type":"requests","code":"billing_hard_limit_reached"}}"#,
             expectedError: .quotaExceeded
         ),
@@ -161,6 +167,16 @@ struct LKOpenAIClientErrorTests {
             expectation: .error(.quotaExceeded)
         ),
         ErrorEventCase(
+            code: "credit_balance_exhausted",
+            message: "Your credit balance is exhausted.",
+            expectation: .error(.quotaExceeded)
+        ),
+        ErrorEventCase(
+            code: "api_key_spend_limit_exceeded",
+            message: "API key spend limit exceeded.",
+            expectation: .error(.quotaExceeded)
+        ),
+        ErrorEventCase(
             code: "server_is_overloaded",
             message: "Model temporarily overloaded",
             expectation: .error(.serviceUnavailable(statusCode: 503, retryAfter: nil))
@@ -201,6 +217,13 @@ struct LKOpenAIClientErrorTests {
             expectation: .error(.invalidRequest(message: "Data residency mismatch."))
         ),
         ErrorEventCase(
+            code: "context_length_exceeded",
+            message: "Your input exceeds the context window of this model.",
+            expectation: .error(
+                .invalidRequest(message: "Your input exceeds the context window of this model.")
+            )
+        ),
+        ErrorEventCase(
             code: "new_unknown_code",
             message: "Something went wrong.",
             expectation: .invalidResponse(containing: ["new_unknown_code", "Something went wrong."])
@@ -216,6 +239,74 @@ struct LKOpenAIClientErrorTests {
         ),
         ErrorEventCase(
             data: #"{"type":"error","code":500,"message":"Something went wrong.","param":null,"sequence_number":1}"#,
+            expectation: .invalidResponse(containing: [])
+        ),
+    ] as [ErrorEventCase]
+
+    /// 帶巢狀 `error` 物件的 `error` 事件的範例表，每一列是事件的 `data`，以及預期的結果
+    private static let nestedErrorEventCases = [
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"You have no credits remaining.","param":null}}"#,
+            expectation: .error(.quotaExceeded)
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}}"#,
+            expectation: .error(.quotaExceeded)
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"invalid_request_error","code":"cyber_policy","message":"Request flagged."}}"#,
+            expectation: .error(.refused(detail: "cyber_policy"))
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"insufficient_quota","code":"bio_policy","message":"Request blocked."}}"#,
+            expectation: .error(.refused(detail: "bio_policy"))
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"server_error","code":null,"message":"Sorry, something went wrong.","param":null}}"#,
+            expectation: .error(.serviceUnavailable(statusCode: 500, retryAfter: nil))
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"new_type","code":"new_unknown_code","message":"Something went wrong."}}"#,
+            expectation: .invalidResponse(containing: ["new_unknown_code", "Something went wrong."])
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}}"#,
+            expectation: .error(
+                .invalidRequest(message: "Your input exceeds the context window of this model.")
+            )
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"invalid_request_error","code":null,"message":"Your input exceeds the context window of this model."}}"#,
+            expectation: .error(
+                .invalidRequest(message: "Your input exceeds the context window of this model.")
+            )
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"invalid_request_error","code":"new_unknown_code","message":"Something went wrong."}}"#,
+            expectation: .invalidResponse(containing: ["new_unknown_code", "Something went wrong."])
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{}}"#,
+            expectation: .error(.serviceUnavailable(statusCode: 500, retryAfter: nil))
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","code":5,"message":5,"error":{"code":"server_is_overloaded"}}"#,
+            expectation: .error(.serviceUnavailable(statusCode: 503, retryAfter: nil))
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":null,"code":"insufficient_quota","message":"You exceeded your current quota."}"#,
+            expectation: .error(.quotaExceeded)
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":"server_error"}"#,
+            expectation: .invalidResponse(containing: [])
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":5,"code":"server_error"}}"#,
+            expectation: .invalidResponse(containing: [])
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"server_error","code":500}}"#,
             expectation: .invalidResponse(containing: [])
         ),
     ] as [ErrorEventCase]
@@ -237,6 +328,20 @@ struct LKOpenAIClientErrorTests {
         FailedResponseCase(
             errorJSON: #"{"code":"invalid_prompt","message":"Invalid prompt."}"#,
             expectation: .error(.invalidRequest(message: "Invalid prompt."))
+        ),
+        FailedResponseCase(
+            errorJSON: #"{"code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}"#,
+            expectation: .error(
+                .invalidRequest(message: "Your input exceeds the context window of this model.")
+            )
+        ),
+        FailedResponseCase(
+            errorJSON: #"{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}"#,
+            expectation: .error(.quotaExceeded)
+        ),
+        FailedResponseCase(
+            errorJSON: #"{"type":"invalid_request_error","message":"Invalid request."}"#,
+            expectation: .error(.invalidRequest(message: "Invalid request."))
         ),
         FailedResponseCase(
             errorJSON: #"{"code":"new_unknown_code","message":"Something went wrong."}"#,
@@ -353,6 +458,71 @@ struct LKOpenAIClientErrorTests {
         #expect(outcome.events == [.textDelta("Hel")])
         let error = try #require(outcome.error)
         #expect(testCase.expectation.matches(error), "Actual error: \(error)")
+    }
+
+    // spectra-scenario: openai-provider / Error event with a nested error object
+    // spectra-scenario: openai-provider / Error event with a nested error object / nested error events
+    /// 驗證串流中途的 `error` 事件帶巢狀的 `error` 物件時，依裡面的 `code` 與 `type` 分類：
+    /// 先交出已收到的文字，再以範例表預期的結果結束
+    ///
+    /// - Parameter testCase: 一列範例：`error` 事件的 `data`，以及預期的結果
+    /// - Note: 有 `error` 物件時不讀最外層的 `code` 與 `message`，所以它們的型別不對也不影響分類
+    /// - Note: `error` 是 null 時和沒有這個鍵相同，改讀最外層
+    @Test(.timeLimit(.minutes(1)), arguments: LKOpenAIClientErrorTests.nestedErrorEventCases)
+    func stream_error事件帶巢狀的error物件_依物件的內容分類為範例表的錯誤(
+        testCase: ErrorEventCase
+    ) async throws {
+        // Given
+        let client = LKOpenAIClientTestSupport.makeClient(events: [
+            .outputTextDelta("Hel"),
+            testCase.event,
+            .responseCompleted(),
+        ])
+
+        // When
+        let outcome = await LKAIChatClientProtocolTestSupport.collectOutcome(
+            from: client,
+            request: LKOpenAIClientTestSupport.validRequest
+        )
+
+        // Then
+        #expect(outcome.events == [.textDelta("Hel")])
+        let error = try #require(outcome.error)
+        #expect(testCase.expectation.matches(error), "Actual error: \(error)")
+    }
+
+    // spectra-scenario: chat-client / Every provider client redacts its own credential
+    // spectra-scenario: chat-client / Every provider client redacts its own credential / provider clients
+    /// 驗證 `error` 事件的訊息回顯 API 金鑰時，丟出的錯誤把金鑰換成 `[REDACTED]`
+    ///
+    /// - Note: 錯誤來自串流中途，和 HTTP 錯誤回應走不同的路徑
+    @Test(.timeLimit(.minutes(1)))
+    func invoke_error事件的訊息回顯金鑰_丟出的錯誤遮蔽金鑰() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: 200,
+            headers: ["content-type": "text/event-stream"]
+        )
+        mock.yield(#"data: {"type":"error","error":{"type":"new_type","code":"new_code","message":"Key test-secret-123 was rejected."}}"#)
+        mock.yield("")
+        mock.finish()
+        let client = LKOpenAIClient(apiKey: "test-secret-123", httpClient: mock)
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKOpenAIClientTestSupport.validRequest,
+            mode: .invoke
+        )
+
+        // Then
+        let error = try #require(actualError)
+        guard case .invalidResponse(let reason) = error else {
+            Issue.record("Actual error: \(error)")
+            return
+        }
+        #expect(reason.contains("Key [REDACTED] was rejected."))
+        #expect(!reason.contains("test-secret-123"))
     }
 
     // spectra-scenario: openai-provider / Failed response in the middle of a stream

@@ -228,6 +228,29 @@ extension LKAIError {
         )
     }
 
+    /// 把錯誤帶的供應商文字中出現的憑證換成 `[REDACTED]`
+    ///
+    /// - Parameter credential: client 建立時收到的憑證
+    /// - Returns: 種類相同的錯誤，無效請求的訊息、拒答的原因與無效回應的說明都已遮蔽；其他錯誤不變
+    /// - Note: 供應商可能在錯誤訊息中回顯憑證，App 常把這些文字寫進 log，所以共同流程交出錯誤前先遮蔽
+    /// - Note: `switch` 列出每個 case，之後新增帶文字的 case 時會編譯失敗，不會忘記遮蔽
+    func redacting(_ credential: LKAIAPIKey) -> LKAIError {
+        switch self {
+        case .invalidRequest(let message):
+            .invalidRequest(message: message.map(credential.redactingKey(in:)))
+
+        case .refused(let detail):
+            .refused(detail: detail.map(credential.redactingKey(in:)))
+
+        case .invalidResponse(let reason):
+            .invalidResponse(reason: credential.redactingKey(in: reason))
+
+        case .invalidAPIKey, .permissionDenied, .rateLimited, .quotaExceeded, .serviceUnavailable,
+                .cancelled, .transport:
+            self
+        }
+    }
+
     /// 把 `retry-after` 標頭的原始值轉成等待時間
     ///
     /// - Parameter rawValue: `retry-after` 標頭的原始值，沒有標頭時為 nil

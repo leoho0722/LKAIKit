@@ -92,7 +92,7 @@ class LKGeminiClientErrorTest {
     // spectra-scenario: kotlin-gemini-provider / Classify HTTP error responses
     // spectra-scenario: kotlin-gemini-provider / Classify HTTP error responses / error responses
     @Test
-    fun stream_Google通用格式或無法辨識的HTTP錯誤_金鑰無效以外改用預設分類() = runTest {
+    fun stream_Google通用格式或無法辨識的HTTP錯誤_依金鑰是否無效與狀態碼失敗() = runTest {
         val errorInfo = """"@type":"type.googleapis.com/google.rpc.ErrorInfo""""
         assertClassified(
             ErrorResponseCase(
@@ -124,12 +124,28 @@ class LKGeminiClientErrorTest {
             ErrorResponseCase(
                 400,
                 """[{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}]""",
-                "InvalidRequest(developerMessage=null)",
+                "InvalidRequest(developerMessage=Request contains an invalid argument.)",
             ),
             ErrorResponseCase(
                 400,
                 """[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.",""" +
                     """"status":"INVALID_ARGUMENT"}}]""",
+                "InvalidRequest(developerMessage=API key not valid. Please pass a valid API key.)",
+            ),
+            ErrorResponseCase(
+                400,
+                """{"error":{"code":400,"message":"User location is not supported for the API use.",""" +
+                    """"status":"FAILED_PRECONDITION"}}""",
+                "InvalidRequest(developerMessage=User location is not supported for the API use.)",
+            ),
+            ErrorResponseCase(
+                400,
+                """[{"error":{"code":400,"status":"INVALID_ARGUMENT"}}]""",
+                "InvalidRequest(developerMessage=null)",
+            ),
+            ErrorResponseCase(
+                400,
+                """[{"error":{"code":400,"message":5,"status":"INVALID_ARGUMENT"}}]""",
                 "InvalidRequest(developerMessage=null)",
             ),
             ErrorResponseCase(
@@ -145,7 +161,7 @@ class LKGeminiClientErrorTest {
             ErrorResponseCase(
                 400,
                 """{"error":{"code":400,"message":"Bad request.","details":"API_KEY_INVALID"}}""",
-                "InvalidRequest(developerMessage=null)",
+                "InvalidRequest(developerMessage=Bad request.)",
             ),
             ErrorResponseCase(400, "[]", "InvalidRequest(developerMessage=null)"),
             ErrorResponseCase(502, "not json", "ServiceUnavailable(statusCode=502, retryAfter=null)"),

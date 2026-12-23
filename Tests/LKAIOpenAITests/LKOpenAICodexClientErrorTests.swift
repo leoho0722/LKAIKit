@@ -147,6 +147,28 @@ struct LKOpenAICodexClientErrorTests {
             expectation: .error(.quotaExceeded)
         ),
         StreamErrorCase(
+            event: LKAIServerSentEvent(
+                event: "error",
+                data: #"{"type":"error","error":{"type":"invalid_request_error","code":"usage_not_included","message":"Your plan does not include Codex."}}"#
+            ),
+            expectation: .error(.quotaExceeded)
+        ),
+        StreamErrorCase(
+            event: LKAIServerSentEvent(
+                event: "error",
+                data: #"{"type":"error","error":{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"You have no credits remaining."}}"#
+            ),
+            expectation: .error(.quotaExceeded)
+        ),
+        StreamErrorCase(
+            event: .responseFailed(
+                error: #"{"code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}"#
+            ),
+            expectation: .error(
+                .invalidRequest(message: "Your input exceeds the context window of this model.")
+            )
+        ),
+        StreamErrorCase(
             event: .errorEvent(
                 code: "usage_limit_reached",
                 message: "The usage limit has been reached"
@@ -198,6 +220,32 @@ struct LKOpenAICodexClientErrorTests {
         // Then
         let error = try #require(actualError)
         #expect(error == testCase.expectedError)
+    }
+
+    // spectra-scenario: chat-client / Every provider client redacts its own credential
+    // spectra-scenario: chat-client / Every provider client redacts its own credential / provider clients
+    /// 驗證 Codex 在錯誤說明中回顯 access token 時，丟出的錯誤把 token 換成 `[REDACTED]`
+    @Test(.timeLimit(.minutes(1)))
+    func invoke_錯誤說明回顯token_丟出的錯誤遮蔽token() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: 400,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(#"{"detail":"Token test-secret-123 is malformed."}"#)
+        mock.finish()
+        let client = LKOpenAICodexClient(accessToken: "test-secret-123", httpClient: mock)
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKOpenAICodexClientTestSupport.validRequest,
+            mode: .invoke
+        )
+
+        // Then
+        let error = try #require(actualError)
+        #expect(error == .invalidRequest(message: "Token [REDACTED] is malformed."))
     }
 
     // spectra-scenario: codex-provider / Report an effort level the API rejects

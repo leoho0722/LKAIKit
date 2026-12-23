@@ -184,6 +184,32 @@ struct LKAnthropicClientErrorTests {
         #expect(error == testCase.expectedError)
     }
 
+    // spectra-scenario: chat-client / Every provider client redacts its own credential
+    // spectra-scenario: chat-client / Every provider client redacts its own credential / provider clients
+    /// 驗證 Messages API 在錯誤訊息中回顯 API 金鑰時，丟出的錯誤把金鑰換成 `[REDACTED]`
+    @Test(.timeLimit(.minutes(1)))
+    func invoke_錯誤訊息回顯金鑰_丟出的錯誤遮蔽金鑰() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: 400,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(#"{"type":"error","error":{"type":"invalid_request_error","message":"Header test-secret-123 is malformed."}}"#)
+        mock.finish()
+        let client = LKAnthropicClient(apiKey: "test-secret-123", httpClient: mock)
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKAnthropicClientTestSupport.validRequest,
+            mode: .invoke
+        )
+
+        // Then
+        let error = try #require(actualError)
+        #expect(error == .invalidRequest(message: "Header [REDACTED] is malformed."))
+    }
+
     // spectra-scenario: anthropic-provider / Report an effort level the API rejects
     /// 驗證服務拒絕 effort 等級時，串流與非串流呼叫都丟出服務原文的無效請求，而且送出的等級原樣保留
     ///

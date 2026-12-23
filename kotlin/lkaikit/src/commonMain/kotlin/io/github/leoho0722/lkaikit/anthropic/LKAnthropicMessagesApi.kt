@@ -30,7 +30,7 @@ import kotlinx.serialization.json.putJsonObject
  * 檢查不過時丟出的 [LKAIException.InvalidApiKey] 在 engine 收到請求之前發生。
  */
 internal class LKAnthropicMessagesApi(
-    private val apiKey: LKAIApiKey,
+    override val apiKey: LKAIApiKey,
     override val engine: HttpClientEngine,
 ) : LKAIServerSentEventChatStreaming {
 

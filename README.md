@@ -113,7 +113,7 @@ do {
 - 供應商專屬的設定在建立 client 時傳入，預設值都是關閉：
   - `LKAnthropicClient(apiKey:urlSession:refusalFallback:)`：拒答時的備援設定。
   - `LKOpenAIClient(apiKey:urlSession:shouldStoreResponses:)`、`LKGeminiClient(apiKey:urlSession:shouldStoreResponses:)`：是否讓供應商保存回應。
-- API 金鑰不會出現在 client 的 `description`、`debugDescription`、`dump(_:)` 與回報的錯誤裡。
+- API 金鑰不會出現在 client 的 `description`、`debugDescription`、`dump(_:)` 與回報的錯誤裡；錯誤中服務寫的文字若含有完整的金鑰，會換成 `[REDACTED]`。服務自己打碼或編碼過的片段認不出來，訊息也可能引用請求的內容，記錄或顯示前請先評估。
 - 寫測試替身時，只要實作 `stream(_:)`（可以用 `LKAIChatStream(_:)` 包一個 `AsyncThrowingStream`），`invoke(_:)` 使用預設實作。
 
 ## `lkai` 命令列工具

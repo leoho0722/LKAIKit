@@ -19,13 +19,16 @@ import kotlinx.serialization.json.putJsonObject
  * 共同流程的測試用它，不用任何一家真的供應商，所以某一家的格式改變時不影響這些測試。
  * 事件以 [LKAIFakeEvents] 建立；HTTP 400 的錯誤內容是 `{"message":"…"}`，其他錯誤回應都交給預設分類。
  */
-internal class LKAIFakeChatClient(engine: HttpClientEngine) : LKAIChatClient {
+internal class LKAIFakeChatClient(engine: HttpClientEngine, apiKey: String = "test-key") : LKAIChatClient {
 
-    private val api = FakeApi(engine)
+    private val api = FakeApi(engine, LKAIApiKey(apiKey))
 
     override fun stream(request: LKAIChatRequest): Flow<LKAIChatStreamEvent> = api.makeStream(request)
 
-    private class FakeApi(override val engine: HttpClientEngine) : LKAIServerSentEventChatStreaming {
+    private class FakeApi(
+        override val engine: HttpClientEngine,
+        override val apiKey: LKAIApiKey,
+    ) : LKAIServerSentEventChatStreaming {
 
         override fun configureRequest(builder: HttpRequestBuilder, request: LKAIChatRequest) {
             val body = buildJsonObject { put("model", request.model) }
@@ -54,7 +57,8 @@ internal class LKAIFakeChatClient(engine: HttpClientEngine) : LKAIChatClient {
             return when (val type = data.requiredString("type")) {
                 "text" -> listOf(LKAIChatStreamEvent.TextDelta(data.requiredString("text")))
                 "finish" -> listOf(LKAIChatStreamEvent.Finished(makeCompletion(data)))
-                "refusal" -> throw LKAIException.Refused(detail = null)
+                "refusal" -> throw LKAIException.Refused(detail = data.optionalString("detail"))
+                "invalidRequest" -> throw LKAIException.InvalidRequest(developerMessage = data.optionalString("message"))
                 "error" -> throw LKAIUnrecognizedStreamError.from(
                     code = data.optionalString("code"),
                     message = data.optionalString("message"),
@@ -102,8 +106,15 @@ internal object LKAIFakeEvents {
         model?.let { put("model", it) }
     }
 
-    /** 模型拒絕回答。 */
-    fun refusal(): LKAIServerSentEvent = event("refusal")
+    /** 模型拒絕回答；[detail] 為 `null` 時事件沒有那個欄位。 */
+    fun refusal(detail: String? = null): LKAIServerSentEvent = event("refusal") {
+        detail?.let { put("detail", it) }
+    }
+
+    /** 服務說請求有問題；[message] 為 `null` 時事件沒有那個欄位。 */
+    fun invalidRequest(message: String?): LKAIServerSentEvent = event("invalidRequest") {
+        message?.let { put("message", it) }
+    }
 
     /** 沒有任何規則認得的錯誤；[code] 與 [message] 為 `null` 時事件沒有那個欄位。 */
     fun error(code: String?, message: String?): LKAIServerSentEvent = event("error") {

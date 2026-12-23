@@ -132,7 +132,7 @@ private extension LKAIChatRunner {
     func reportFailure(_ error: LKAIError) -> Outcome {
         var text = "Error: \(error.errorDescription(localization: language.localization))\n"
         if let details = error.details {
-            text += "Details: \(redactAPIKey(in: details))\n"
+            text += "Details: \(apiKey.redactingKey(in: details))\n"
         }
         output.writeStandardError(text)
         return .failed
@@ -152,20 +152,6 @@ private extension LKAIChatRunner {
         let message = LKAICLIText.errorAnswerWriteFailed.string(in: language)
         output.writeStandardError("Error: \(message)\nDetails: \(nsError.domain) \(nsError.code)\n")
         return .failed
-    }
-
-    /// 把文字中出現的 API 金鑰換成 `[REDACTED]`
-    ///
-    /// - Parameter text: 要印出的文字，例如供應商回報的錯誤細節
-    /// - Returns: 每一處金鑰都換掉的文字；金鑰是空字串時原樣交出
-    /// - Note: 供應商可能在錯誤訊息中回顯金鑰，細節會印到 CI 的 log，所以印出前要遮蔽
-    /// - Note: 空字串不能當成要換掉的文字，否則每個位置都會被插入 `[REDACTED]`
-    func redactAPIKey(in text: String) -> String {
-        let key = apiKey.unredactedValue
-        guard !key.isEmpty else {
-            return text
-        }
-        return text.replacing(key, with: "[REDACTED]")
     }
 
     /// 在回答結尾補一個 LF（`\n`）：寫過文字、而且最後一個位元組不是 LF 時才補

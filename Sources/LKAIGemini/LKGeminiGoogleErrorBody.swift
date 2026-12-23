@@ -12,12 +12,12 @@ import LKAICore
 /// - Note: 外層可以是 `{"error": {…}}` 物件，也可以是只有一個物件的 JSON 陣列，實測是陣列，文件寫的是物件，兩種都接受
 /// - Note: 外層是陣列時只取第一個元素，後面的元素不看
 /// - Note: `error.code` 是數字，這是它與 Interactions 格式（`code` 是字串）的差別，所以兩種格式不會同時符合
-/// - Note: 只用來判斷金鑰是否無效，不解析 `details` 裡的其他內容，例如 `RetryInfo`
+/// - Note: 用來判斷金鑰是否無效，並把 `error.message` 帶進無效請求；不解析 `details` 裡的其他內容，例如 `RetryInfo`
 struct LKGeminiGoogleErrorBody: Decodable {
 
     // MARK: - Properties
 
-    /// 錯誤的細節，`error.details` 決定是不是金鑰無效
+    /// 錯誤的細節，`error.details` 決定是不是金鑰無效，`error.message` 是給開發者看的文字
     let error: Detail
 
     // MARK: - Init
@@ -48,7 +48,7 @@ extension LKGeminiGoogleErrorBody {
         /// HTTP 狀態碼的數字，例如 `400`；只用來確認是 Google 通用格式，不影響分類
         let code: Int
 
-        /// 給開發者看的訊息；沒有或為 null 時為 nil
+        /// 給開發者看的訊息，例如 `User location is not supported for the API use.`；沒有或為 null 時為 nil
         let message: String?
 
         /// 狀態名稱，例如 `INVALID_ARGUMENT`；沒有或為 null 時為 nil
@@ -94,11 +94,17 @@ extension LKGeminiGoogleErrorBody {
 
 extension LKGeminiGoogleErrorBody {
 
-    /// 對應成錯誤；只有金鑰無效才有對應，其餘為 nil，由呼叫端改用預設的狀態碼分類
+    /// 依 HTTP 狀態碼與錯誤內容對應成錯誤，依序套用第一條符合的規則；都不符合時為 nil，由呼叫端改用預設的狀態碼分類
     ///
-    /// - Returns: `details` 有 `API_KEY_INVALID` 時為 `invalidAPIKey`，其餘為 nil
+    /// - Parameter statusCode: HTTP 回應的狀態碼
+    /// - Returns: `details` 有 `API_KEY_INVALID` 時為 `invalidAPIKey`；
+    ///   預設分類歸為無效請求的狀態碼為帶訊息的無效請求；其餘為 nil
     /// - Note: 401 與 403 本來就由預設分類得到 `invalidAPIKey` 與 `permissionDenied`
-    func httpError() -> LKAIError? {
-        error.isAPIKeyInvalid ? .invalidAPIKey : nil
+    /// - Note: 訊息可能回顯金鑰，由共同流程在交出錯誤前遮蔽，這裡不處理
+    func httpError(statusCode: Int) -> LKAIError? {
+        if error.isAPIKeyInvalid {
+            return .invalidAPIKey
+        }
+        return LKAIError.defaultInvalidRequest(httpStatusCode: statusCode, message: error.message)
     }
 }

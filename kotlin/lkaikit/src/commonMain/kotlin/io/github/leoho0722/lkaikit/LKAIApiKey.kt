@@ -5,8 +5,8 @@ package io.github.leoho0722.lkaikit
  *
  * 多一層保護：之後有人在 client 的 [toString] 加上金鑰欄位，或把它放進例外，金鑰仍然只會顯示成遮蔽文字。
  *
- * 原始金鑰是 private：組 HTTP 請求只能經過 [headerValue] 讀取，送出前一定經過字元檢查。之後有不放進標頭的用途時，
- * 另外開專用的方法，不要把原始值改回可以讀取。
+ * 原始金鑰是 private：組 HTTP 請求只能經過 [headerValue] 讀取，送出前一定經過字元檢查；遮蔽文字中的金鑰用 [redactIn]。
+ * 之後有其他用途時，另外開專用的方法，不要把原始值改回可以讀取。
  *
  * @param unredactedValue App 傳入的原始金鑰。
  */
@@ -28,6 +28,17 @@ internal class LKAIApiKey(private val unredactedValue: String) {
         }
         return unredactedValue
     }
+
+    /**
+     * 把文字中出現的金鑰都換成 `[REDACTED]`。
+     *
+     * @param text 可能含有金鑰的文字，例如服務回報的錯誤訊息。
+     * @return 每一處金鑰都換掉的文字；沒有金鑰，或金鑰是空字串、只有空白時，內容不變。
+     */
+    fun redactIn(text: String): String =
+        // 空字串會在每個位置插入 [REDACTED]，只有空白的金鑰會換掉一般文字的空白，都不能當成要換掉的文字；
+        // 請求的檢查比 headerValue() 早，所以 headerValue() 會拒絕的金鑰也會走到這裡
+        if (unredactedValue.isBlank()) text else text.replace(unredactedValue, "[REDACTED]")
 
     /** 固定是 `LKAIApiKey(redacted)`，刻意不含原始值，免得金鑰被寫進 log。 */
     override fun toString(): String = "LKAIApiKey(redacted)"

@@ -119,6 +119,11 @@ extension LKGeminiClient: LKAIChatClientProtocol {
 
 extension LKGeminiClient: LKAIServerSentEventChatStreaming {
 
+    /// 交給共同流程遮蔽錯誤文字的憑證，就是建立時收到的 API 金鑰
+    package var credential: LKAIAPIKey {
+        apiKey
+    }
+
     /// 組出送往 Interactions API 的 POST 請求，帶金鑰與內容類型標頭
     ///
     /// - Parameter request: 要送出的對話請求
@@ -148,13 +153,14 @@ extension LKGeminiClient: LKAIServerSentEventChatStreaming {
     /// - Returns: 對應的錯誤；內容解析不了，或規則都不符合時為 nil，改用預設分類
     /// - Note: Interactions 格式依序套用：被擋下的代碼為拒答、額度代碼為額度用完、
     ///   預設分類歸為無效請求的狀態碼為帶訊息的無效請求
-    /// - Note: Google 通用格式的外層可以是物件或陣列，`details` 有 `API_KEY_INVALID` 的是金鑰無效
+    /// - Note: Google 通用格式的外層可以是物件或陣列，依序套用：`details` 有 `API_KEY_INVALID` 的是金鑰無效、
+    ///   預設分類歸為無效請求的狀態碼為帶訊息的無效請求
     /// - Note: 額度用完不讀 `retry-after`；走預設分類的 429 限流與 5xx 服務不可用，才由共同流程讀它
     package func httpError(statusCode: Int, headers: [String: String], body: String) -> LKAIError? {
         if let interactionsBody = LKGeminiErrorBody(text: body) {
             return interactionsBody.error.httpError(statusCode: statusCode)
         }
-        return LKGeminiGoogleErrorBody(text: body)?.httpError()
+        return LKGeminiGoogleErrorBody(text: body)?.httpError(statusCode: statusCode)
     }
 
     /// 建立 `LKGeminiStreamState`，由它處理這條串流的 SSE 事件

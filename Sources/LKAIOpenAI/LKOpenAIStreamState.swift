@@ -10,7 +10,8 @@ import LKAICore
 /// 讀取一次串流期間累積的狀態：收到的拒答文字，`response.completed` 與 `response.incomplete` 時由它組出結束事件的內容或丟出錯誤
 ///
 /// - Note: 只在 `LKAIOpenAI` 內使用；SSE 事件依序交給 `handle(_:)`，由它解碼並對應成要交出的對話事件
-/// - Note: 串流中的 `error` 事件與 `response.failed` 依 `code` 分類成錯誤丟出，分類規則見 `LKOpenAIErrorBody.Detail`
+/// - Note: 串流中的 `error` 事件與 `response.failed` 依 `code` 與 `type` 分類成錯誤丟出，
+///   分類規則見 `LKOpenAIErrorBody.Detail`
 /// - Note: 建立時可以指定額外的額度用完代碼：`code` 在這個集合中的 `error` 事件與 `response.failed`
 ///   丟出 `quotaExceeded`，不在集合中的照上一條分類；預設為空集合，不指定時行為不變
 /// - Note: `response.failed` 沒有 `response.error` 時視為沒有代碼，
@@ -60,8 +61,9 @@ extension LKOpenAIStreamState: LKAIServerSentEventMapping {
     ///   結束事件時拒答文字不為空，或 `response.incomplete` 的原因是 `content_filter` 丟 `refused`；
     ///   `response.incomplete` 的原因不認得或沒有原因丟 `invalidResponse`；
     ///   `error` 事件與 `response.failed` 的 `code` 在 `additionalQuotaExhaustedCodes` 中丟
-    ///   `quotaExceeded`，否則丟 `code` 對應的錯誤，
-    ///   沒有代碼或不認得的代碼丟 `LKAIError.unrecognizedStreamError(code:message:)` 的結果
+    ///   `quotaExceeded`，否則丟 `code` 與 `type` 對應的錯誤；
+    ///   代碼不認得，或沒有代碼而且 `type` 也對應不到時，
+    ///   丟 `LKAIError.unrecognizedStreamError(code:message:)` 的結果
     /// - Note: 拒答事件只累積文字，不交出事件；已交出的文字片段保留
     mutating func handle(_ event: LKAIServerSentEvent) throws(LKAIError) -> [LKAIChatStreamEvent] {
         switch try decode(event) {

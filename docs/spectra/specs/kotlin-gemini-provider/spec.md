@@ -668,7 +668,8 @@ For a response whose status code is outside 200 to 299, `LKGeminiClient` SHALL c
 2. In the Interactions format, a quota code in `error.code` is `QuotaExceeded`.
 3. In the Interactions format, a status code that the default HTTP status classification of kotlin-chat-client reports as `InvalidRequest` is `InvalidRequest` whose `developerMessage` is `error.message`.
 4. In the Google generic format, an array `error.details` with an entry that is an object whose `reason` is the string `API_KEY_INVALID` is `InvalidApiKey`; the client SHALL skip entries of any other shape.
-5. Every other response, including a body in neither format, follows the default HTTP status classification.
+5. In the Google generic format, a status code that the default HTTP status classification reports as `InvalidRequest` is `InvalidRequest` whose `developerMessage` is `error.message`, or `null` when `error.message` is not a string.
+6. Every other response, including a body in neither format, follows the default HTTP status classification.
 
 The `error` object of an `error` event SHALL be classified by its `code` as listed, with no retry delay. An `error` object whose `code` or `message` is present and is neither a string nor `null` is malformed as "Kotlin Gemini stream parsing" defines.
 
@@ -712,11 +713,14 @@ The `error` object of an `error` event SHALL be classified by its `code` as list
 | 400 | `{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.LocalizedMessage","locale":"en-US"},{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID"}]}}` | none | `InvalidApiKey` |
 | 401 | `[{"error":{"code":401,"message":"API key not valid. Please pass a valid API key.","status":"UNAUTHENTICATED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"ACCESS_TOKEN_TYPE_UNSUPPORTED"}]}}]` | none | `InvalidApiKey` |
 | 403 | `[{"error":{"code":403,"message":"Permission denied on the service.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"ACCESS_DENIED"}]}}]` | none | `PermissionDenied` |
-| 400 | `[{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}]` | none | `InvalidRequest` with `developerMessage` `null` |
-| 400 | `[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]` | none | `InvalidRequest` with `developerMessage` `null` |
+| 400 | `[{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}]` | none | `InvalidRequest` with `developerMessage` `Request contains an invalid argument.` |
+| 400 | `[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]` | none | `InvalidRequest` with `developerMessage` `API key not valid. Please pass a valid API key.` |
+| 400 | `{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}` | none | `InvalidRequest` with `developerMessage` `User location is not supported for the API use.` |
+| 400 | `[{"error":{"code":400,"status":"INVALID_ARGUMENT"}}]` | none | `InvalidRequest` with `developerMessage` `null` |
+| 400 | `[{"error":{"code":400,"message":5,"status":"INVALID_ARGUMENT"}}]` | none | `InvalidRequest` with `developerMessage` `null` |
 | 400 | `[{"error":{"code":400,"message":5,"details":["x",{"reason":5},{"reason":"API_KEY_INVALID"}]}}]` | none | `InvalidApiKey` |
 | 400 | `[{"error":{"code":"invalid_request","details":[{"reason":"API_KEY_INVALID"}]}}]` | none | `InvalidRequest` with `developerMessage` `null` |
-| 400 | `{"error":{"code":400,"message":"Bad request.","details":"API_KEY_INVALID"}}` | none | `InvalidRequest` with `developerMessage` `null` |
+| 400 | `{"error":{"code":400,"message":"Bad request.","details":"API_KEY_INVALID"}}` | none | `InvalidRequest` with `developerMessage` `Bad request.` |
 | 400 | `[]` | none | `InvalidRequest` with `developerMessage` `null` |
 | 502 | `not json` | none | `ServiceUnavailable` with `statusCode` 502 and `retryAfter` `null` |
 
@@ -752,64 +756,43 @@ The `error` object of an `error` event SHALL be classified by its `code` as list
 
 
 <!-- @trace
-source: add-kotlin-openai-gemini-providers
+source: fix-provider-error-details
 updated: 2026-12-23
 code:
   - AGENTS.md
-  - README.md
+  - Sources/LKAIAnthropic/LKAnthropicClient.swift
+  - Sources/LKAICore/Chat/LKAIError.swift
+  - Sources/LKAICore/Chat/LKAIServerSentEventChatStreaming.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIGemini/LKGeminiClient.swift
+  - Sources/LKAIGemini/LKGeminiGoogleErrorBody.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
+  - Sources/LKAIOpenAI/LKOpenAIClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIServerSentEventChatStreamingTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIAPIKeyTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
   - docs/adding-a-provider.md
   - kotlin/README.md
-  - kotlin/lkaikit/build.gradle.kts
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClient.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiGoogleErrorBody.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiInteractionsApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiStreamState.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClient.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIErrorBody.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIResponsesApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIStreamState.kt
   - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIFakeChatClient.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiTestEvents.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAITestEvents.kt
-  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
 tests:
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpExchangeTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReaderTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAICredentialRedactionTest.kt
   - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientStreamTest.kt
   - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientStreamTest.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIPackageDependencyJvmTest.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
 -->
 
 ---

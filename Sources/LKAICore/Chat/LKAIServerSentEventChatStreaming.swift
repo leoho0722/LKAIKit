@@ -9,7 +9,7 @@ import Foundation
 
 /// 以 SSE（Server-Sent Events）串流回答的供應商共用的流程：驗證請求、送出、分類錯誤回應，再把 SSE 事件對應成對話事件交出
 ///
-/// - Note: 供應商只提供下面四個要求，共同流程由 `makeStream(for:)` 提供，不必各自重寫
+/// - Note: 供應商只提供下面五個要求，共同流程由 `makeStream(for:)` 提供，不必各自重寫
 /// - Note: 供應商的 `public func stream(_:)` 只寫 `makeStream(for: request)` 一行
 /// - Note: 原因是 `public` protocol 的要求不能由 `package` extension 滿足
 /// - Note: 供應商不自行建立 `Task`，背景 task 與取消接線都由 `LKAIChatStream.init(producing:)` 提供
@@ -17,6 +17,9 @@ package protocol LKAIServerSentEventChatStreaming: Sendable {
 
     /// 送出請求的 HTTP client，測試時換成不連網的替身
     var httpClient: any LKAIHTTPClientProtocol { get }
+
+    /// 這個 client 建立時收到的憑證（API 金鑰或 access token），共同流程只用它遮蔽錯誤文字
+    var credential: LKAIAPIKey { get }
 
     /// 檢查供應商自己的設定，再組出帶金鑰的請求
     ///
@@ -61,16 +64,21 @@ extension LKAIServerSentEventChatStreaming {
     /// - Note: 步驟 6：讀完都沒有 `.finished` 時丟出 `invalidResponse`
     /// - Note: 交出 `.finished` 之後不再讀取，呼叫端離開後回應被釋放，底層傳輸跟著取消
     /// - Note: mapper 或逐行讀取丟出錯誤時，已交出的文字保留，串流以該錯誤結束
+    /// - Note: 任何一步的錯誤都先把文字中的憑證換成 `[REDACTED]` 再交出；回答的文字不改
     package func makeStream(for request: LKAIChatRequest) -> LKAIChatStream {
         LKAIChatStream { yield throws(LKAIError) in
-            try request.validate()
-            let urlRequest = try makeURLRequest(for: request)
-            let response = try await httpClient.fetch(urlRequest)
-            if !(200...299).contains(response.statusCode) {
-                let error = try await makeHTTPError(for: response)
-                throw error
+            do throws(LKAIError) {
+                try request.validate()
+                let urlRequest = try makeURLRequest(for: request)
+                let response = try await httpClient.fetch(urlRequest)
+                if !(200...299).contains(response.statusCode) {
+                    let error = try await makeHTTPError(for: response)
+                    throw error
+                }
+                try await relayEvents(from: response.lines, yield: yield)
+            } catch {
+                throw error.redacting(credential)
             }
-            try await relayEvents(from: response.lines, yield: yield)
         }
     }
 }

@@ -223,6 +223,12 @@ class LKOpenAIClientErrorTest {
             """{"type":"error","error":{"type":"invalid_request_error","code":"context_length_exceeded",""" +
                 """"message":"Your input exceeds the context window of this model."}}""" to
                 "InvalidRequest(developerMessage=Your input exceeds the context window of this model.)",
+            """{"type":"error","error":{"type":"invalid_request_error","code":null,""" +
+                """"message":"Your input exceeds the context window of this model."}}""" to
+                "InvalidRequest(developerMessage=Your input exceeds the context window of this model.)",
+            """{"type":"error","error":{"type":"invalid_request_error","code":"new_unknown_code",""" +
+                """"message":"Something went wrong."}}""" to
+                "InvalidResponse(reason=Unrecognized stream error code new_unknown_code: Something went wrong.)",
             """{"type":"error","error":{}}""" to "ServiceUnavailable(statusCode=500, retryAfter=null)",
             """{"type":"error","code":5,"message":5,"error":{"code":"server_is_overloaded"}}""" to
                 "ServiceUnavailable(statusCode=503, retryAfter=null)",
@@ -243,7 +249,7 @@ class LKOpenAIClientErrorTest {
     // spectra-scenario: kotlin-openai-provider / Failed response in the middle of a stream
     // spectra-scenario: kotlin-openai-provider / Failed response in the middle of a stream / failed responses
     @Test
-    fun stream_交出文字後收到responseFailed_先交出文字再依error的code失敗() = runTest {
+    fun stream_交出文字後收到responseFailed_先交出文字再依error的code與type失敗() = runTest {
         // response.error（null 表示沒有這個鍵）與預期的錯誤
         val cases = listOf(
             """{"code":"rate_limit_exceeded","message":"Rate limit reached."}""" to "RateLimited(retryAfter=null)",
@@ -253,6 +259,11 @@ class LKOpenAIClientErrorTest {
             """{"code":"invalid_prompt","message":"Invalid prompt."}""" to "InvalidRequest(developerMessage=Invalid prompt.)",
             """{"code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}""" to
                 "InvalidRequest(developerMessage=Your input exceeds the context window of this model.)",
+            """{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}""" to "QuotaExceeded",
+            """{"type":"insufficient_quota","code":"bio_policy","message":"Request blocked."}""" to "Refused(detail=bio_policy)",
+            """{"type":5,"code":"server_error","message":"Failed."}""" to "ServiceUnavailable(statusCode=500, retryAfter=null)",
+            """{"type":"invalid_request_error","message":"Invalid request."}""" to
+                "InvalidRequest(developerMessage=Invalid request.)",
             """{"code":"new_unknown_code"}""" to
                 "InvalidResponse(reason=Unrecognized stream error code new_unknown_code: no message)",
             null to "ServiceUnavailable(statusCode=500, retryAfter=null)",
@@ -263,14 +274,6 @@ class LKOpenAIClientErrorTest {
 
             assertEquals(LKAIStreamOutcome(texts = listOf("Hel"), end = expected), outcome, "$error")
         }
-    }
-
-    // spectra-scenario: kotlin-openai-provider / Failed response in the middle of a stream
-    @Test
-    fun stream_responseFailed的error的type型別不符_不讀type也不影響分類() = runTest {
-        val outcome = outcomeAfterText(Events.responseFailed("""{"type":5,"code":"server_error","message":"Failed."}"""))
-
-        assertEquals("ServiceUnavailable(statusCode=500, retryAfter=null)", outcome.end)
     }
 
     /** 範例表中寫 `error` 物件的一列，[error] 是那個物件的 JSON。 */
