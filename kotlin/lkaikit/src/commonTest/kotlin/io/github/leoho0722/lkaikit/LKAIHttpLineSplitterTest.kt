@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 /** 測試資料照抄 Swift 版的 `LKAIHTTPLineSplitterTests`，另外加上多種無效 UTF-8 的替換結果。 */
 class LKAIHttpLineSplitterTest {
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun append_CR與LF_依規則切出預期的行() {
         val cases = listOf(
@@ -28,7 +28,7 @@ class LKAIHttpLineSplitterTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun append_Unicode分隔符與中文_保留在同一行() {
         val cases = listOf(
@@ -43,7 +43,7 @@ class LKAIHttpLineSplitterTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun append_CR後接LF_只算一次換行() {
         val splitter = LKAIHttpLineSplitter()
@@ -55,7 +55,7 @@ class LKAIHttpLineSplitterTest {
         assertNull(line)
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun append_遇到CR_立即回傳目前的行() {
         val splitter = LKAIHttpLineSplitter()
@@ -66,7 +66,7 @@ class LKAIHttpLineSplitterTest {
         assertEquals("a", line)
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Replace ill-formed UTF-8 the same way on every target / ill-formed bytes
+    // spectra-scenario: kotlin-chat-client / Replace ill-formed UTF-8 the same way on every target / ill-formed bytes
     @Test
     fun append_無效的UTF8位元組_每段無效片段以一個替代字元取代() {
         // 預期值是 Swift 的 String(decoding:as: UTF8.self) 對同樣位元組的結果
@@ -90,7 +90,7 @@ class LKAIHttpLineSplitterTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun finish_有未換行的內容_回傳該內容() {
         val splitter = LKAIHttpLineSplitter()
@@ -103,7 +103,7 @@ class LKAIHttpLineSplitterTest {
         assertEquals("b", rest)
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun finish_沒有未換行的內容_回傳null() {
         val splitter = LKAIHttpLineSplitter()

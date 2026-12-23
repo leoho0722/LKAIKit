@@ -1,7 +1,5 @@
 package io.github.leoho0722.lkaikit
 
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicClient
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicTestEvents
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.ByteChannel
@@ -28,12 +26,12 @@ class LKAIChatCancellationTest {
     fun stream_收到第一段文字後取消收集_回應通道被取消且收集以取消結束() = runTest {
         val body = ByteChannel()
         val recording = LKAIRecordingEngine { respond(body, HttpStatusCode.OK, serverSentEventHeaders) }
-        val events = with(LKAnthropicTestEvents) { listOf(messageStart(), textBlockStart(), textDelta("Hi")) }
+        val events = listOf(LKAIFakeEvents.text("Hi"))
         val receivedText = CompletableDeferred<Unit>()
         val thrown = CompletableDeferred<Throwable?>()
         val job = launch {
             try {
-                LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect { event ->
+                LKAIFakeChatClient(recording.engine).stream(validRequest).collect { event ->
                     if (event is LKAIChatStreamEvent.TextDelta) receivedText.complete(Unit)
                 }
                 thrown.complete(null)
@@ -70,7 +68,7 @@ class LKAIChatCancellationTest {
         val thrown = CompletableDeferred<Throwable?>()
         val job = launch {
             try {
-                LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+                LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
                 thrown.complete(null)
             } catch (error: Throwable) {
                 thrown.complete(error)
@@ -89,11 +87,11 @@ class LKAIChatCancellationTest {
     // spectra-scenario: kotlin-chat-client / An exception thrown by the collector
     @Test
     fun stream_收集端收到文字時丟出IOException_原樣丟出而不是Transport() = runTest {
-        val recording = LKAIRecordingEngine { respondEvents(LKAnthropicTestEvents.completeStream("Hi")) }
+        val recording = LKAIRecordingEngine { respondEvents(LKAIFakeEvents.completeStream("Hi")) }
         val downstream = IOException("downstream")
 
         val error = assertFailsWith<IOException> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect { event ->
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect { event ->
                 if (event is LKAIChatStreamEvent.TextDelta) throw downstream
             }
         }

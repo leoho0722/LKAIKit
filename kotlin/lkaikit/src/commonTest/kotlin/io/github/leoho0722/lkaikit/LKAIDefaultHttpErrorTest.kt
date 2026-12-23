@@ -1,6 +1,5 @@
 package io.github.leoho0722.lkaikit
 
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicClient
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -33,7 +32,7 @@ class LKAIDefaultHttpErrorTest {
         for ((status, retryAfter, expected) in cases) {
             val headers = retryAfter?.let { mapOf("retry-after" to it) } ?: emptyMap()
             val recording = LKAIRecordingEngine { respondStatus(status, headers = headers) }
-            val client = LKAnthropicClient(apiKey = "test-key", engine = recording.engine)
+            val client = LKAIFakeChatClient(recording.engine)
 
             val error = assertFailsWith<LKAIException> { client.stream(validRequest).collect() }
 
@@ -53,6 +52,31 @@ class LKAIDefaultHttpErrorTest {
         }
     }
 
+    // spectra-scenario: kotlin-openai-provider / Classify HTTP error responses
+    // spectra-scenario: kotlin-gemini-provider / Classify HTTP error responses
+    @Test
+    fun invalidRequest_預設分類是無效請求的狀態碼_回傳帶訊息的InvalidRequest() {
+        for (statusCode in listOf(400, 404, 409, 413, 422)) {
+            val error = LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = "Bad request")
+
+            assertEquals("InvalidRequest(developerMessage=Bad request)", error?.describe(), "狀態碼 $statusCode")
+            assertEquals(
+                "InvalidRequest(developerMessage=null)",
+                LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = null)?.describe(),
+                "狀態碼 $statusCode，沒有訊息",
+            )
+        }
+    }
+
+    // spectra-scenario: kotlin-openai-provider / Classify HTTP error responses
+    // spectra-scenario: kotlin-gemini-provider / Classify HTTP error responses
+    @Test
+    fun invalidRequest_預設分類是其他種類的狀態碼_回傳null() {
+        for (statusCode in listOf(401, 402, 403, 429, 500, 302)) {
+            assertNull(LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = "Bad request"), "狀態碼 $statusCode")
+        }
+    }
+
     // spectra-scenario: kotlin-chat-client / Catch every kind through the base class
     @Test
     fun stream_狀態碼401_以LKAIException接住的是InvalidApiKey() = runTest {
@@ -60,7 +84,7 @@ class LKAIDefaultHttpErrorTest {
         var caught: LKAIException? = null
 
         try {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
         } catch (error: LKAIException) {
             caught = error
         }

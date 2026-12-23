@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 /** 測試資料照抄 Swift 版的 `LKAIServerSentEventParserTests`。 */
 class LKAIServerSentEventParserTest {
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun parse_註解行與其他欄位_略過且不影響事件() {
         val cases = listOf(
@@ -25,7 +25,7 @@ class LKAIServerSentEventParserTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun parse_欄位名與值_依冒號與空白規則解析() {
         val cases = listOf(
@@ -52,7 +52,7 @@ class LKAIServerSentEventParserTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun parse_空行_依資料與事件名稱決定送出與否() {
         val cases = listOf(
@@ -71,7 +71,7 @@ class LKAIServerSentEventParserTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun finish_有未收尾的事件_丟棄且之後的空行不送出() {
         val parser = LKAIServerSentEventParser()
@@ -84,7 +84,7 @@ class LKAIServerSentEventParserTest {
         assertNull(event)
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun finish_丟棄後再輸入資料_事件名稱不沿用() {
         val parser = LKAIServerSentEventParser()
@@ -98,7 +98,7 @@ class LKAIServerSentEventParserTest {
         assertEquals(LKAIServerSentEvent(event = null, data = "z"), event)
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
+    // spectra-scenario: kotlin-chat-client / Parse the same events from different line endings
     @Test
     fun LKAIServerSentEvent_讀取toString_不含資料的內容() {
         val text = LKAIServerSentEvent(event = "content_block_delta", data = "Order for Alice").toString()

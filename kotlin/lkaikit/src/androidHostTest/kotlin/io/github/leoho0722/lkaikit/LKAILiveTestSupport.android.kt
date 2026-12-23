@@ -6,7 +6,7 @@ import org.junit.Assume
 
 internal actual fun liveTestEngine(): HttpClientEngine = OkHttp.create()
 
-internal actual fun liveTestApiKey(): String? = System.getenv("LKAI_ANTHROPIC_API_KEY")?.takeIf { it.isNotEmpty() }
+internal actual fun liveTestApiKey(name: String): String? = System.getenv(name)?.takeIf { it.isNotEmpty() }
 
 internal actual fun skipLiveTest(reason: String) {
     Assume.assumeTrue(reason, false)

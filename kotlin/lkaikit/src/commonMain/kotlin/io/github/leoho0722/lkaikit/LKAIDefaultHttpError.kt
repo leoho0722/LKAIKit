@@ -27,6 +27,23 @@ internal object LKAIDefaultHttpError {
     }
 
     /**
+     * 狀態碼的預設分類是無效請求時，回傳帶著服務訊息的 [LKAIException.InvalidRequest]。
+     *
+     * 供應商認得錯誤格式、但沒有更明確的規則時用它附上訊息；哪些狀態碼算無效請求只由 [from] 決定。
+     * 移植自 Swift 版的 `LKAIError.defaultInvalidRequest(httpStatusCode:message:)`。
+     *
+     * @param statusCode 回應的 HTTP 狀態碼，不是 2xx。
+     * @param developerMessage 服務的錯誤訊息，沒有時為 `null`。
+     * @return 帶著 [developerMessage] 的錯誤；預設分類是其他種類時為 `null`。
+     */
+    fun invalidRequest(statusCode: Int, developerMessage: String?): LKAIException.InvalidRequest? =
+        if (from(statusCode, retryAfter = null) is LKAIException.InvalidRequest) {
+            LKAIException.InvalidRequest(developerMessage = developerMessage)
+        } else {
+            null
+        }
+
+    /**
      * 解析 `retry-after` 標頭的秒數，與 Swift 版的規則相同。
      *
      * 只接受至少一位、全部是 ASCII 數字 `0` 到 `9`、放得進 `Long` 的值；正負號、空白、小數、全形數字與 HTTP 日期都不接受。

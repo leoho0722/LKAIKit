@@ -2,6 +2,7 @@ package io.github.leoho0722.lkaikit
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -51,6 +52,21 @@ internal class LKAIJsonObjectReader(private val json: JsonObject, private val pa
             throw LKAIJsonFormatException("$path field $key is not an integer")
         }
         return primitive.intOrNull ?: throw LKAIJsonFormatException("$path field $key is not an integer")
+    }
+
+    /** 必填的整數欄位；規則與 [optionalInt] 相同。 */
+    fun requiredInt(key: String): Int =
+        optionalInt(key) ?: throw LKAIJsonFormatException("$path has no integer field $key")
+
+    /** 選填的物件陣列欄位；有任何一個項目不是物件（包括 `null`）時是格式錯誤。 */
+    fun optionalObjectList(key: String): List<LKAIJsonObjectReader>? {
+        val value = presentValue(key) ?: return null
+        val array = value as? JsonArray ?: throw LKAIJsonFormatException("$path field $key is not an array")
+        return array.mapIndexed { index, entry ->
+            val objectValue = entry as? JsonObject
+                ?: throw LKAIJsonFormatException("$path field $key has an entry that is not an object")
+            LKAIJsonObjectReader(objectValue, "$path.$key[$index]")
+        }
     }
 
     private fun presentValue(key: String): JsonElement? = json[key]?.takeIf { it !is JsonNull }

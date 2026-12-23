@@ -28,7 +28,7 @@ class LKAnthropicClientLiveTest {
     // spectra-scenario: kotlin-library / Run the checks without an API key
     @Test
     fun stream_要求只回一個詞_以完成結束且文字不為空() {
-        val apiKey = liveTestApiKey() ?: return skipLiveTest("LKAI_ANTHROPIC_API_KEY is not set")
+        val apiKey = liveTestApiKey("LKAI_ANTHROPIC_API_KEY") ?: return skipLiveTest("LKAI_ANTHROPIC_API_KEY is not set")
         val request = LKAIChatRequest(
             model = "claude-haiku-5-5",
             messages = listOf(LKAIMessage(role = LKAIMessageRole.USER, text = "Reply with the single word OK.")),

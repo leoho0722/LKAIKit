@@ -5,7 +5,7 @@ LKAIKit 是 Leo Ho 個人專案使用的 AI 服務套件，以一組和供應商
 - **`LKAIKit` library**：給 iOS／macOS App 整合，`import LKAIKit` 一個模組就能使用 Anthropic、OpenAI、Gemini 三家（Codex 只給 `lkai`）。
 - **`lkai` 命令列工具**：給 CI/CD 使用，送出一次對話請求，把回答印到 stdout，並以退出碼回報結果。除了三家供應商，還支援只給 `lkai` 使用的 Codex（見「支援的供應商」）。
 - **Setup lkai GitHub Action**：在 macOS runner 上建置 `lkai` 並加進 `PATH`。
-- **Kotlin 版（`kotlin/`）**：給 Android 與 Kotlin Multiplatform 專案使用的 Kotlin 函式庫，Maven Central 的座標是 `io.github.leoho0722:lkaikit`，提供 Android、JVM、`iosArm64` 與 `iosSimulatorArm64`。目前只有 Anthropic，版號與發佈和 Swift 版分開；需求、用法與和 Swift 版的差異見 [`kotlin/README.md`](kotlin/README.md)。
+- **Kotlin 版（`kotlin/`）**：給 Android 與 Kotlin Multiplatform 專案使用的 Kotlin 函式庫，Maven Central 的座標是 `io.github.leoho0722:lkaikit`，提供 Android、JVM、`iosArm64` 與 `iosSimulatorArm64`。同樣支援 Anthropic、OpenAI 與 Gemini 三家，版號與發佈和 Swift 版分開；需求、用法與和 Swift 版的差異見 [`kotlin/README.md`](kotlin/README.md)。
 
 ## 需求
 
