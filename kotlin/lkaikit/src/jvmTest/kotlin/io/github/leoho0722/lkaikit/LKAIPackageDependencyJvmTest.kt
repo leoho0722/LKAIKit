@@ -56,6 +56,6 @@ class LKAIPackageDependencyJvmTest {
         const val SHARED_PACKAGE = "io.github.leoho0722.lkaikit"
 
         /** 一定要找到的供應商套件。 */
-        val KNOWN_PROVIDERS = listOf("anthropic")
+        val KNOWN_PROVIDERS = listOf("anthropic", "openai", "gemini")
     }
 }
