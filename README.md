@@ -203,7 +203,7 @@ bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的測試
 
 合併到 `main` 之後，release workflow 會自動判斷要不要發版：版號的唯一來源是 `LKAIKitInfo.version`，由 `lkai` 請 AI 判斷升級等級並撰寫 Release Notes，再由 script 算出新版號、建立 commit、tag 與 GitHub Release。只有改到 `Sources/`、`Package.swift`、`Package.resolved` 或 `action.yml` 的合併才會發版（見 `docs/releasing.md` 3.1）。主要供應商沒有回答（額度不足、被限速、服務異常等）時，請求可以改用 repository variables 設定的 fallback 供應商與模型重送一次，本 repo 設定成 Codex；設定與風險見 [`docs/releasing.md`](docs/releasing.md) 3.5。觸發、試跑、切換供應商與模型、失敗時怎麼接手，見 [`docs/releasing.md`](docs/releasing.md)。
 
-Kotlin 版不經過這個流程：它的版號寫在 `kotlin/gradle.properties`，由 owner 在本機發佈到 Maven Central 並打 `kmp-<版號>` tag，任何變更都不影響 Swift 版號；步驟見 [`kotlin/README.md`](kotlin/README.md) 的「發佈」。
+Kotlin 版不經過這個流程：它的版號寫在 `kotlin/gradle.properties`，合併改到 Kotlin 函式庫的 PR 之後，由另一個 workflow（`.github/workflows/kotlin-release.yml`）自動發佈到 Maven Central，並建立 `kmp-<版號>` tag 與 GitHub Release，任何變更都不影響 Swift 版號；說明見 [`kotlin/README.md`](kotlin/README.md) 的「發佈」。
 
 ## 文件
 

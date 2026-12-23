@@ -1,0 +1,153 @@
+# Kotlin Release：合併到 main 之後，自動把 Kotlin 版（kotlin/）發佈到 Maven Central，不需要核准：合併改到 paths 的
+# PR，就是同意發佈。Maven Central 上的版本不能覆蓋也不能刪除。
+# 發版的邏輯都在 .github/scripts/release/kotlin-release.sh，這個 workflow 只負責觸發、權限、排隊與傳入設定。
+# Swift 版由 release.yml 發版，兩版的版號、tag 與 Release 互不影響。
+#
+# - 觸發：
+#   - push 到 main：這次 push 改到至少一個會發 Kotlin 版的檔案時才執行（paths）。清單和 kotlin-release.sh 的
+#     release_relevant_patterns 是同一份（順序也相同），.github/scripts/release/tests/test-kotlin-release.sh 檢查兩份
+#     相同。寫法的限制和 release.yml 相同：不放註解與空行，每一條寫成 - '<pattern>'，資料夾寫成 '<資料夾>/**'。
+#   - workflow_dispatch：在失敗之後重新執行，或以 dry_run 試跑。接續發佈（resume）之後還有沒發佈的變更時，
+#     publish 也用它開始下一次執行。
+# - 兩個 job，憑證分開：prepare 決定版號、請 AI 撰寫 Release Notes，只有 AI 的憑證，不能寫入 repo；publish 執行
+#   Gradle 與它的 plugin、推送並發佈，只有發佈的憑證。發佈的憑證放在 environment maven-central，只有 main 能用；
+#   environment 不存在時 GitHub 會自動建立一個空的，publish 就在寫入任何東西之前因為缺少憑證而失敗。
+# - 不會循環：publish 以 GITHUB_TOKEN 推送版號 commit 與 tag，而 GITHUB_TOKEN 觸發的事件不會再開新的 workflow run
+#   （workflow_dispatch 與 repository_dispatch 除外），所以那次 push 不會再觸發這個 workflow 或 release.yml。
+# - 第三方 action 以完整的 commit SHA 固定，tag 可以被改指向其他 commit，SHA 不行。
+# - 操作說明（設定、失敗時怎麼接手）寫在 kotlin/README.md 的「發佈」。
+name: Kotlin Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'kotlin/lkaikit/src/commonMain/**'
+      - 'kotlin/lkaikit/src/androidMain/**'
+      - 'kotlin/lkaikit/src/iosMain/**'
+      - 'kotlin/lkaikit/src/jvmMain/**'
+      - 'kotlin/lkaikit/build.gradle.kts'
+      - 'kotlin/build.gradle.kts'
+      - 'kotlin/settings.gradle.kts'
+      - 'kotlin/gradle.properties'
+      - 'kotlin/gradle/libs.versions.toml'
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: '本次使用的供應商（lkai --provider 的值）；留空時用 repository 變數 LKAI_RELEASE_DEFAULT_PROVIDER，也沒有時是 anthropic'
+        type: string
+        default: ''
+      model:
+        description: '本次使用的模型；留空時用 repository 變數 LKAI_RELEASE_DEFAULT_MODEL。指定了供應商時，這裡一定要指定模型'
+        type: string
+        default: ''
+      dry_run:
+        description: '只試跑：印出計畫、版號與 Release Notes，不推送、不發佈到 Maven Central'
+        type: boolean
+        default: false
+
+# 每個 job 各自宣告需要的權限。
+permissions: {}
+
+# 能發佈的 run 共用一個 group：一次只執行一個，新的 run 等執行中的結束，不取消它。等待中的 run 會被更新的 run 取代
+# （GitHub 的預設行為），沒有關係：每個 run 都處理 job 開始時 main 最新的 commit。
+# dry run 用另一個 group，免得取代等待中的正式 run，那次合併的變更就要等下一次觸發。
+# 不和 release.yml 的 release 共用：另一版的 run 會取代等待中的 run，那次合併就漏發了。
+concurrency:
+  group: ${{ inputs.dry_run && 'kotlin-release-dry-run' || 'kotlin-release' }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      plan: ${{ steps.plan.outputs.plan }}
+      version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      # ref: main 取的是 job 開始時 main 最新的 commit，不是觸發這次 run 的那個 commit；fetch-depth: 0 取得完整的
+      # 歷史與所有 tag（理由同 release.yml）。這個 job 不推送，所以不保存 token。
+      - name: 取得原始碼
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # 建置並安裝這個 commit 的 lkai：prepare 請它判斷升級等級與撰寫 Release Notes。
+      - name: Setup lkai
+        uses: ./
+
+      # env 的意義和 release.yml 的「發版」step 相同；結果寫進 GITHUB_OUTPUT，成為這個 job 的輸出。
+      # publish 是 true 時才執行下一個 job：dry run 與沒有可發佈的變更時是 false。
+      - name: 決定版號與 Release Notes
+        id: plan
+        shell: bash
+        env:
+          LKAI_RELEASE_DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          LKAI_RELEASE_PROVIDER: ${{ inputs.provider }}
+          LKAI_RELEASE_MODEL: ${{ inputs.model }}
+          LKAI_RELEASE_DEFAULT_PROVIDER: ${{ vars.LKAI_RELEASE_DEFAULT_PROVIDER }}
+          LKAI_RELEASE_DEFAULT_MODEL: ${{ vars.LKAI_RELEASE_DEFAULT_MODEL }}
+          LKAI_RELEASE_FALLBACK_PROVIDER: ${{ vars.LKAI_RELEASE_FALLBACK_PROVIDER }}
+          LKAI_RELEASE_FALLBACK_MODEL: ${{ vars.LKAI_RELEASE_FALLBACK_MODEL }}
+          LKAI_ANTHROPIC_API_KEY: ${{ secrets.LKAI_ANTHROPIC_API_KEY }}
+          LKAI_OPENAI_API_KEY: ${{ secrets.LKAI_OPENAI_API_KEY }}
+          LKAI_GEMINI_API_KEY: ${{ secrets.LKAI_GEMINI_API_KEY }}
+          LKAI_CODEX_ACCESS_TOKEN: ${{ secrets.LKAI_CODEX_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release/kotlin-release.sh prepare
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: xcode-27
+    # 測試、編譯每個 target、上傳，再等 Maven Central 回報已發佈。
+    timeout-minutes: 90
+    environment: maven-central
+    # contents：推送版號 commit 與 tag、建立 Release；actions：接續發佈之後開始下一次執行。
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      # 重新取得 main 最新的 commit：prepare 之後 main 可能前進了，kotlin-release.sh 檢查準備的內容有沒有過期。
+      # 不可以設定 persist-credentials: false：git push 依靠 checkout 保存的憑證（同 release.yml）。
+      - name: 取得原始碼
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 安裝 JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 驗證 repo 中每個 gradle-wrapper.jar 的 checksum。不使用快取：要發佈的檔案一律在這次執行從頭建置。
+      - name: 驗證 Gradle wrapper
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          validate-wrappers: true
+          cache-disabled: true
+
+      # - 四個 LKAI_RELEASE_* 是 prepare 的輸出。Release Notes 可能是 AI 寫的，只以 env 傳入，不在 run 展開。
+      # - 四個 ORG_GRADLE_PROJECT_* 由 Gradle 讀成同名的 property；kotlin-release.sh 只檢查有沒有值，不印。
+      - name: 推送並發佈到 Maven Central
+        shell: bash
+        env:
+          LKAI_RELEASE_PLAN: ${{ needs.prepare.outputs.plan }}
+          LKAI_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          LKAI_RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
+          LKAI_RELEASE_NOTES: ${{ needs.prepare.outputs.notes }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_IN_MEMORY_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_IN_MEMORY_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/release/kotlin-release.sh publish

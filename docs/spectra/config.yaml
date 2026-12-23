@@ -23,7 +23,7 @@ context: |
   使用方式：
     - library：主要供 iOS App 專案整合使用，例如 BuyLedger。
     - executableTarget：主要供 CI/CD 使用，不用於 App 專案。
-  Kotlin 版：`kotlin/` 是 Kotlin Multiplatform 版的 Gradle 專案（模組 `lkaikit`，只有 Anthropic），給 Android 與 KMP 專案使用（例如 BuyLedger 的 Android 版），以 Maven Central 發佈，版號與 Swift 版分開。上面的技術棧、支援平台、命名與 API 演進規則講的是 Swift 版；Kotlin 版的規則寫在 `kotlin/README.md` 的「開發規範」，行為以 `kotlin-chat-client`、`kotlin-anthropic-provider`、`kotlin-library` spec 為準。修改 `kotlin/` 的 change 開始前讀那一節。兩版同步的義務：修改 chat-client 或 anthropic-provider spec，或 `Sources/LKAICore` 共同流程、`Sources/LKAIAnthropic` 的行為時，檢查 Kotlin 版要不要跟；修改 Kotlin 版的行為或查到 Anthropic API 的新事實時，反過來檢查 Swift 版與 `docs/adding-a-provider.md` 第 4 章；決定不跟時在 proposal 寫明。
+  Kotlin 版：`kotlin/` 是 Kotlin Multiplatform 版的 Gradle 專案（模組 `lkaikit`，只有 Anthropic），給 Android 與 KMP 專案使用（例如 BuyLedger 的 Android 版），版號與 Swift 版分開；合併改到函式庫的 PR 之後，不需要核准就自動發佈到 Maven Central（`.github/workflows/kotlin-release.yml`，行為以 `kotlin-release-automation` spec 為準，說明見 `kotlin/README.md` 的「發佈」）。上面的技術棧、支援平台、命名與 API 演進規則講的是 Swift 版；Kotlin 版的規則寫在 `kotlin/README.md` 的「開發規範」，行為以 `kotlin-chat-client`、`kotlin-anthropic-provider`、`kotlin-library` spec 為準。修改 `kotlin/` 的 change 開始前讀那一節。兩版同步的義務：修改 chat-client 或 anthropic-provider spec，或 `Sources/LKAICore` 共同流程、`Sources/LKAIAnthropic` 的行為時，檢查 Kotlin 版要不要跟；修改 Kotlin 版的行為或查到 Anthropic API 的新事實時，反過來檢查 Swift 版與 `docs/adding-a-provider.md` 第 4 章；決定不跟時在 proposal 寫明。
 
 rules:
   proposal:

@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# 測試用的假 curl（release-automation「Release script test isolation」）：不連網，只支援 kotlin-release.sh 查詢
+# Maven Central 的那一種呼叫：以 GET 取得一個 repo1.maven.org 的網址，丟掉內容，印出狀態碼。
+# 必須帶 --output /dev/null 與 --write-out '%{http_code}'：真的 curl 少了它們印的是檔案內容，script 讀不到狀態碼。
+#
+# 環境變數（都只由測試設定；假指令不讀、也不記錄其他環境變數）：
+#   FAKE_LOG_DIR      必要：記錄的資料夾，見 fake-common.sh
+#   FAKE_CURL_STATUS  印出的狀態碼，預設 404（這個版本還沒有發佈）
+#   FAKE_CURL_EXIT    退出碼，預設 0；不是 0 時模擬連不上：狀態碼印 000（和真的 curl 一樣），以它結束
+#
+# 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
+
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=fake-common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fake-common.sh"
+fake_require_log_dir curl
+
+index="$(fake_next_index curl)"
+fake_write_args_file "$FAKE_LOG_DIR/curl-$index.args" "$@"
+fake_log_call "curl"
+
+output=""
+write_out=""
+url=""
+previous=""
+for arg in "$@"; do
+  case "$previous" in
+    --output) output="$arg" ;;
+    --write-out) write_out="$arg" ;;
+  esac
+  case "$arg" in
+    https://*) url="$arg" ;;
+  esac
+  previous="$arg"
+done
+if [ "$output" != "/dev/null" ] || [ "$write_out" != "%{http_code}" ]; then
+  echo "測試用的 curl：要帶 --output /dev/null 與 --write-out '%{http_code}'" >&2
+  exit 2
+fi
+case "$url" in
+  https://repo1.maven.org/maven2/*) ;;
+  *)
+    echo "測試用的 curl 不支援這個網址：$url" >&2
+    exit 2
+    ;;
+esac
+
+if [ "${FAKE_CURL_EXIT:-0}" != "0" ]; then
+  echo "測試用的 curl：無法連線" >&2
+  printf '000'
+  exit "$FAKE_CURL_EXIT"
+fi
+printf '%s' "${FAKE_CURL_STATUS:-404}"

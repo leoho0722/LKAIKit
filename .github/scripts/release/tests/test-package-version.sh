@@ -4,8 +4,9 @@
 #
 # package-version.sh get <file> 與 set <file> <version> 以同一個規則找 LKAIKitInfo.swift 裡
 # public static let version: String = "<版號>" 這一行：剛好一行才算找到，否則失敗。
-# package-version.sh 沒有直接對應的 spec 情境或範例表（「Release plan」的「Read the version at HEAD」由
-# release.sh 的測試涵蓋），所以不加 spectra-scenario 標記。
+# Swift 版的部分沒有直接對應的 spec 情境或範例表（「Release plan」的「Read the version at HEAD」由
+# release.sh 的測試涵蓋），所以不加 spectra-scenario 標記；Kotlin 版的 gradle.properties 對應
+# kotlin-release-automation 的「Read and change the Kotlin version」，測試在檔案的後半。
 #
 # 測試以本 repo 真正的 Sources/LKAICore/LKAIKitInfo.swift 的複本進行：宣告的寫法改變時，
 # 複本的準備就會失敗，提醒要一起修改 package-version.sh 與這些測試。
@@ -16,7 +17,7 @@ PACKAGE_VERSION_SCRIPT="$RELEASE_DIR/package-version.sh"
 
 # 複本裡宣告的版號固定成這個值：真正的檔案之後會被發版流程升版，測試的預期不能跟著變
 BASELINE_VERSION="0.1.0"
-# 定位宣告的樣式：和 package-version.sh 的 declaration_pattern 相同，整行只有宣告（前後可以有空白）。
+# 定位宣告的樣式：和 package-version.sh 對 LKAIKitInfo.swift 用的樣式找到同一行，整行只有宣告（前後可以有空白）。
 # 不能只比對「public static let version: String = 」這段前綴：LKAIKitInfo.swift 的 /// 註解裡會提到宣告的寫法，
 # 沒有錨定整行的比對會把註解那一行也算進去
 DECLARATION_PATTERN='^[[:space:]]*public static let version: String = "[^"]*"[[:space:]]*$'
@@ -222,4 +223,101 @@ test_package_version_rejects_wrong_usage() {
   assert_file_empty "$TEST_STDOUT" "不認得的子指令：stdout 要是空的"
   assert_file_not_empty "$TEST_STDERR" "不認得的子指令：stderr 要有訊息"
   assert_version_file_unchanged
+}
+
+# ---------------------------------------------------------------------------
+# Kotlin 版的 gradle.properties：檔名是 gradle.properties 時，宣告是唯一一行 VERSION_NAME=<版號>
+# ---------------------------------------------------------------------------
+
+# prepare_kotlin_version_file <內容>：以 printf 的 %b 寫出 $TEST_TMP/kotlin/gradle.properties（KOTLIN_VERSION_FILE），
+# 並把同樣的內容記在 KOTLIN_BASELINE_FILE
+prepare_kotlin_version_file() {
+  KOTLIN_VERSION_FILE="$TEST_TMP/kotlin/gradle.properties"
+  KOTLIN_BASELINE_FILE="$TEST_TMP/kotlin-baseline.properties"
+  mkdir -p "$TEST_TMP/kotlin"
+  printf '%b' "$1" >"$KOTLIN_VERSION_FILE"
+  cp "$KOTLIN_VERSION_FILE" "$KOTLIN_BASELINE_FILE"
+}
+
+# assert_kotlin_version_file_unchanged：內容沒有改變，資料夾裡也沒有留下暫存檔
+assert_kotlin_version_file_unchanged() {
+  if ! cmp -s "$KOTLIN_BASELINE_FILE" "$KOTLIN_VERSION_FILE"; then
+    fail "gradle.properties 被修改了" "實際（cat -v）：$(show_file "$KOTLIN_VERSION_FILE")"
+  fi
+  assert_equals "gradle.properties" "$(ls -A1 "$TEST_TMP/kotlin")" "資料夾內不該有其他檔案（暫存檔要清掉）"
+}
+
+# spectra-scenario: kotlin-release-automation / Read and change the Kotlin version
+# spectra-scenario: kotlin-release-automation / Read and change the Kotlin version / Kotlin version file
+test_package_version_reads_and_sets_the_single_kotlin_version_line() {
+  prepare_kotlin_version_file '# 版號\norg.gradle.parallel=true\nVERSION_NAME=0.1.0\n'
+
+  run_script "$PACKAGE_VERSION_SCRIPT" get "$KOTLIN_VERSION_FILE"
+  assert_exit_code 0 "get 的退出碼"
+  assert_file_equals "$TEST_STDOUT" '0.1.0\n'
+  assert_kotlin_version_file_unchanged
+
+  run_script "$PACKAGE_VERSION_SCRIPT" set "$KOTLIN_VERSION_FILE" 0.1.1
+  assert_exit_code 0 "set 的退出碼"
+  assert_file_equals "$KOTLIN_VERSION_FILE" '# 版號\norg.gradle.parallel=true\nVERSION_NAME=0.1.1\n'
+  assert_equals "gradle.properties" "$(ls -A1 "$TEST_TMP/kotlin")" "資料夾內不該有其他檔案（暫存檔要清掉）"
+}
+
+# spectra-scenario: kotlin-release-automation / Read and change the Kotlin version / Kotlin version file
+test_package_version_ignores_a_commented_kotlin_version_line() {
+  prepare_kotlin_version_file '# VERSION_NAME=0.9.0\nVERSION_NAME=0.1.0\n'
+
+  run_script "$PACKAGE_VERSION_SCRIPT" get "$KOTLIN_VERSION_FILE"
+  assert_exit_code 0 "get 的退出碼"
+  assert_file_equals "$TEST_STDOUT" '0.1.0\n'
+
+  run_script "$PACKAGE_VERSION_SCRIPT" set "$KOTLIN_VERSION_FILE" 0.1.1
+  assert_exit_code 0 "set 的退出碼"
+  assert_file_equals "$KOTLIN_VERSION_FILE" '# VERSION_NAME=0.9.0\nVERSION_NAME=0.1.1\n'
+}
+
+# spectra-scenario: kotlin-release-automation / Read and change the Kotlin version / Kotlin version file
+test_package_version_fails_without_a_kotlin_version_line() {
+  prepare_kotlin_version_file 'org.gradle.parallel=true\n'
+
+  run_script "$PACKAGE_VERSION_SCRIPT" get "$KOTLIN_VERSION_FILE"
+  assert_failed_cleanly "沒有 VERSION_NAME 時 get"
+  assert_file_contains "$TEST_STDERR" "VERSION_NAME" "訊息要說明找的是哪一行"
+
+  run_script "$PACKAGE_VERSION_SCRIPT" set "$KOTLIN_VERSION_FILE" 0.1.1
+  assert_failed_cleanly "沒有 VERSION_NAME 時 set"
+  assert_kotlin_version_file_unchanged
+}
+
+# spectra-scenario: kotlin-release-automation / Read and change the Kotlin version / Kotlin version file
+test_package_version_fails_with_two_kotlin_version_lines() {
+  prepare_kotlin_version_file 'VERSION_NAME=0.1.0\nVERSION_NAME=0.1.0\n'
+
+  run_script "$PACKAGE_VERSION_SCRIPT" get "$KOTLIN_VERSION_FILE"
+  assert_failed_cleanly "VERSION_NAME 有兩行時 get"
+
+  run_script "$PACKAGE_VERSION_SCRIPT" set "$KOTLIN_VERSION_FILE" 0.1.1
+  assert_failed_cleanly "VERSION_NAME 有兩行時 set"
+  assert_kotlin_version_file_unchanged
+}
+
+# spectra-scenario: kotlin-release-automation / Read and change the Kotlin version / Kotlin version file
+test_package_version_replaces_a_malformed_kotlin_version() {
+  prepare_kotlin_version_file 'VERSION_NAME=0.1\n'
+
+  run_script "$PACKAGE_VERSION_SCRIPT" get "$KOTLIN_VERSION_FILE"
+  assert_failed_cleanly "版號不合格式時 get"
+  assert_kotlin_version_file_unchanged
+
+  run_script "$PACKAGE_VERSION_SCRIPT" set "$KOTLIN_VERSION_FILE" 0.1.1
+  assert_exit_code 0 "set 的退出碼"
+  assert_file_equals "$KOTLIN_VERSION_FILE" 'VERSION_NAME=0.1.1\n'
+}
+
+# repo 真正的 kotlin/gradle.properties：寫法改變時在這裡就失敗，不必等到發版
+test_package_version_reads_the_real_kotlin_version_file() {
+  run_script "$PACKAGE_VERSION_SCRIPT" get "$REPO_ROOT/kotlin/gradle.properties"
+
+  assert_exit_code 0
+  assert_file_equals "$TEST_STDOUT" "$(sed -n 's/^VERSION_NAME=//p' "$REPO_ROOT/kotlin/gradle.properties")\n"
 }

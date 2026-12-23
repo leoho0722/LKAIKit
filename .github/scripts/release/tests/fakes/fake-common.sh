@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fake-common.sh：假的 lkai、gh、swift 共用的函式，由三個假指令載入，不單獨執行。
+# fake-common.sh：假的 lkai、gh、swift、gradlew、curl 共用的函式，由這些假指令載入，不單獨執行。
 #
 # - 假指令把「收到的引數」「收到的 prompt」與「Release 紀錄」寫在 FAKE_LOG_DIR，測試再去檢查。
 # - 只記錄引數（lkai 另外記下引數個數）與 prompt 檔案，不讀、也不記錄任何環境變數（特別是 API 金鑰），
@@ -7,12 +7,15 @@
 #
 # FAKE_LOG_DIR 內的檔案：
 #   calls.log                     每次呼叫一行，依先後排列：lkai bump-level、lkai release-notes、lkai -v、
-#                                 gh release-list、gh release-create <tag>、swift build、swift show-bin-path
+#                                 gh release-list、gh release-create <tag>、gh workflow-run <檔名>、swift build、
+#                                 swift show-bin-path、gradlew check、gradlew upload、curl
 #   lkai-<種類>-<n>.args          第 n 次 lkai 請求的引數，一行一個；<種類> 是 bump-level 或 release-notes
 #   lkai-<種類>-<n>.prompt        第 n 次請求收到的 prompt 檔案的複本
 #   lkai-<種類>-<n>.argc          第 n 次請求的引數個數：引數檔一行一個，分不出「一個含 LF 的引數」與
 #                                 「被拆成兩個引數」，要再比個數
-#   gh-release-list-<n>.args、gh-release-create-<n>.args、swift-build-<n>.args  各指令的引數
+#   gh-release-list-<n>.args、gh-release-create-<n>.args、gh-workflow-run-<n>.args、swift-build-<n>.args、
+#   gradlew-<n>.args、curl-<n>.args  各指令的引數
+#   gradlew-<n>.commit、gradlew-<n>.version  第 n 次執行 gradlew 時的 commit 與 gradle.properties 的版號
 #   releases/<tag>/               這個 tag 的 Release 紀錄（gh release list 列出這些 tag）
 #     title、notes                Release 的標題與內容
 #

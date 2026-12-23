@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# 測試用的假 Gradle wrapper（kotlin-release-automation、release-automation「Release script test isolation」）。
+# 暫存 repo 的 kotlin/gradlew 只有一行 exec gradlew "$@"，由 PATH 找到這個檔案，所以暫存 repo 不必複製它。
+# 只支援下面兩種呼叫，其他呼叫以 2 結束。
+#
+# - gradlew check :lkaikit:publishToMavenLocal -Dmaven.repo.local=<資料夾>：在那個資料夾寫出目前資料夾的
+#   gradle.properties 那一版的 POM 與簽章（真的 Gradle 有簽章金鑰時也會寫出 .asc）。
+# - gradlew :lkaikit:publishAndReleaseToMavenCentral：只記錄，不上傳。
+# 每次呼叫另外記下當時的 commit 與版號（gradlew-<n>.commit、gradlew-<n>.version），測試才看得出在哪一個 commit 執行。
+#
+# 環境變數（都只由測試設定；假指令不讀、也不記錄其他環境變數，特別是發佈的憑證）：
+#   FAKE_LOG_DIR               必要：記錄的資料夾，見 fake-common.sh
+#   FAKE_GRADLEW_CHECK_EXIT    check 那一次的退出碼，預設 0；不是 0 時不寫出檔案
+#   FAKE_GRADLEW_CHECK_HOOK    check 那一次執行的 script：模擬測試執行期間發生的事，例如 main 多了一個 commit
+#   FAKE_GRADLEW_LOCAL_VERSION check 那一次寫出的版號，預設讀 gradle.properties：模擬生效的版號和檔案不同
+#   FAKE_GRADLEW_UNSIGNED      true 時不寫出簽章
+#   FAKE_GRADLEW_UPLOAD_EXIT   上傳那一次的退出碼，預設 0
+#
+# 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
+
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=fake-common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fake-common.sh"
+fake_require_log_dir gradlew
+
+if [ ! -f gradle.properties ]; then
+  echo "測試用的 gradlew：要在 kotlin/ 執行（目前的資料夾沒有 gradle.properties）" >&2
+  exit 1
+fi
+version="$(sed -n 's/^VERSION_NAME=//p' gradle.properties)"
+
+index="$(fake_next_index gradlew)"
+fake_write_args_file "$FAKE_LOG_DIR/gradlew-$index.args" "$@"
+git rev-parse HEAD >"$FAKE_LOG_DIR/gradlew-$index.commit"
+printf '%s\n' "$version" >"$FAKE_LOG_DIR/gradlew-$index.version"
+
+case "$*" in
+  "check :lkaikit:publishToMavenLocal -Dmaven.repo.local="*)
+    fake_log_call "gradlew check"
+    if [ -n "${FAKE_GRADLEW_CHECK_HOOK:-}" ]; then
+      "$BASH" "$FAKE_GRADLEW_CHECK_HOOK" || exit 1
+    fi
+    if [ "${FAKE_GRADLEW_CHECK_EXIT:-0}" != "0" ]; then
+      echo "測試用的 gradlew：check 失敗" >&2
+      exit "$FAKE_GRADLEW_CHECK_EXIT"
+    fi
+    version="${FAKE_GRADLEW_LOCAL_VERSION:-$version}"
+    directory="${3#-Dmaven.repo.local=}/io/github/leoho0722/lkaikit/$version"
+    mkdir -p "$directory" || exit 1
+    printf '<project/>\n' >"$directory/lkaikit-$version.pom"
+    if [ "${FAKE_GRADLEW_UNSIGNED:-}" != "true" ]; then
+      printf 'signature\n' >"$directory/lkaikit-$version.pom.asc"
+    fi
+    ;;
+  ":lkaikit:publishAndReleaseToMavenCentral")
+    fake_log_call "gradlew upload"
+    if [ "${FAKE_GRADLEW_UPLOAD_EXIT:-0}" != "0" ]; then
+      echo "測試用的 gradlew：上傳失敗" >&2
+      exit "$FAKE_GRADLEW_UPLOAD_EXIT"
+    fi
+    ;;
+  *)
+    echo "測試用的 gradlew 不支援這些引數：$*" >&2
+    exit 2
+    ;;
+esac

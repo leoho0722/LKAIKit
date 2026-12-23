@@ -2,7 +2,7 @@
 
 LKAIKit 的 Kotlin Multiplatform 版：和 Swift 版相同的一組和供應商無關的對話介面，加上 Anthropic 的串流 client。程式全部寫在 common，Android、JVM 與 iOS 的行為相同。目前只有 Anthropic；OpenAI、Gemini、Codex 與 `lkai` 只在 Swift 版。
 
-Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.properties` 的 `VERSION_NAME`，發佈到 Maven Central，和 Swift 版的 `LKAIKitInfo.version` 無關。Kotlin 版的任何變更都不會觸發 Swift 版的發版。
+Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.properties` 的 `VERSION_NAME`，合併到 `main` 之後自動發佈到 Maven Central（見「發佈」），和 Swift 版的 `LKAIKitInfo.version` 無關。Kotlin 版的任何變更都不會觸發 Swift 版的發版。
 
 ## 需求
 
@@ -20,7 +20,7 @@ Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.proper
 
 ## 安裝
 
-只要 `mavenCentral()`，不需要任何憑證。座標只寫根 artifact `io.github.leoho0722:lkaikit`，Gradle 依 target 選平台的 artifact。
+只要 `mavenCentral()`，不需要任何憑證。座標只寫根 artifact `io.github.leoho0722:lkaikit`，Gradle 依 target 選平台的 artifact。以下範例的版號換成 [`CHANGELOG.md`](CHANGELOG.md) 中最新的一版。
 
 函式庫不依賴任何 Ktor engine，由 App 選擇並自己加入依賴：
 
@@ -239,8 +239,9 @@ xcrun simctl shutdown <模擬器的 UDID>
 - 測試放在 `commonTest`，以 Ktor 的 `MockEngine` 執行，不連網；測試函式以中文命名「受測對象_情境_預期結果」（例如 `stream_要求只回一個詞_以完成結束且文字不為空`），上方依 spec 加 `// spectra-scenario: <capability> / <情境>`。
 - 行為以 spec 為準：`docs/spectra/specs/` 的 `kotlin-chat-client`、`kotlin-anthropic-provider` 與 `kotlin-library`。
 - 發佈的檢查：`lkaikit/build.gradle.kts` 以 Gradle 的型別 `PublishToMavenRepository` 認上傳的 task，讓它們依賴 `checkReleaseState` 與 `check`。升級 `com.vanniktech.maven.publish`、KGP 或 Gradle 之後，對 `publishToMavenCentral` 與 `publishAndReleaseToMavenCentral` 各執行一次 `--dry-run`，確認 `checkReleaseState` 排在每個測試 task 與所有上傳之前，`publishToMavenLocal` 不含它；plugin 改成不用這個型別上傳時，改寫 build script 的那一段。
+- **升級建置時執行的第三方程式要特別審查**：`gradle/libs.versions.toml` 裡的 Gradle plugin（`com.vanniktech.maven.publish`、KGP、AGP）與 Gradle wrapper。發佈時它們在有簽章金鑰、Central token 與可以寫入 repo 的 `GITHUB_TOKEN` 的 job 中執行，而合併之後不再有人確認。合併之前看過新版本的來源與變更說明；Gradle wrapper 另外由 `setup-gradle` 驗證 checksum。
 - **和 Swift 版同步**：Kotlin 版是 Swift 版的移植，兩版各以自己的 spec 為準，一邊改了另一邊不會自動跟著改。
-  - 移植基準：0.1.0 移植自 Swift 版 `0.3.1`（tag `0.3.1`，commit `0ac2374`）的 `LKAICore` 共同流程與 `LKAIAnthropic`。每次發佈的第 1 步對帳後更新這一行，寫明對應到 Swift 版的哪一版。
+  - 移植基準：0.1.0 移植自 Swift 版 `0.3.1`（tag `0.3.1`，commit `0ac2374`）的 `LKAICore` 共同流程與 `LKAIAnthropic`。移植 Swift 版變更的 PR，依「發佈」的「合併之前」對帳後更新這一行，寫明對應到 Swift 版的哪一版。
   - Swift 版改了共同流程或 Anthropic 的行為（spec 或 `Sources/LKAICore`、`Sources/LKAIAnthropic` 的程式）時，檢查 Kotlin 版要不要跟；反過來，Kotlin 版改了行為或查到 Anthropic API 的新事實時，檢查 Swift 版與 `docs/adding-a-provider.md` 第 4 章 Anthropic 那一欄。決定不跟時在 proposal 寫明，兩版刻意不同的地方記在上面「和 Swift 版刻意不同的地方」。
   - 和 Swift 版各有一份、要一起改的內容：effort 的可用值（`LKAIEffort.kt` 的 KDoc 與「使用方式」的 effort 那一條，對應 `docs/adding-a-provider.md` 列出的 Swift 版位置）。
 
@@ -256,59 +257,139 @@ xcrun simctl shutdown <模擬器的 UDID>
 | 共同流程的測試都透過 `LKAnthropicClient` 執行；Swift 版用 `LKAICoreTests` 自己的替身 | 新增第二家供應商 | 共同流程的測試改用假的供應商，並以 `grep` 檢查套件的依賴方向（見「開發規範」） |
 | 實際 API 測試的金鑰名稱寫死在兩處：`lkaikit/build.gradle.kts` 判斷要不要讓測試 task 每次都執行的兩個名稱，與三個平台的 `LKAILiveTestSupport` | 新增第二家供應商 | 改成比對樣式（名稱含 `LKAI_` 且以 `_API_KEY` 結尾），新的金鑰設定時測試 task 也每次都執行 |
 | 兩版同步的義務寫在四處：`AGENTS.md`、`docs/adding-a-provider.md` 第 1 章、`docs/spectra/config.yaml` 的 context 與本檔的「開發規範」，觸發條件只列出共同流程與 Anthropic | Kotlin 版新增第二家供應商 | 四處的觸發條件都加上那一家，或改成都指向本檔的一份清單 |
-| `HttpClientEngine` 在公開的建構子上 | Ktor 4.0 | 升 Ktor 的 major 版是破壞性發佈，依「每次發佈」第 1 步升版號 |
+| `HttpClientEngine` 在公開的建構子上 | Ktor 4.0 | 升 Ktor 的 major 版是破壞性發佈，要升 MINOR（見「自動發佈怎麼運作」的升級等級） |
 | `kotlin-anthropic-provider` spec 規定每次收集建立並關閉自己的 `HttpClient`，是實作方式；App 看得到的約定其實是 engine 不被關閉、App 在 engine 以外的設定不影響請求 | 量測後想重用 client | 先改 spec，再改實作 |
 
-## 發佈（owner）
+## 發佈
 
-發佈與推送 tag 都由 owner 在自己的 Mac 上進行（iOS 的 klib 只能在 macOS 編譯），每次都要 owner 明確同意。憑證與簽章金鑰只放在 repo 以外的地方，repo 與 CI 都沒有。同一個版號在 Maven Central 只能發佈一次，不能覆蓋。
+合併到 `main` 之後，`.github/workflows/kotlin-release.yml` 自動把新版本發佈到 Maven Central，不需要核准：**合併改到「會發版的檔案」的 PR，就是同意發佈**。Maven Central 上的版本不能覆蓋也不能刪除，發錯時只能再發一版。行為以 `docs/spectra/specs/kotlin-release-automation/spec.md` 為準。Swift 版的發版是另一個流程（`docs/releasing.md`），兩版的版號、tag 與 Release 互不影響。
 
-### 一次性準備
+### 自動發佈怎麼運作
 
-1. 以 GitHub 帳號登入 [Central Portal](https://central.sonatype.com/)，`io.github.leoho0722` 命名空間會自動驗證。
-2. 在 Central Portal 產生 user token（不是登入的帳號密碼），寫進 `~/.gradle/gradle.properties`：
+- **會發版的檔案**：決定函式庫內容的檔案，清單是 `kotlin-release.yml` 的 `paths`：`lkaikit/src/` 的每個 `*Main` 資料夾、三個 Gradle script（`lkaikit/build.gradle.kts`、`build.gradle.kts`、`settings.gradle.kts`）、`gradle.properties` 與 `gradle/libs.versions.toml`。測試、README、CHANGELOG 與 Gradle wrapper 不在內，只改它們的合併不發佈。新增 `*Main` 資料夾時，`kotlin-release.yml`、`kotlin-release.sh` 與 `make-prompt.sh` 的三份清單要一起加，漏了時 `test-kotlin-release.sh` 會失敗。
+- **版號**：`gradle.properties` 的 `VERSION_NAME` 加上 `kmp-<版號>` tag 與 GitHub Release，決定這次做什麼（job summary 的「計畫」）：
 
-   ```properties
-   mavenCentralUsername=<user token 的 username>
-   mavenCentralPassword=<user token 的 password>
+  | 目前版號的 tag 與 Release | 計畫 | 做什麼 |
+  | --- | --- | --- |
+  | 沒有 tag | `release-as-is` | 照原樣發佈目前的版號，不問 AI |
+  | 有 tag，沒有 Release | `resume` | 上次沒有發佈完，從 tag 的 commit 接續 |
+  | 都有，之後有會發版的檔案的變更 | `version-bump` | AI 判斷升級等級並撰寫 Release Notes，升版後發佈 |
+  | 都有，之後沒有那種變更 | `nothing-to-release` | 不發佈，以成功結束 |
+
+- **升級等級**：0.x 期間以下情況升 MINOR，其他升 PATCH。同樣的規則也寫在給 AI 的 `.github/scripts/release/prompts/kotlin-bump-level.md`，兩處要一起改。
+  - 破壞公開 API，包括 `LKAIFinishReason`、`LKAIEffort` 新增值。
+  - 提高取用端的最低需求：Kotlin 版本（klib 不向前相容，取用端要跟著升）、Ktor 的 major 版（`HttpClientEngine` 在公開的建構子上）、JVM 版本、`minSdk`，或移除 target。
+- **順序**：`prepare` job 決定版號與 Release Notes；`publish` job 執行全部測試並試簽章 → 推送 `chore(kotlin): 版本號更新為 <版號>` commit（只有升版才有）與 `kmp-<版號>` tag → 上傳並等 Maven Central 回報已發佈 → 建立 GitHub Release（不標成 Latest，repo 的 Latest 是 Swift 版的）。升版時 Release Notes 同時加進 `CHANGELOG.md`。
+- **AI 的供應商**：和 Swift 版共用同一組 repository 變數與 secret，設定與 fallback 的規則見 `docs/releasing.md` 3.5。
+
+### 合併之前
+
+1. **確認會不會發佈**，並在請 owner 同意合併時寫明：這次合併會不會發佈 Kotlin 版、大概是哪個版號，以及發佈之後不能撤回。PR 改到的會發版的檔案：
+
+   ```bash
+   git fetch origin
+   git diff --name-only origin/main...HEAD -- ':(glob)kotlin/lkaikit/src/*Main/**' kotlin/lkaikit/build.gradle.kts \
+     kotlin/build.gradle.kts kotlin/settings.gradle.kts kotlin/gradle.properties kotlin/gradle/libs.versions.toml
    ```
 
-3. 建立 GPG 金鑰（`gpg --full-generate-key`），把公鑰上傳到 Central 支援的 keyserver（`keyserver.ubuntu.com`、`keys.openpgp.org` 或 `pgp.mit.edu`）：
+2. **想先看版號與 Release Notes 時，在本機試跑**：在 repo 的根目錄執行，只讀已經 commit 的內容，不改任何東西。計畫是 `version-bump` 時會呼叫 AI、產生費用；合併時 AI 會重新回答，結果可能不同。`gh` 的登入、金鑰的環境變數與指定模型的方式和 Swift 版相同，見 `docs/releasing.md` 3.4。
+
+   ```bash
+   git fetch --tags origin
+   swift build -c release --product lkai
+   PATH="$(swift build -c release --product lkai --show-bin-path):$PATH" bash .github/scripts/release/kotlin-release.sh prepare
+   ```
+
+   合併之後要試跑時改用 `gh workflow run kotlin-release.yml -f dry_run=true`，它看的是 `main`。
+
+3. **和 Swift 版對帳**：PR 移植了 Swift 版的變更時，列出移植基準之後 Swift 版共同流程與 Anthropic 的變更，逐一確認 Kotlin 版已經跟上，或決定不跟（記在 change 的 proposal），再更新「開發規範」的移植基準。
+
+   ```bash
+   git log --oneline <移植基準的 tag>..origin/main -- Sources/LKAICore Sources/LKAIAnthropic docs/spectra/specs/chat-client docs/spectra/specs/anthropic-provider
+   ```
+
+### 指定版號
+
+要自己決定版號或 Release Notes 時（例如 AI 可能判斷錯等級、要發 1.0，或要寫升級說明），在同一個 PR：
+
+- 把 `gradle.properties` 的 `VERSION_NAME` 改成新版號（`MAJOR.MINOR.PATCH`，沒有 `v` 前綴，要比現有的 `kmp-` tag 都大）。
+- 在 `CHANGELOG.md` 最上面的版號之前加 `## <版號>` 的條目，它就是 GitHub Release 的內容。條目裡的標題用 `### `，不能有以 `## ` 開頭的行。
+
+合併後計畫是 `release-as-is`，照原樣發佈，不問 AI。沒有寫條目時 `prepare` 失敗，什麼都不會發佈。
+
+### 失敗時怎麼接續
+
+看 job summary 的「失敗的步驟」與 log 的 `::error::`。修正原因之後**重新開始一次執行**：`gh workflow run kotlin-release.yml`。不要用「Re-run failed jobs」，它會沿用舊的計畫；tag 已經推送時會直接失敗。
+
+| 失敗的時間 | 留下的狀態 | 重新執行時 |
+| --- | --- | --- |
+| `prepare` 的任何一步 | 沒有改變 | 重新判斷計畫 |
+| `publish` 的「推送」與之前：缺少憑證、內容過期、版號已經在 Maven Central 上、測試或簽章失敗、推送被拒絕 | 沒有改變 | 重新判斷計畫。內容過期時，造成過期的那次合併自己會觸發一次執行，不必手動重跑 |
+| 上傳到 Maven Central | 有版號 commit 與 tag，沒有 Release | `resume`：從 tag 的 commit 上傳，再建立 Release |
+| 建立 Release | 已經發佈，只缺 Release | `resume`：略過上傳，只建立 Release |
+| 開始下一次執行 | 接續的那一版已經完成，之後的變更還沒發佈 | `version-bump` |
+
+- `main` 在測試期間有新的 commit 時（例如 Swift 版的版號 commit），`publish` 會自己重試，最多推送三次。反過來，Kotlin 版的推送也可能讓正在執行的 Swift 發版被拒絕，處理方式見 `docs/releasing.md` 4.1。
+- 上傳成功、但等不到 Maven Central 回報已發佈時：先到 Central Portal 的 Deployments 看結果。已經發佈、但 `repo1.maven.org` 還查不到時，等查得到之後再重新執行；太早執行會再上傳一次，被 Central 以版本已經存在拒絕。
+- **tag 曾經刪除重打**、上傳又因為版本已經存在而失敗時，不要重新執行：Maven Central 上是修正前的內容，重新執行卻會把新的 tag 當成已經發佈。刪除那個 tag，依「指定版號」改用更大的版號。
+- 這個版號一直發不出去、內容要改時：先到 Central Portal 的 Deployments 確認這個版號沒有發佈、也沒有還在發佈中的 deployment（只看 `repo1.maven.org` 不夠，剛發佈的版本要等一段時間才查得到），刪除 `kmp-<版號>` tag（`git push origin :refs/tags/kmp-<版號>`，本機也有時加上 `git tag -d kmp-<版號>`），以 PR 修正。下一次執行照原樣發佈同一個版號。
+- 訊息是「Maven Central 已經有 <版號>，但 remote 沒有 tag」時：那個版號已經發佈過，內容不能換。依「指定版號」改用更大的版號，並在 CHANGELOG 說明。
+- 報告的備註寫著上一版沒有 Release 時：上一版還沒發佈完成，就先合併了自己指定的新版號，之後的自動執行不會再處理上一版。決定放棄那一版時不用做任何事。要補發時先到 Central Portal 確認它有沒有發佈：還沒有時，取出它的 tag（`git fetch --tags origin`，再 `git checkout kmp-<上一版>`），依「手動發佈」的第 3、4 步上傳並建立 Release；已經有時只做第 4 步。
+- 已經發佈、只有說明寫錯時：修改 GitHub Release 與 `CHANGELOG.md`，不會再發佈一次。
+- 要停用時：`gh workflow disable kotlin-release.yml`，恢復時把 `disable` 換成 `enable`，再手動執行一次。
+
+### 一次性準備（owner）
+
+1. 以 GitHub 帳號登入 [Central Portal](https://central.sonatype.com/)，`io.github.leoho0722` 命名空間會自動驗證，再產生 user token（不是登入的帳號密碼）。
+2. 建立 GPG 金鑰（`gpg --full-generate-key`），把公鑰上傳到 Central 支援的 keyserver（`keyserver.ubuntu.com`、`keys.openpgp.org` 或 `pgp.mit.edu`）：
 
    ```bash
    gpg --keyserver keyserver.ubuntu.com --send-keys <金鑰 ID>
    ```
 
-### 每次發佈
+3. 在 GitHub 的 Settings → Environments 建立 `maven-central`：Deployment branches 只允許 `main`，不設定 required reviewers（設定了就會停下來等核准）。
+4. 在這個 environment 設定四個 secret，**不要**放在 repository secrets：environment 的 secret 只有 `main` 的執行讀得到，repository secrets 任何分支上的 workflow 都讀得到。每個指令執行後再貼上值，值不會留在 shell 的歷史紀錄：
 
-1. 開一個 PR 合併到 `main`，內容有三件事：
-   - 在 `kotlin/gradle.properties` 改 `VERSION_NAME`（格式 `MAJOR.MINOR.PATCH`，沒有 `v` 前綴）。0.x 期間以下情況升 MINOR，其他升 PATCH：
-     - 破壞公開 API，包括 `LKAIFinishReason`、`LKAIEffort` 新增值。
-     - 提高取用端的最低需求：Kotlin 版本（klib 不向前相容，取用端要跟著升）、Ktor 的 major 版（`HttpClientEngine` 在公開的建構子上）、JVM 版本、`minSdk`，或移除 target。
-   - 在 `kotlin/CHANGELOG.md` 加這一版的條目，破壞性的變更與提高最低需求的地方標明。
-   - 和 Swift 版對帳：列出移植基準之後 Swift 版共同流程與 Anthropic 的變更，逐一確認 Kotlin 版已經跟上，或決定不跟（記在 change 的 proposal），再更新「開發規範」的移植基準。
+   ```bash
+   gh secret set MAVEN_CENTRAL_USERNAME --env maven-central           # user token 的 username
+   gh secret set MAVEN_CENTRAL_PASSWORD --env maven-central           # user token 的 password
+   gpg --armor --export-secret-keys <金鑰 ID> | gh secret set SIGNING_IN_MEMORY_KEY --env maven-central
+   gh secret set SIGNING_IN_MEMORY_KEY_PASSWORD --env maven-central   # GPG 金鑰的密碼
+   ```
 
-     ```bash
-     git log --oneline <移植基準的 tag>..origin/main -- Sources/LKAICore Sources/LKAIAnthropic docs/spectra/specs/chat-client docs/spectra/specs/anthropic-provider
-     ```
+更換 token 或金鑰時重做對應的步驟。確認設定：`gh secret list --env maven-central` 列出四個名稱，`gh secret list` 沒有它們。
 
-2. 取得 `main` 最新的 commit（`git checkout main && git pull`）。
-3. 發佈。發佈到 Central 的 task 會先執行 `checkReleaseState`（在任何測試之前），再執行 `check`：工作目錄有修改或沒有追蹤的檔案、HEAD 不是 origin 上 `main` 最新的 commit（以 `git ls-remote` 直接問 origin）、`VERSION_NAME` 不是 `MAJOR.MINOR.PATCH`、生效的 `VERSION_NAME` 和 `gradle.properties` 的不同（例如加了 `-PVERSION_NAME`）、`kmp-<版號>` tag 已經存在（本機或 origin），或任何測試失敗時，在上傳之前失敗。簽章金鑰在發佈的那一次以環境變數傳入，不寫進檔案：`signingInMemoryKey` 是 `gpg --export-secret-keys --armor` 的整段輸出（從 `-----BEGIN PGP PRIVATE KEY BLOCK-----` 到 `-----END PGP PRIVATE KEY BLOCK-----`），匯出時 gpg 會詢問金鑰的密碼。
+### 手動發佈（備案）
+
+GitHub Actions 不能用時，owner 可以在自己的 Mac 上發佈。順序和自動發佈相同，先推送 tag 再上傳：
+
+1. 以 PR 依「指定版號」改好版號與 CHANGELOG 並合併。`kotlin-release.yml` 還啟用時，合併就會自動發佈，所以要先停用它。
+2. 到 Central Portal 的 Deployments 確認這個版號沒有發佈過，也沒有還在發佈中的 deployment。接著取得 `main` 最新的 commit，在上面打 tag 並推送：
+
+   ```bash
+   git checkout main && git pull
+   git tag kmp-<版號>
+   git push origin kmp-<版號>
+   ```
+
+3. 在 `kotlin/` 發佈。user token 寫在 `~/.gradle/gradle.properties` 的 `mavenCentralUsername` 與 `mavenCentralPassword`；簽章金鑰只在這一次以環境變數傳入，不寫進檔案：
 
    ```bash
    read -rs SIGNING_PASSWORD   # 輸入 GPG 金鑰的密碼，不顯示在畫面上
    ORG_GRADLE_PROJECT_signingInMemoryKey="$(gpg --export-secret-keys --armor <金鑰 ID>)" \
    ORG_GRADLE_PROJECT_signingInMemoryKeyPassword="$SIGNING_PASSWORD" \
-     ./gradlew :lkaikit:publishToMavenCentral
+     ./gradlew :lkaikit:publishAndReleaseToMavenCentral
    unset SIGNING_PASSWORD
    ```
 
-   `publishToMavenCentral` 只上傳，之後到 Central Portal 的 Deployments 確認內容再按 Publish；改用 `publishAndReleaseToMavenCentral` 時上傳後自動發佈。發佈到 Central 的 task 沒有簽章金鑰時會失敗，不會上傳沒有簽章的檔案；`publishToMavenLocal` 沒有金鑰時略過簽章。
-4. 確認 Maven Central 上下載得到之後，在同一個 commit 打 `kmp-<版號>` tag 並推送：
+   改用 `publishToMavenCentral` 時只上傳，之後到 Central Portal 的 Deployments 確認內容再按 Publish。
 
-   ```bash
-   git tag kmp-0.1.0
-   git push origin kmp-0.1.0
-   ```
+4. 確認 Maven Central 上下載得到之後，以 CHANGELOG 的條目建立 Release：`gh release create kmp-<版號> --verify-tag --latest=false --title kmp-<版號> --notes-file <檔案>`。沒有 Release 時，下一次自動執行會以為還沒有發佈完，計畫是 `resume`。
 
-   `kmp-` 開頭的 tag 不是 Swift 版的版本 tag，SwiftPM 與 Swift 版的發版流程都不會讀它。`git show kmp-<版號>:kotlin/gradle.properties` 的 `VERSION_NAME` 要等於 tag 的版號。
+發佈到 Central 的 task 都先執行 `checkReleaseState`（在任何測試之前），再執行 `check`，以下任何一種情況都在上傳之前失敗：
+
+- 工作目錄有修改或沒有追蹤的檔案。
+- `HEAD` 不在 origin 的 `main` 的歷史中。
+- `VERSION_NAME` 不是 `MAJOR.MINOR.PATCH`，或生效的值和 `gradle.properties` 的不同（例如加了 `-PVERSION_NAME`）。
+- origin 上沒有 `kmp-<版號>` tag，或它不是指向 `HEAD`。
+- 任何測試失敗，或沒有簽章金鑰（`publishToMavenLocal` 沒有金鑰時略過簽章）。
