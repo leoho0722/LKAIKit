@@ -128,7 +128,7 @@ mavenPublishing {
 
     pom {
         name.set("LKAIKit")
-        description.set("Kotlin Multiplatform edition of LKAIKit: a provider-neutral chat client with an Anthropic streaming client.")
+        description.set("Kotlin Multiplatform edition of LKAIKit: a provider-neutral chat client with streaming clients for Anthropic, OpenAI and Google Gemini.")
         url.set("https://github.com/leoho0722/LKAIKit")
         licenses {
             license {
