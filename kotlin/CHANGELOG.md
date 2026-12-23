@@ -9,7 +9,7 @@
 - 服務在錯誤訊息中回顯 API 金鑰時，錯誤文字中的金鑰會換成 `[REDACTED]`，避免 App 把錯誤寫進 log 時洩漏金鑰。受影響的欄位包括 `LKAIException.InvalidRequest` 的 `developerMessage`、`LKAIException.Refused` 的 `detail` 與 `LKAIException.InvalidResponse` 的 `reason`。回答的文字不受影響，金鑰是空字串或只有空白時也不會改動錯誤文字。
 - Gemini 以 Google 通用格式回應 HTTP 錯誤（例如 400），且不是金鑰無效時，`LKAIException.InvalidRequest` 的 `developerMessage` 現在會帶入服務回應的 `error.message`，不再遺失錯誤說明。
 - OpenAI 串流中的 `error` 事件或 `response.failed` 沒有錯誤代碼、但類型是 `invalid_request_error` 時，現在會拋出 `LKAIException.InvalidRequest` 並帶有服務的錯誤訊息，不再被當成可重試的服務錯誤。
-- `response.failed` 的 `response.error` 中，未列在文件裡的 `type` 欄位若不是字串，現在會視為沒有這個欄位，不會被當成格式錯誤。
+- OpenAI 的 `response.failed` 沒有錯誤代碼、但類型是 `insufficient_quota` 時，現在會拋出 `LKAIException.QuotaExceeded`，不再被當成可重試的服務錯誤。
 
 ### 其他
 

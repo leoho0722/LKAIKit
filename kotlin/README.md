@@ -36,7 +36,7 @@ KMP 模組：
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("io.github.leoho0722:lkaikit:0.1.1")
+            implementation("io.github.leoho0722:lkaikit:0.1.2")
         }
         androidMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.6.3")
@@ -52,7 +52,7 @@ kotlin {
 
 ```kotlin
 dependencies {
-    implementation("io.github.leoho0722:lkaikit:0.1.1")
+    implementation("io.github.leoho0722:lkaikit:0.1.2")
     implementation("io.ktor:ktor-client-okhttp:3.6.3")
 }
 ```
