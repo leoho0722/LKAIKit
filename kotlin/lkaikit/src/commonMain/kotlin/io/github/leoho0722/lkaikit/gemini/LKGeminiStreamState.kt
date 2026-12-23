@@ -38,6 +38,7 @@ internal class LKGeminiStreamState : LKAIServerSentEventMapping {
                 )
                 listOf(LKAIChatStreamEvent.Finished(completion))
             }
+            is LKGeminiStreamEvent.Failed -> throw streamEvent.error.streamException()
             LKGeminiStreamEvent.Ignored -> emptyList()
         }
 

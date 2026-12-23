@@ -35,6 +35,9 @@ internal sealed class LKGeminiStreamEvent {
      */
     class Completed(val status: String?, val model: String?, val usage: LKAIUsage?) : LKGeminiStreamEvent()
 
+    /** `error` 事件，或狀態是 `failed` 的 `interaction.completed`：服務在串流中回報的錯誤。 */
+    class Failed(val error: LKGeminiErrorBody) : LKGeminiStreamEvent()
+
     /** 不交出任何對話事件的事件，例如生命週期、`step.stop` 與不認得的類型。 */
     data object Ignored : LKGeminiStreamEvent()
 
@@ -57,6 +60,7 @@ internal sealed class LKGeminiStreamEvent {
             "step.start" -> decodeStepStart(index = event.requiredInt("index"), step = event.requiredObject("step"))
             "step.delta" -> StepDelta(index = event.requiredInt("index"), text = decodeText(event.requiredObject("delta")))
             "interaction.completed" -> decodeInteraction(event.requiredObject("interaction"))
+            "error" -> Failed(error = LKGeminiErrorBody.decode(event.requiredObject("error")))
             else -> Ignored
         }
 
@@ -75,6 +79,7 @@ internal sealed class LKGeminiStreamEvent {
             when (val status = interaction.optionalString("status")) {
                 "completed", "incomplete" ->
                     Completed(status = status, model = interaction.optionalString("model"), usage = decodeUsage(interaction))
+                "failed" -> Failed(error = LKGeminiErrorBody.decode(interaction.optionalObjectList("errors")?.firstOrNull()))
                 else -> Completed(status = status, model = null, usage = null)
             }
 

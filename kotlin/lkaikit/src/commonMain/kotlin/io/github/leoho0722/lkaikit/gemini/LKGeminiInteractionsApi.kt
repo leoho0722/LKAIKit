@@ -41,7 +41,11 @@ internal class LKGeminiInteractionsApi(
         builder.setBody(TextContent(text = body.toString(), contentType = ContentType.Application.Json))
     }
 
-    override fun httpError(statusCode: Int, headers: Headers, body: String): LKAIException? = null
+    /** 先試 Interactions 格式，不是的話再試 Google 通用格式。 */
+    override fun httpError(statusCode: Int, headers: Headers, body: String): LKAIException? {
+        val interactionsBody = LKGeminiErrorBody.parse(body) ?: return LKGeminiGoogleErrorBody.parse(body)?.httpException()
+        return interactionsBody.httpException(statusCode)
+    }
 
     override fun makeEventMapper(): LKAIServerSentEventMapping = LKGeminiStreamState()
 
