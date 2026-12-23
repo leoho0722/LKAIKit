@@ -34,7 +34,7 @@ Kotlin 版 LKAIKit（`io.github.leoho0722:lkaikit` 0.1.0）只有 Anthropic，An
 
 - `kotlin-chat-client`: 新增「Kotlin HTTP exchange」與「Kotlin event stream decoding」（從 `kotlin-anthropic-provider` 移來，行為不變）；以 Anthropic 為前提的情境改成適用於任何 client
 - `kotlin-anthropic-provider`: 移走上面兩項共用規則，改成引用；串流錯誤的範例補上「不認得的類型」與「沒有類型」兩列
-- `kotlin-library`: 公開套件加上 `openai` 與 `gemini`，寫明套件的依賴方向；實際 API 測試的金鑰涵蓋三家供應商；寫明只有單一平台才有的行為由那個平台的測試驗證（現況就是如此，例如 `UnresolvedAddressException`）
+- `kotlin-library`: 公開套件加上 `openai` 與 `gemini`，寫明套件的依賴方向；實際 API 測試的金鑰涵蓋三家供應商；寫明不是每個平台都有的行為由有它的平台的測試驗證（現況就是如此，例如 JVM 與 Android 的 `UnresolvedAddressException`）
 
 ## Impact
 

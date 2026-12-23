@@ -74,7 +74,7 @@ dependencies {
 
   - Darwin：Ktor 只在安裝 `HttpTimeout` 時改 `NSURLRequest` 的逾時，所以是 Apple 的預設：兩次收到資料之間超過 60 秒才逾時。
 - **log 與重送**：engine 層的設定一樣作用在這個函式庫的請求。例如 OkHttp 的 `HttpLoggingInterceptor` 在 `HEADERS` 以上的等級會印出帶金鑰的標頭（Anthropic 的 `x-api-key`、OpenAI 的 `Authorization`、Gemini 的 `x-goog-api-key`），`BODY` 還會印出對話內容；自己加的重送 interceptor 會讓同一個請求送出不只一次，每次都計費。
-- **轉址**：不要在 OkHttp engine 的 `config {}` 打開轉址（`followRedirects(true)`）：三家的端點都不轉址，函式庫在 Ktor 這一層關閉轉址，收到 3xx 時以 `LKAIException.InvalidResponse` 失敗；engine 自己跟隨轉址時，帶金鑰的標頭可能被送到新的位置。
+- **轉址**：不要在 OkHttp engine 的 `config {}` 打開轉址（`followRedirects(true)`）：函式庫在 Ktor 這一層關閉轉址，收到 3xx 時以 `LKAIException.InvalidResponse` 失敗；engine 自己跟隨轉址時，帶金鑰的標頭可能被送到新的位置。
 - **驗證過的 engine**：連線失敗的分類依 OkHttp、Darwin 與 CIO 會丟出的例外（`kotlinx.io.IOException`，以及 CIO 查不到主機時的 `UnresolvedAddressException`）；以真的網路跑過的只有 OkHttp（JVM、Android host）與 Darwin（iOS 模擬器）。其他 engine 的連線錯誤不是這幾種時，會變成不可重試的 `InvalidResponse`。
 
 ## 使用方式
