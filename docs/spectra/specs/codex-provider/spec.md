@@ -256,7 +256,7 @@ tests:
 ---
 ### Requirement: Codex error mapping
 
-`LKOpenAICodexClient` SHALL classify an HTTP response whose status code is outside 200-299 by applying the first rule that matches: when the body is decodable as the openai-provider capability's "Error mapping" requirement defines and its `error.type` is `usage_limit_reached` or `usage_not_included`, the error SHALL be quota exceeded; when the body is decodable in that way and the openai-provider HTTP rules produce an error, the error SHALL be that error; when the body is a JSON object whose `detail` is a string, or a non-empty list of objects that each have a string `msg`, and the default HTTP status classification of the chat-client capability reports the status code as invalid request, the error SHALL be invalid request carrying the detail text. For a string, the detail text SHALL be the string. For a list, each item SHALL be written as its `loc` elements (strings or integers) joined with `.`, followed by `: ` and its `msg`, or as its `msg` alone when `loc` is missing or empty, and the items SHALL be joined with `; `; the other fields of an item, such as `input`, SHALL NOT appear in the error. Every other response SHALL fall back to the default HTTP status classification of the chat-client capability. An `error` event, and the `response.error` of a `response.failed` event, whose `code` is `usage_not_included` SHALL be quota exceeded. Every other `error` event and `response.failed` event SHALL be classified exactly as the openai-provider capability's "Error mapping" requirement defines for streams.
+`LKOpenAICodexClient` SHALL classify an HTTP response whose status code is outside 200-299 by applying the first rule that matches: when the body is decodable as the openai-provider capability's "Error mapping" requirement defines and its `error.type` is `usage_limit_reached` or `usage_not_included`, the error SHALL be quota exceeded; when the body is decodable in that way and the openai-provider HTTP rules produce an error, the error SHALL be that error; when the body is a JSON object whose `detail` is a string, or a non-empty list of objects that each have a string `msg`, and the default HTTP status classification of the chat-client capability reports the status code as invalid request, the error SHALL be invalid request carrying the detail text. For a string, the detail text SHALL be the string. For a list, each item SHALL be written as its `loc` elements (strings or integers) joined with `.`, followed by `: ` and its `msg`, or as its `msg` alone when `loc` is missing or empty, and the items SHALL be joined with `; `; the other fields of an item, such as `input`, SHALL NOT appear in the error. Every other response SHALL fall back to the default HTTP status classification of the chat-client capability. An `error` event, and the `response.error` of a `response.failed` event, whose `code` is `usage_not_included` SHALL be quota exceeded; the `code` of an `error` event is read from either format that the openai-provider capability's "Error mapping" requirement defines. Every other `error` event and `response.failed` event SHALL be classified exactly as the openai-provider capability's "Error mapping" requirement defines for streams.
 
 #### Scenario: Classify HTTP error responses
 
@@ -298,34 +298,57 @@ tests:
 | `error` | `code` `rate_limit_exceeded`, `message` "Rate limit reached." | rate limited, no retry delay |
 | `error` | `code` `usage_not_included`, `message` "Your plan does not include Codex." | quota exceeded |
 | `response.failed` | `response.error` `{"code":"usage_not_included","message":"Your plan does not include Codex."}` | quota exceeded |
+| `error` | nested `error` object `{"type":"invalid_request_error","code":"usage_not_included","message":"Your plan does not include Codex."}` | quota exceeded |
+| `error` | nested `error` object `{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"You have no credits remaining."}` | quota exceeded |
+| `response.failed` | `response.error` `{"code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}` | invalid request, message "Your input exceeds the context window of this model." |
 | `error` | `code` `usage_limit_reached`, `message` "The usage limit has been reached" | invalid response whose description contains "usage_limit_reached" and "The usage limit has been reached" |
 | `response.failed` | `response.error` `{"code":"server_error","message":"The model failed to generate a response."}` | service unavailable, status 500, no retry delay |
 
 
 <!-- @trace
-source: fix-codex-review-findings
-updated: 2026-12-05
+source: fix-provider-error-details
+updated: 2026-12-23
 code:
-  - Sources/LKAIKitCLI/LKAICLIText.swift
-  - Sources/LKAIKitCLI/LKAIChatInput.swift
-  - Sources/LKAIKitCLI/LKAIChatInputError.swift
-  - Sources/LKAIKitCLI/LKAIChatProvider.swift
-  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - AGENTS.md
+  - Sources/LKAIAnthropic/LKAnthropicClient.swift
+  - Sources/LKAICore/Chat/LKAIError.swift
+  - Sources/LKAICore/Chat/LKAIServerSentEventChatStreaming.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIGemini/LKGeminiClient.swift
+  - Sources/LKAIGemini/LKGeminiGoogleErrorBody.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
+  - Sources/LKAIOpenAI/LKOpenAIClient.swift
   - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
-  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
-  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIServerSentEventChatStreamingTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIAPIKeyTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
   - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
   - docs/adding-a-provider.md
+  - kotlin/README.md
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiGoogleErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiInteractionsApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIResponsesApi.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIFakeChatClient.kt
+tests:
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAICredentialRedactionTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientErrorTest.kt
 -->
 
 ---
 ### Requirement: Access token secrecy
 
-`LKOpenAICodexClient` SHALL NOT include its access token or the account ID read from it in the text produced by `String(describing:)`, `String(reflecting:)`, or `dump(_:)` for the client, nor in the description of the error it reports for an HTTP 401 response, whose body text it does not keep. Its `String(describing:)` and `String(reflecting:)` text SHALL be `LKOpenAICodexClient()`, and its `Mirror` SHALL have no children.
+`LKOpenAICodexClient` SHALL NOT include its access token or the account ID read from it in the text produced by `String(describing:)`, `String(reflecting:)`, or `dump(_:)` for the client, SHALL NOT include its access token in the description of any error it reports, and SHALL NOT include the account ID in the description of the error it reports for an HTTP 401 response, whose body text it does not keep. Its `String(describing:)` and `String(reflecting:)` text SHALL be `LKOpenAICodexClient()`, and its `Mirror` SHALL have no children.
 
 #### Scenario: Describe a configured client
 
@@ -337,54 +360,43 @@ code:
 
 
 <!-- @trace
-source: add-codex-provider
-updated: 2026-12-05
+source: fix-provider-error-details
+updated: 2026-12-23
 code:
-  - .github/workflows/ci.yml
   - AGENTS.md
-  - README.md
+  - Sources/LKAIAnthropic/LKAnthropicClient.swift
   - Sources/LKAICore/Chat/LKAIError.swift
+  - Sources/LKAICore/Chat/LKAIServerSentEventChatStreaming.swift
   - Sources/LKAICore/Networking/LKAIAPIKey.swift
   - Sources/LKAIGemini/LKGeminiClient.swift
-  - Sources/LKAIGemini/LKGeminiErrorBody.swift
-  - Sources/LKAIKitCLI/LKAICLIText.swift
-  - Sources/LKAIKitCLI/LKAIChatInput.swift
-  - Sources/LKAIKitCLI/LKAIChatInputError.swift
-  - Sources/LKAIKitCLI/LKAIChatProvider.swift
-  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIGemini/LKGeminiGoogleErrorBody.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
   - Sources/LKAIOpenAI/LKOpenAIClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift
   - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
   - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
-  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
-  - Tests/LKAIGeminiTests/LKGeminiClientTestSupport.swift
-  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
-  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
-  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
-  - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientTestSupport.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexAccessTokenTests.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIServerSentEventChatStreamingTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIAPIKeyTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
   - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientStreamTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTestSupport.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
-  - Tests/LKAITestSupportTests/LKAIMockHTTPClientTests.swift
   - docs/adding-a-provider.md
-  - docs/releasing.md
+  - kotlin/README.md
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiGoogleErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiInteractionsApi.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIResponsesApi.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIFakeChatClient.kt
 tests:
-  - .github/scripts/release/tests/run-tests.sh
-  - .github/scripts/release/tests/test-run-tests.sh
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAICredentialRedactionTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientErrorTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientErrorTest.kt
 -->
 
 ---

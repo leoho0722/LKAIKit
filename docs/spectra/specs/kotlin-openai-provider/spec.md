@@ -652,7 +652,7 @@ For a response whose status code is outside 200 to 299, `LKOpenAIClient` SHALL c
 4. A status code that the default HTTP status classification reports as `InvalidRequest` is `InvalidRequest` whose `developerMessage` is `error.message`.
 5. Every other response follows the default HTTP status classification.
 
-The data of an `error` event has one of two formats: an `error` object that holds `type`, `code` and `message`, or, when `error` is `null` or omitted, `code` and `message` at the top level. The API reference documents only the second format, but the API also sends the first. When `error` is an object, the client SHALL NOT read `code` and `message` at the top level. The error of an `error` event and the `response.error` of a `response.failed` event SHALL be classified by `code` as listed, with no retry delay, except that an `error` object of an `error` event whose `type` is `insufficient_quota` and whose `code` is not a policy code SHALL be `QuotaExceeded`. A `response.failed` event without `response.error` SHALL be classified as an error without a code. An event is malformed as "Kotlin OpenAI stream parsing" defines when its `code` or `message` is present and is neither a string nor `null`, or when it is an `error` event whose `error` is present and is neither an object nor `null`, or whose `error.type` is present and is neither a string nor `null`. The client SHALL NOT read the top-level `type` of an `error` event or the `type` of `response.error` as the type of the error.
+The data of an `error` event has one of two formats: an `error` object that holds `type`, `code` and `message`, or, when `error` is `null` or omitted, `code` and `message` at the top level. The API reference documents only the second format, but the API also sends the first. When `error` is an object, the client SHALL NOT read `code` and `message` at the top level. The error of an `error` event and the `response.error` of a `response.failed` event SHALL be classified by `code` as listed, with no retry delay, with two exceptions for an `error` object of an `error` event and for a `response.error`: one whose `type` is `insufficient_quota` and whose `code` is not a policy code SHALL be `QuotaExceeded`, and one whose `type` is `invalid_request_error` and whose `code` is `null` or omitted SHALL be `InvalidRequest` whose `developerMessage` is the `message`. A `response.failed` event without `response.error` SHALL be classified as an error without a code. An event is malformed as "Kotlin OpenAI stream parsing" defines when its `code` or `message` is present and is neither a string nor `null`, or when it is an `error` event whose `error` is present and is neither an object nor `null`, or whose `error.type` is present and is neither a string nor `null`. The client SHALL ignore a `type` of `response.error` that is not a string. The client SHALL NOT read the top-level `type` of an `error` event as the type of the error, because it names the event.
 
 | `code` | Kind |
 | ------ | ---- |
@@ -745,6 +745,8 @@ The data of an `error` event has one of two formats: an `error` object that hold
 | `{"type":"error","error":{"type":"server_error","code":null,"message":"Sorry, something went wrong.","param":null}}` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
 | `{"type":"error","error":{"type":"new_type","code":"new_unknown_code","message":"Something went wrong."}}` | `InvalidResponse` with `reason` `Unrecognized stream error code new_unknown_code: Something went wrong.` |
 | `{"type":"error","error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}}` | `InvalidRequest` with `developerMessage` `Your input exceeds the context window of this model.` |
+| `{"type":"error","error":{"type":"invalid_request_error","code":null,"message":"Your input exceeds the context window of this model."}}` | `InvalidRequest` with `developerMessage` `Your input exceeds the context window of this model.` |
+| `{"type":"error","error":{"type":"invalid_request_error","code":"new_unknown_code","message":"Something went wrong."}}` | `InvalidResponse` with `reason` `Unrecognized stream error code new_unknown_code: Something went wrong.` |
 | `{"type":"error","error":{}}` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
 | `{"type":"error","code":5,"message":5,"error":{"code":"server_is_overloaded"}}` | `ServiceUnavailable` with `statusCode` 503 and `retryAfter` `null` |
 | `{"type":"error","error":null,"code":"insufficient_quota","message":"You exceeded your current quota."}` | `QuotaExceeded` |
@@ -768,69 +770,52 @@ The data of an `error` event has one of two formats: an `error` object that hold
 | `{"code":"bio_policy","message":"Request blocked."}` | `Refused` with `detail` `bio_policy` |
 | `{"code":"invalid_prompt","message":"Invalid prompt."}` | `InvalidRequest` with `developerMessage` `Invalid prompt.` |
 | `{"code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}` | `InvalidRequest` with `developerMessage` `Your input exceeds the context window of this model.` |
+| `{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}` | `QuotaExceeded` |
+| `{"type":"insufficient_quota","code":"bio_policy","message":"Request blocked."}` | `Refused` with `detail` `bio_policy` |
+| `{"type":5,"code":"server_error","message":"Failed."}` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
+| `{"type":"invalid_request_error","message":"Invalid request."}` | `InvalidRequest` with `developerMessage` `Invalid request.` |
 | `{"code":"new_unknown_code"}` | `InvalidResponse` with `reason` `Unrecognized stream error code new_unknown_code: no message` |
 | absent | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
 
 
 <!-- @trace
-source: add-kotlin-openai-gemini-providers
+source: fix-provider-error-details
 updated: 2026-12-23
 code:
   - AGENTS.md
-  - README.md
+  - Sources/LKAIAnthropic/LKAnthropicClient.swift
+  - Sources/LKAICore/Chat/LKAIError.swift
+  - Sources/LKAICore/Chat/LKAIServerSentEventChatStreaming.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIGemini/LKGeminiClient.swift
+  - Sources/LKAIGemini/LKGeminiGoogleErrorBody.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
+  - Sources/LKAIOpenAI/LKOpenAIClient.swift
+  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIServerSentEventChatStreamingTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIAPIKeyTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
   - docs/adding-a-provider.md
   - kotlin/README.md
-  - kotlin/lkaikit/build.gradle.kts
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClient.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiErrorBody.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
+  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiGoogleErrorBody.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiInteractionsApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiStreamState.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClient.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIErrorBody.kt
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIResponsesApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIStreamState.kt
   - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIFakeChatClient.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiTestEvents.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAITestEvents.kt
-  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
 tests:
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpExchangeTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReaderTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
+  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAICredentialRedactionTest.kt
   - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientStreamTest.kt
   - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientStreamTest.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIPackageDependencyJvmTest.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
 -->
 
 ---
