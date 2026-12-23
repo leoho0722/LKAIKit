@@ -100,9 +100,48 @@
 
 ## 7. Owner 的設定、同意與第一次發佈
 
-- [ ] 7.1 owner 完成一次性準備：Central Portal 帳號與 `io.github.leoho0722` 命名空間、user token、GPG 金鑰並上傳公鑰，以及 GitHub 的 `maven-central` environment（只允許 `main`、四個 environment secret、沒有 required reviewer）。驗證：以 `gh api` 讀出 environment 的保護規則與 secret 的名稱（不讀值），與 `kotlin/README.md` 的清單相同，而且這四個名稱不在 repository secrets；簽章金鑰的公鑰可以從 Central 支援的 keyserver 查到；owner 確認命名空間在 Central Portal 顯示為已驗證。
+- [x] 7.1 owner 完成一次性準備：Central Portal 帳號與 `io.github.leoho0722` 命名空間、user token、GPG 金鑰並上傳公鑰，以及 GitHub 的 `maven-central` environment（只允許 `main`、四個 environment secret、沒有 required reviewer）。驗證：以 `gh api` 讀出 environment 的保護規則與 secret 的名稱（不讀值），與 `kotlin/README.md` 的清單相同，而且這四個名稱不在 repository secrets；簽章金鑰的公鑰可以從 Central 支援的 keyserver 查到；owner 確認命名空間在 Central Portal 顯示為已驗證。
   - 已確認（2026-12-23）：environment 只有 branch 限制這一條規則、四個 secret 的名稱正確，repository secrets 沒有它們；這台電腦上唯一一把 GPG 私鑰的公鑰，在 `keyserver.ubuntu.com` 與 `keys.openpgp.org` 都查得到。
-  - 還沒確認：命名空間在 Central Portal 顯示為已驗證，以及 environment 的簽章金鑰就是這一把，由 owner 確認。
-- [ ] 7.2 [after: 6.2, 7.1] owner 同意後 commit、推送並開 PR，兩個 check 通過後，由 owner 同意才合併；請求同意時先說明合併會立刻把 `0.1.0` 發佈到 Maven Central，不能撤回。驗證：合併後 `Kotlin Release` 自動執行，摘要的計畫是 `release-as-is`、版號是 `0.1.0`，`publish` 沒有停下來等待；沒有新的 `release.yml` 執行；`LKAIKitInfo.version` 與 Swift 版的 tag 不變。
-- [ ] 7.3 [after: 7.2] 確認 `0.1.0` 發佈完成而且能取用；`publish` 失敗時依 `kotlin/README.md` 的步驟接續。驗證：`kmp-0.1.0` tag 與同名的 GitHub Release 存在，Latest 仍是 Swift 版；推送 tag 之後沒有新的 workflow 執行；發佈完成後以 `dry_run` 手動觸發一次，計畫是 `nothing-to-release`，`publish` 被略過；`git show kmp-0.1.0:kotlin/gradle.properties` 有 `VERSION_NAME=0.1.0`；只有 `google()` 與 `mavenCentral()` 的暫時 Android 與 KMP 專案可以解析並編譯（kotlin-library「Resolve a published version」）。`publish` 的執行時間與發佈到能下載的時間記在本任務下方。
-- [ ] 7.4 [after: 7.3] owner 同意後，以 Orca mail 回覆 BuyLedger 的「遷移到 KMP」對話：Maven 座標與版本、公開 API 摘要、target、minSdk 31、Kotlin 2.5.0 以上、engine 的選擇與 OkHttp 讀取逾時的建議，並說明還沒有在 Android 實機上執行過。驗證：orca 指令回報送出成功，送出的內容記在本任務下方，不含收件對話的 ID。
+  - 其餘兩項由 owner 在合併之前確認（2026-12-23）：命名空間已驗證、environment 的簽章金鑰就是這一把。`0.1.0` 發佈成功，下載的三個檔案都能以這把金鑰的公鑰驗證簽章，結果一致。
+- [x] 7.2 [after: 6.2, 7.1] owner 同意後 commit、推送並開 PR，兩個 check 通過後，由 owner 同意才合併；請求同意時先說明合併會立刻把 `0.1.0` 發佈到 Maven Central，不能撤回。驗證：合併後 `Kotlin Release` 自動執行，摘要的計畫是 `release-as-is`、版號是 `0.1.0`，`publish` 沒有停下來等待；沒有新的 `release.yml` 執行；`LKAIKitInfo.version` 與 Swift 版的 tag 不變。
+  - 結果（2026-12-23）：PR #23 的 CI 與 Kotlin 兩個 check 都通過（6 分 12 秒、4 分 54 秒），owner 同意後合併成 `b5a94e9`。合併後只有 `Kotlin Release` 執行（run 51204146340），計畫是 `release-as-is`、版號 `0.1.0`，沒有呼叫 AI；`publish` 在 `prepare` 結束 6 秒後開始，沒有等待核准。沒有新的 `release.yml` 執行，`LKAIKitInfo.version` 仍是 `0.3.1`，Swift 版的五個 tag 不變。
+  - runner 的 `bash` 是 3.2.57，和開發的電腦相同，所以 bash 4 以上還沒有測過。
+  - log 沒有憑證的內容，八處憑證都顯示成 `***`。
+- [x] 7.3 [after: 7.2] 確認 `0.1.0` 發佈完成而且能取用；`publish` 失敗時依 `kotlin/README.md` 的步驟接續。驗證：`kmp-0.1.0` tag 與同名的 GitHub Release 存在，Latest 仍是 Swift 版；推送 tag 之後沒有新的 workflow 執行；發佈完成後以 `dry_run` 手動觸發一次，計畫是 `nothing-to-release`，`publish` 被略過；`git show kmp-0.1.0:kotlin/gradle.properties` 有 `VERSION_NAME=0.1.0`；只有 `google()` 與 `mavenCentral()` 的暫時 Android 與 KMP 專案可以解析並編譯（kotlin-library「Resolve a published version」）。`publish` 的執行時間與發佈到能下載的時間記在本任務下方。
+  - 結果（2026-12-23）：
+    - `prepare` 1 分 3 秒，`publish` 12 分 53 秒：推送前的測試與試簽章 5 分 20 秒，上傳並等到 Central 回報已發佈 7 分 3 秒。上傳完成後 6 分 8 秒，五個 artifact 在 `repo1.maven.org` 都查得到；Central 在 6 分 56 秒時回報已發佈。
+    - `kmp-0.1.0` tag 指向 `b5a94e9`，`VERSION_NAME=0.1.0`；同名的 Release 內容就是 CHANGELOG 的條目，Latest 仍是 `0.3.1`；推送 tag 之後沒有新的 workflow 執行。
+    - 只有 `google()` 與 `mavenCentral()`、沒有憑證的暫時專案可以解析並建置：minSdk 31、開啟 R8 的 Android App，以及 KMP 模組的 `iosArm64` 編譯與 `iosSimulatorArm64` framework，共 51 秒。
+    - 發佈完成後以 `dry_run` 手動觸發一次（run 51207061239）：計畫是 `nothing-to-release`，`publish` 被略過，tag 與 Release 沒有改變。
+- [x] 7.4 [after: 7.3] owner 同意後，以 Orca mail 回覆 BuyLedger 的「遷移到 KMP」對話：Maven 座標與版本、公開 API 摘要、target、minSdk 31、Kotlin 2.5.0 以上、engine 的選擇與 OkHttp 讀取逾時的建議，並說明還沒有在 Android 實機上執行過。驗證：orca 指令回報送出成功，送出的內容記在本任務下方，不含收件對話的 ID。
+  - 結果（2026-12-23）：owner 同意後以 `orca agent send` 寄到「遷移到 KMP」對話，orca 回報 `accepted`，排在對話目前的工作之後。送出的內容：
+  
+    > LKAIKit 的 Android 可用版本已經發佈到 Maven Central，可以接入了。
+    >
+    > 座標：io.github.leoho0722:lkaikit:0.1.0
+    > - 只要 google() 與 mavenCentral()，不需要憑證。common 與 Android 模組都寫這一個座標，Gradle 會依 target 選平台的 artifact。
+    > - 另外要自己加 Ktor engine（版本請和 Ktor 3.6.3 一致）：Android 用 io.ktor:ktor-client-okhttp:3.6.3，iOS 用 io.ktor:ktor-client-darwin:3.6.3。
+    >
+    > 需求
+    > - Kotlin 2.5.0 以上、JVM 17。
+    > - target：Android（minSdk 31、以 compileSdk 37 建置）、JVM、iosArm64、iosSimulatorArm64。沒有 iosX64。
+    >
+    > 公開 API（套件 io.github.leoho0722.lkaikit，Anthropic 在 .anthropic）
+    > - LKAnthropicClient(apiKey: String, engine: HttpClientEngine)：實作 LKAIChatClient。金鑰與 HTTP engine 都由 App 傳入，沒有單例；engine 由 App 擁有並關閉。
+    > - LKAIChatClient.stream(request): Flow<LKAIChatStreamEvent>：冷的 Flow，每次 collect 送出一次請求。依序交出 TextDelta(text)，最後交出一次 Finished(completion)。
+    > - LKAIChatClient.invoke(request): LKAIChatResponse（suspend）：等整段回答，回傳 text 與 completion。
+    > - LKAIChatRequest(model, messages, systemPrompt = null, maxOutputTokens, effort = null)。
+    > - 錯誤只有一種型別 LKAIException，種類有 InvalidApiKey、PermissionDenied、RateLimited(retryAfter)、QuotaExceeded、ServiceUnavailable(statusCode, retryAfter)、InvalidRequest、Refused、Transport、InvalidResponse；isRetryable 表示原樣重送有沒有機會成功。之後可能新增種類，when 請寫 else。
+    > - 取消收集時 HTTP 請求跟著中斷，CancellationException 原樣傳遞，不會包成 LKAIException。
+    >
+    > 接入時要注意
+    > - OkHttp engine 預設的讀取逾時只有 10 秒，模型思考較久時會失敗。建議：OkHttp.create { config { readTimeout(60, TimeUnit.SECONDS) } }
+    > - 金鑰與請求網址不會出現在 LKAIException 的 message 與 toString()。但 Transport 的 cause 是 engine 原本的例外，文字可能含端點網址，所以 log 只記 message，不要把整個例外交給 Log.e。
+    > - 不要替 engine 加上會記錄標頭的 logging interceptor，它會印出 x-api-key。
+    >
+    > 驗證狀態
+    > - 已確認：從 Maven Central 下載後，minSdk 31、開啟 R8 的 Android App 與 KMP 模組都能建置；JVM、Android host 與 iOS 模擬器都以真的 Anthropic API 測試過。
+    > - 還沒確認：沒有在 Android 實機或模擬器上執行過。接入後如果在實機上遇到問題，請回報。
+    >
+    > 使用範例與完整說明：https://github.com/leoho0722/LKAIKit/blob/main/kotlin/README.md
+    > 之後的版本會在 LKAIKit 合併 Kotlin 版的變更後自動發佈，版本紀錄在同一個資料夾的 CHANGELOG.md。目前只有 Anthropic，OpenAI 與 Gemini 在 roadmap（issue #20、#21）。
