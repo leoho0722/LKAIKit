@@ -21,8 +21,8 @@ import LKAICore
 ///   回應保存固定關閉
 /// - Note: 串流中的 `error` 事件與 `response.failed` 沿用 OpenAI 的規則，只有一個例外：
 ///   `code` 為 `usage_not_included` 時回報額度用完，和 HTTP 路徑一致
-/// - Note: access token 與帳號 ID 不會出現在 `description`、`debugDescription`、
-///   `dump(_:)` 與回報的錯誤裡
+/// - Note: access token 與帳號 ID 不會出現在 `description`、`debugDescription` 與 `dump(_:)`；
+///   回報的錯誤由共同流程遮蔽 access token，401 的錯誤不保留服務的文字，所以也不含帳號 ID
 package struct LKOpenAICodexClient: Sendable {
 
     // MARK: - Properties
@@ -109,6 +109,11 @@ extension LKOpenAICodexClient: LKAIChatClientProtocol {
 // MARK: - LKAIServerSentEventChatStreaming
 
 extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
+
+    /// 交給共同流程遮蔽錯誤文字的憑證，就是建立時收到的 access token
+    package var credential: LKAIAPIKey {
+        accessToken
+    }
 
     /// 組出送往 Codex 的 Responses 端點的 POST 請求，帶 access token 與內容類型標頭，讀得到帳號 ID 時再帶帳號 ID 標頭
     ///

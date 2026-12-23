@@ -36,6 +36,35 @@ struct LKAIAPIKeyTests {
             #expect(text == expectedText)
         }
     }
+
+    /// 驗證文字中的每一處金鑰都換成 `[REDACTED]`；沒有金鑰的文字與空字串的金鑰，文字不變
+    ///
+    /// - Parameters:
+    ///   - secret: 金鑰的原始值
+    ///   - text: 可能含有金鑰的文字
+    ///   - expectedText: 預期的文字
+    /// - Note: 最後一列的金鑰後面緊接著組合用重音符號（U+0301），金鑰的最後一個字元和它合成一個 `Character`；
+    ///   以 `Character` 比對會找不到金鑰，所以要逐字比對
+    @Test(arguments: [
+        ("test-secret-123", "test-secret-123 and test-secret-123", "[REDACTED] and [REDACTED]"),
+        ("test-secret-123", "max_tokens: too large", "max_tokens: too large"),
+        ("", "Bad request.", "Bad request."),
+        ("test-secret-123", "Key test-secret-123\u{301}.", "Key [REDACTED]\u{301}."),
+    ])
+    func redactingKey_文字含金鑰_每一處都換成遮蔽文字(
+        secret: String,
+        text: String,
+        expectedText: String
+    ) {
+        // Given
+        let key = LKAIAPIKey(secret)
+
+        // When
+        let redactedText = key.redactingKey(in: text)
+
+        // Then
+        #expect(redactedText == expectedText)
+    }
 }
 
 // MARK: - Nested Types

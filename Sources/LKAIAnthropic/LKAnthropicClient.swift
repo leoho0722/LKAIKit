@@ -115,6 +115,11 @@ extension LKAnthropicClient: LKAIChatClientProtocol {
 
 extension LKAnthropicClient: LKAIServerSentEventChatStreaming {
 
+    /// 交給共同流程遮蔽錯誤文字的憑證，就是建立時收到的 API 金鑰
+    package var credential: LKAIAPIKey {
+        apiKey
+    }
+
     /// 檢查備援設定，再組出送往 Messages API 的 POST 請求，帶金鑰、版本與內容類型標頭；開啟備援時另帶 beta 標頭
     ///
     /// - Parameter request: 要送出的對話請求

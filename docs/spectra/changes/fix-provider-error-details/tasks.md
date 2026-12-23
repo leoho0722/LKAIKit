@@ -1,8 +1,13 @@
 ## 1. Swift 版
 
-- [ ] 1.1 依 design「遮蔽金鑰放在共同流程，供應商只提供自己的憑證」，讓 chat-client 的 requirement「Credential redaction in errors」成立：`LKAIAPIKey` 提供 `redactingKey(in:)`，`LKAIServerSentEventChatStreaming` 要求 `credential`，`makeStream(for:)` 交出的錯誤都先遮蔽，四個 client（Anthropic、OpenAI、Codex、Gemini）各自提供自己的憑證；`LKAIChatRunner` 改用 `redactingKey(in:)`，`lkai` 的輸出不變。驗證：`LKAIServerSentEventChatStreamingTests` 與 `LKAIAPIKeyTests` 的新測試先失敗後通過，Anthropic、OpenAI、Codex 的錯誤測試各有一個「Every provider client redacts its own credential」的案例（Gemini 的在 1.3），`LKAIKitCLITests` 既有的遮蔽測試不改就通過，`grep -rn 'unredactedValue' Sources | grep -v '///'` 不再列出 `LKAIChatRunner.swift`。
-- [ ] 1.2 [after: 1.1] 依 design「error 事件有 error 物件時只讀它，沒有時讀最外層」與「type 是 insufficient_quota 一律算額度用完」，讓 openai-provider 的 requirement「Error mapping」與 codex-provider 的 requirement「Codex error mapping」「Access token secrecy」成立：巢狀的 `error` 事件、`api_key_spend_limit_exceeded`、串流中的 `context_length_exceeded` 與 `response.error` 的 `type` 都得到 spec 範例表的錯誤。驗證：`LKOpenAIClientErrorTests` 與 `LKOpenAICodexClientErrorTests` 先加上範例表的新列並確認失敗，修正後通過。
-- [ ] 1.3 [after: 1.1] 依 design「Gemini 的 Google 通用格式保留 message」，讓 gemini-provider 的 requirement「Error mapping」成立：Google 通用格式的 400 帶 `error.message`，`API_KEY_INVALID` 仍是金鑰無效，訊息中的金鑰已遮蔽。驗證：`LKGeminiClientErrorTests` 先改成新的範例表並確認失敗，修正後通過。
+- [x] 1.1 依 design「遮蔽金鑰放在共同流程，供應商只提供自己的憑證」，讓 chat-client 的 requirement「Credential redaction in errors」成立：`LKAIAPIKey` 提供 `redactingKey(in:)`，`LKAIServerSentEventChatStreaming` 要求 `credential`，`makeStream(for:)` 交出的錯誤都先遮蔽，四個 client（Anthropic、OpenAI、Codex、Gemini）各自提供自己的憑證；`LKAIChatRunner` 改用 `redactingKey(in:)`，`lkai` 的輸出不變。驗證：`LKAIServerSentEventChatStreamingTests` 與 `LKAIAPIKeyTests` 的新測試先失敗後通過，Anthropic、OpenAI、Codex 的錯誤測試各有一個「Every provider client redacts its own credential」的案例（Gemini 的在 1.3），`LKAIKitCLITests` 既有的遮蔽測試不改就通過，`grep -rn 'unredactedValue' Sources | grep -v '///'` 不再列出 `LKAIChatRunner.swift`。
+  - 結果（2026-12-23）：紅燈：共同流程 3 列、`LKAIAPIKeyTests` 2 列、Anthropic 與 Codex 各 1 個案例失敗，都是文字沒有遮蔽；實作後通過，`LKAIKitCLITests` 的 111 個測試沒有改就通過。
+  - 結果（2026-12-23）：OpenAI 的「Every provider client redacts its own credential」案例用的是巢狀的 `error` 事件，要等 1.2 才讀得到，所以和 1.2 一起通過。
+  - 結果（2026-12-23）：`grep -rn 'unredactedValue' Sources | grep -v '///'` 不再列出 `LKAIChatRunner.swift`；`LKAIAPIKeyTests` 多一列：金鑰後面緊接著組合用字元時也要遮蔽。
+- [x] 1.2 [after: 1.1] 依 design「error 事件有 error 物件時只讀它，沒有時讀最外層」與「type 是 insufficient_quota 一律算額度用完」，讓 openai-provider 的 requirement「Error mapping」與 codex-provider 的 requirement「Codex error mapping」「Access token secrecy」成立：巢狀的 `error` 事件、`api_key_spend_limit_exceeded`、串流中的 `context_length_exceeded` 與 `response.error` 的 `type` 都得到 spec 範例表的錯誤。驗證：`LKOpenAIClientErrorTests` 與 `LKOpenAICodexClientErrorTests` 先加上範例表的新列並確認失敗，修正後通過。
+  - 結果（2026-12-23）：紅燈：`LKOpenAIClientErrorTests` 與 `LKOpenAICodexClientErrorTests` 的新列共 19 個失敗，其中巢狀的額度用完與政策性阻擋都被回報成可重試的 500；實作後 `LKAIOpenAITests` 47 個測試通過。
+- [x] 1.3 [after: 1.1] 依 design「Gemini 的 Google 通用格式保留 message」，讓 gemini-provider 的 requirement「Error mapping」成立：Google 通用格式的 400 帶 `error.message`，`API_KEY_INVALID` 仍是金鑰無效，訊息中的金鑰已遮蔽。驗證：`LKGeminiClientErrorTests` 先改成新的範例表並確認失敗，修正後通過。
+  - 結果（2026-12-23）：紅燈：3 列範例與 1 個遮蔽案例失敗；實作後 `LKAIGeminiTests` 26 個測試通過。Swift 版七個測試 target 共 326 個測試通過。
 
 ## 2. Kotlin 版
 

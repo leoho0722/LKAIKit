@@ -118,6 +118,11 @@ extension LKOpenAIClient: LKAIChatClientProtocol {
 
 extension LKOpenAIClient: LKAIServerSentEventChatStreaming {
 
+    /// 交給共同流程遮蔽錯誤文字的憑證，就是建立時收到的 API 金鑰
+    package var credential: LKAIAPIKey {
+        apiKey
+    }
+
     /// 組出送往 Responses API 的 POST 請求，帶金鑰與內容類型標頭
     ///
     /// - Parameter request: 要送出的對話請求

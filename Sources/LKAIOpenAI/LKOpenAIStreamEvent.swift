@@ -47,9 +47,9 @@ enum LKOpenAIStreamEvent {
     /// - Parameter response: 即 `response`，失敗的原因在 `response.error`；沒有時為 nil
     case failed(Response)
 
-    /// `error`：串流中途的錯誤，整個事件就是錯誤內容；由 `LKOpenAIStreamState.handle(_:)` 對應成錯誤丟出
+    /// `error`：串流中途的錯誤；由 `LKOpenAIStreamState.handle(_:)` 對應成錯誤丟出
     ///
-    /// - Parameter detail: 錯誤內容，即事件的 JSON
+    /// - Parameter detail: 錯誤內容：事件有 `error` 物件時是那個物件，沒有時是事件最外層的 `code` 與 `message`
     case error(LKOpenAIErrorBody.Detail)
 
     /// 其他事件：生命週期、推理摘要、`response.output_text.done` 等，以及不認得的類型，一律略過
@@ -85,6 +85,9 @@ extension LKOpenAIStreamEvent {
 
         /// `response.completed`、`response.incomplete` 與 `response.failed` 的回應物件
         case response
+
+        /// `error` 事件的錯誤物件；文件只寫了 `code` 與 `message` 放在最外層的格式，那種格式沒有這個鍵
+        case error
     }
 
     /// `response.completed`、`response.incomplete` 與 `response.failed` 的 `response`
@@ -151,6 +154,7 @@ extension LKOpenAIStreamEvent: Decodable {
     ///
     /// - Parameter decoder: 提供 JSON 內容的解碼器
     /// - Throws: 沒有 `type` 欄位，或認得的類型缺少必要欄位、欄位格式不符時丟出 `DecodingError`
+    /// - Note: `error` 事件有 `error` 物件時只讀它，不讀最外層的 `code` 與 `message`；為 null 或沒有這個鍵時才讀最外層
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let type = try container.decode(String.self, forKey: .type)
@@ -174,7 +178,11 @@ extension LKOpenAIStreamEvent: Decodable {
             self = try .failed(container.decode(Response.self, forKey: .response))
 
         case "error":
-            self = try .error(LKOpenAIErrorBody.Detail(from: decoder))
+            let nestedDetail = try container.decodeIfPresent(
+                LKOpenAIErrorBody.Detail.self,
+                forKey: .error
+            )
+            self = try .error(nestedDetail ?? LKOpenAIErrorBody.Detail(from: decoder))
 
         default:
             self = .ignored

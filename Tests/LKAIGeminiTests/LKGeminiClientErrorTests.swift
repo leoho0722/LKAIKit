@@ -115,12 +115,28 @@ struct LKGeminiClientErrorTests {
             statusCode: 400,
             extraHeaders: [:],
             body: #"[{"error":{"code":400,"message":"Request contains an invalid argument.","status":"INVALID_ARGUMENT"}}]"#,
-            expectedError: .invalidRequest(message: nil)
+            expectedError: .invalidRequest(message: "Request contains an invalid argument.")
         ),
         ErrorResponseCase(
             statusCode: 400,
             extraHeaders: [:],
             body: #"[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}]"#,
+            expectedError: .invalidRequest(
+                message: "API key not valid. Please pass a valid API key."
+            )
+        ),
+        ErrorResponseCase(
+            statusCode: 400,
+            extraHeaders: [:],
+            body: #"{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}"#,
+            expectedError: .invalidRequest(
+                message: "User location is not supported for the API use."
+            )
+        ),
+        ErrorResponseCase(
+            statusCode: 400,
+            extraHeaders: [:],
+            body: #"[{"error":{"code":400,"status":"INVALID_ARGUMENT"}}]"#,
             expectedError: .invalidRequest(message: nil)
         ),
         ErrorResponseCase(
@@ -236,7 +252,7 @@ struct LKGeminiClientErrorTests {
     /// - Parameter testCase: 一列範例：狀態碼、額外的標頭、回應內容與預期的錯誤
     /// - Note: 被擋下的代碼與額度的代碼優先於狀態碼，所以 400 與 429 也可能分類成拒答或額度用完
     /// - Note: 額度用完的回應即使帶 `retry-after` 標頭，也不是限流，不帶等待時間
-    /// - Note: Google 通用格式只有 `details` 裡有 `API_KEY_INVALID` 的才是無效的金鑰，其餘走預設分類
+    /// - Note: Google 通用格式只有 `details` 裡有 `API_KEY_INVALID` 的才是無效的金鑰；其餘的 400 是無效請求，帶服務的訊息
     /// - Note: 401、402、403 與 429 限流、5xx 以及內容不是 JSON 的回應，走 chat-client 的預設狀態碼分類
     @Test(.timeLimit(.minutes(1)), arguments: LKGeminiClientErrorTests.errorResponseCases)
     func invoke_HTTP錯誤回應_依錯誤內容與狀態碼分類為範例表的錯誤(testCase: ErrorResponseCase) async throws {
@@ -258,6 +274,32 @@ struct LKGeminiClientErrorTests {
         // Then
         let error = try #require(actualError)
         #expect(error == testCase.expectedError)
+    }
+
+    // spectra-scenario: chat-client / Every provider client redacts its own credential
+    // spectra-scenario: chat-client / Every provider client redacts its own credential / provider clients
+    /// 驗證 Google 通用格式的錯誤訊息回顯 API 金鑰時，丟出的錯誤把金鑰換成 `[REDACTED]`
+    @Test(.timeLimit(.minutes(1)))
+    func invoke_錯誤訊息回顯金鑰_丟出的錯誤遮蔽金鑰() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: 400,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(#"{"error":{"code":400,"message":"Key test-secret-123 is malformed.","status":"INVALID_ARGUMENT"}}"#)
+        mock.finish()
+        let client = LKGeminiClient(apiKey: "test-secret-123", httpClient: mock)
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKGeminiClientTestSupport.validRequest,
+            mode: .invoke
+        )
+
+        // Then
+        let error = try #require(actualError)
+        #expect(error == .invalidRequest(message: "Key [REDACTED] is malformed."))
     }
 
     // spectra-scenario: gemini-provider / Report an effort level the API rejects
