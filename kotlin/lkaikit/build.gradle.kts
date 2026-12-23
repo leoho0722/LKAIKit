@@ -78,6 +78,13 @@ tasks.withType<Test>().configureEach {
     systemProperty("kotlinx.coroutines.stacktrace.recovery", "false")
 }
 
+// LKAIPackageDependencyJvmTest 直接讀 src/*Main 的原始檔。宣告成 jvmTest 的輸入，只改 iosMain 或 androidMain 的檔案時也會重跑。
+tasks.named<Test>("jvmTest") {
+    inputs.files(fileTree("src") { include("*Main/**/*.kt") })
+        .withPropertyName("mainSourceFiles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // 實際 API 測試的金鑰不是測試 task 的輸入（也不該是：值會進到 Gradle 的狀態檔與 build cache 的 key），
 // 所以設了金鑰執行時，Gradle 可能判斷 task 已是最新或從 build cache 取出上次的結果，沒有呼叫 API 卻顯示成功。
 // 環境變數有金鑰時（JVM 與 Android host 讀 LKAI_ANTHROPIC_API_KEY，iOS 模擬器讀 SIMCTL_CHILD_ 開頭的那個），
