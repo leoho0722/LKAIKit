@@ -106,6 +106,9 @@ class LKAnthropicClientErrorTest {
             errorBody("""{"type":"api_error","message":"Internal server error"}""") to "ServiceUnavailable(statusCode=500, retryAfter=null)",
             errorBody("""{"type":"timeout_error","message":"Request timed out"}""") to "ServiceUnavailable(statusCode=504, retryAfter=null)",
             errorBody("""{"type":"rate_limit_error","message":"Too many requests"}""") to "RateLimited(retryAfter=null)",
+            errorBody("""{"type":"brand_new_error","message":"Something new"}""") to
+                "InvalidResponse(reason=Unrecognized stream error code brand_new_error: Something new)",
+            errorBody("""{"message":"Something"}""") to "ServiceUnavailable(statusCode=500, retryAfter=null)",
         )
 
         for ((data, expected) in cases) {
@@ -124,29 +127,6 @@ class LKAnthropicClientErrorTest {
 
         assertEquals(listOf<LKAIChatStreamEvent>(LKAIChatStreamEvent.TextDelta("Hel")), received)
         assertTrue(error is LKAIException.InvalidResponse && error.reason.startsWith("Malformed stream event"), error.describe())
-    }
-
-    // spectra-scenario: kotlin-anthropic-provider / Read at most 65,536 bytes of an error body
-    // spectra-scenario: kotlin-anthropic-provider / Read at most 65,536 bytes of an error body / error body sizes
-    @Test
-    fun stream_錯誤內容剛好與超過65536位元組_只讀前65536位元組再分類() = runTest {
-        // 錯誤內容的位元組數、預期的錯誤（null 表示預期 developerMessage 是 message 本身）
-        val cases = listOf(65_536 to null, 65_537 to "InvalidRequest(developerMessage=null)")
-
-        for ((size, expected) in cases) {
-            val prefix = """{"type":"error","error":{"type":"invalid_request_error","message":""""
-            val suffix = """"}}"""
-            val message = "a".repeat(size - prefix.length - suffix.length)
-            val body = prefix + message + suffix
-            assertEquals(size, body.encodeToByteArray().size)
-            val recording = LKAIRecordingEngine { respondStatus(400, body = body) }
-
-            val error = assertFailsWith<LKAIException> {
-                LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
-            }
-
-            assertEquals(expected ?: "InvalidRequest(developerMessage=$message)", error.describe(), "錯誤內容 $size 位元組")
-        }
     }
 
     /** Messages API 的錯誤內容：最外層的 `type` 是 `error`，[error] 是 `error` 物件的 JSON。 */

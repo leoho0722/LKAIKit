@@ -1,6 +1,5 @@
 package io.github.leoho0722.lkaikit
 
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicClient
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -33,7 +32,7 @@ class LKAIDefaultHttpErrorTest {
         for ((status, retryAfter, expected) in cases) {
             val headers = retryAfter?.let { mapOf("retry-after" to it) } ?: emptyMap()
             val recording = LKAIRecordingEngine { respondStatus(status, headers = headers) }
-            val client = LKAnthropicClient(apiKey = "test-key", engine = recording.engine)
+            val client = LKAIFakeChatClient(recording.engine)
 
             val error = assertFailsWith<LKAIException> { client.stream(validRequest).collect() }
 
@@ -60,7 +59,7 @@ class LKAIDefaultHttpErrorTest {
         var caught: LKAIException? = null
 
         try {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
         } catch (error: LKAIException) {
             caught = error
         }

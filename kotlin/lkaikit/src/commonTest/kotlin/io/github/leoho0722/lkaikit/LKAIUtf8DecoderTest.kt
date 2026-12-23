@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 /** 預期值都是 Swift 的 `String(decoding:as: UTF8.self)` 對同樣位元組的結果（2026-12-22 以 Swift 實際執行取得）。 */
 class LKAIUtf8DecoderTest {
 
-    // spectra-scenario: kotlin-anthropic-provider / Replace ill-formed UTF-8 the same way on every target
+    // spectra-scenario: kotlin-chat-client / Replace ill-formed UTF-8 the same way on every target
     @Test
     fun decode_一到四個位元組的合法字元與邊界值_解出相同的字元() {
         val cases = listOf(
@@ -30,7 +30,7 @@ class LKAIUtf8DecoderTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Replace ill-formed UTF-8 the same way on every target
+    // spectra-scenario: kotlin-chat-client / Replace ill-formed UTF-8 the same way on every target
     @Test
     fun decode_混合各種長度的文字_與原文相同() {
         val text = "Hello，中文 \uD83D\uDE00 é\u2028\u0085"
@@ -38,7 +38,7 @@ class LKAIUtf8DecoderTest {
         assertEquals(text, LKAIUtf8Decoder.decode(text.encodeToByteArray()))
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Replace ill-formed UTF-8 the same way on every target / ill-formed bytes
+    // spectra-scenario: kotlin-chat-client / Replace ill-formed UTF-8 the same way on every target / ill-formed bytes
     @Test
     fun decode_不合法的位元組_每段最長的無效片段換成一個替代字元() {
         val cases = listOf(
@@ -71,7 +71,7 @@ class LKAIUtf8DecoderTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Replace ill-formed UTF-8 the same way on every target
+    // spectra-scenario: kotlin-chat-client / Replace ill-formed UTF-8 the same way on every target
     @Test
     fun decode_指定範圍_只解碼範圍內的位元組() {
         // x、a、中（E4 B8 AD）、y

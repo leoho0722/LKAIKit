@@ -7,18 +7,9 @@ import io.github.leoho0722.lkaikit.LKAIRecordingEngine
 import io.github.leoho0722.lkaikit.LKAIServerSentEvent
 import io.github.leoho0722.lkaikit.LKAIUsage
 import io.github.leoho0722.lkaikit.respondEvents
-import io.github.leoho0722.lkaikit.serverSentEventBody
-import io.github.leoho0722.lkaikit.serverSentEventHeaders
 import io.github.leoho0722.lkaikit.validRequest
-import io.ktor.client.engine.mock.respond
-import io.ktor.http.HttpStatusCode
-import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,37 +31,6 @@ class LKAnthropicClientStreamTest {
             ),
             events,
         )
-    }
-
-    // spectra-scenario: kotlin-anthropic-provider / Parse the same events from different line endings
-    @Test
-    fun stream_三種行尾與任意切塊_交出相同的事件() = runTest {
-        val stream = listOf(
-            Events.messageStart(),
-            Events.textBlockStart(),
-            Events.textDelta("中文 Hi"),
-            Events.textDelta("\uD83D\uDE00"),
-            Events.blockStop(),
-            Events.messageDelta("end_turn"),
-            Events.messageStop(),
-        )
-        val expected = listOf(
-            LKAIChatStreamEvent.TextDelta("中文 Hi"),
-            LKAIChatStreamEvent.TextDelta("\uD83D\uDE00"),
-            Events.finished(LKAIFinishReason.COMPLETED),
-        )
-
-        for (lineEnding in listOf("\n", "\r\n", "\r")) {
-            // 一個位元組一塊時，多位元組字元與 CRLF 都會被切在兩塊之間
-            for (chunkSize in listOf(1, 2, 5, Int.MAX_VALUE)) {
-                val bytes = serverSentEventBody(stream, lineEnding).encodeToByteArray()
-
-                val events = collectChunked(bytes, chunkSize)
-
-                val label = "行尾 ${lineEnding.replace("\r", "CR").replace("\n", "LF")}，每塊 $chunkSize 個位元組"
-                assertEquals(expected, events, label)
-            }
-        }
     }
 
     // spectra-scenario: kotlin-anthropic-provider / Skip thinking deltas and ping events
@@ -330,23 +290,5 @@ class LKAnthropicClientStreamTest {
         "Refused(detail=${error.detail})"
     } catch (error: LKAIException.InvalidResponse) {
         "InvalidResponse(reason=${error.reason})"
-    }
-
-    /** 以每次寫入 [chunkSize] 個位元組、寫完就 flush 的回應內容收集串流。 */
-    private suspend fun TestScope.collectChunked(bytes: ByteArray, chunkSize: Int): List<LKAIChatStreamEvent> {
-        val body = ByteChannel()
-        backgroundScope.launch {
-            var start = 0
-            while (start < bytes.size) {
-                val end = minOf(bytes.size, start + minOf(chunkSize, bytes.size))
-                body.writeFully(bytes, start, end)
-                body.flush()
-                yield()
-                start = end
-            }
-            body.flushAndClose()
-        }
-        val recording = LKAIRecordingEngine { respond(body, HttpStatusCode.OK, serverSentEventHeaders) }
-        return LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).toList()
     }
 }

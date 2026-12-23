@@ -1,7 +1,6 @@
 package io.github.leoho0722.lkaikit.anthropic
 
 import io.github.leoho0722.lkaikit.LKAIChatRequest
-import io.github.leoho0722.lkaikit.LKAIChatStreamEvent
 import io.github.leoho0722.lkaikit.LKAIEffort
 import io.github.leoho0722.lkaikit.LKAIException
 import io.github.leoho0722.lkaikit.LKAIMessage
@@ -22,7 +21,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 
 class LKAnthropicClientRequestTest {
@@ -115,21 +113,6 @@ class LKAnthropicClientRequestTest {
         }
     }
 
-    // spectra-scenario: kotlin-anthropic-provider / Do not follow a redirect
-    @Test
-    fun stream_回應307轉址_不跟隨且以無法解讀的回應失敗() = runTest {
-        val recording = LKAIRecordingEngine {
-            respondStatus(307, body = "", headers = mapOf("location" to "https://example.com/v1/messages"))
-        }
-
-        val error = assertFailsWith<LKAIException.InvalidResponse> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
-        }
-
-        assertEquals(1, recording.requests.size)
-        assertEquals("Unexpected HTTP status 307", error.reason)
-    }
-
     // spectra-scenario: kotlin-anthropic-provider / Two clients with their own engines
     @Test
     fun stream_兩個client各用自己的engine_請求各自送到自己的engine() = runTest {
@@ -141,20 +124,6 @@ class LKAnthropicClientRequestTest {
 
         assertEquals(listOf("key-a"), recordingA.requests.map { it.headers["x-api-key"] })
         assertEquals(listOf("key-b"), recordingB.requests.map { it.headers["x-api-key"] })
-    }
-
-    // spectra-scenario: kotlin-anthropic-provider / The engine stays usable after a collection
-    @Test
-    fun stream_同一個engine連續收集兩次到結束_兩次都交出結束事件() = runTest {
-        val recording = LKAIRecordingEngine { respondEvents(LKAnthropicTestEvents.completeStream("Hi")) }
-        val client = LKAnthropicClient(apiKey = "test-key", engine = recording.engine)
-
-        val first = client.stream(validRequest).toList()
-        val second = client.stream(validRequest).toList()
-
-        assertIs<LKAIChatStreamEvent.Finished>(first.last())
-        assertIs<LKAIChatStreamEvent.Finished>(second.last())
-        assertEquals(2, recording.requests.size)
     }
 
     // spectra-scenario: kotlin-anthropic-provider / Describe a configured client and its errors

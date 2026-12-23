@@ -1,7 +1,5 @@
 package io.github.leoho0722.lkaikit
 
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicClient
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicTestEvents
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.ByteChannel
@@ -28,7 +26,7 @@ class LKAITransportFailureTest {
         val recording = LKAIRecordingEngine { throw failure }
 
         val error = assertFailsWith<LKAIException.Transport> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
         }
 
         assertSame(failure, error.cause)
@@ -40,7 +38,7 @@ class LKAITransportFailureTest {
     fun stream_讀到一段文字後連線中斷_先交出文字再丟出Transport() = runTest {
         val body = ByteChannel()
         val recording = LKAIRecordingEngine { respond(body, HttpStatusCode.OK, serverSentEventHeaders) }
-        val events = with(LKAnthropicTestEvents) { listOf(messageStart(), textBlockStart(), textDelta("Hi")) }
+        val events = listOf(LKAIFakeEvents.text("Hi"))
         launch {
             body.writeStringUtf8(serverSentEventBody(events))
             body.flush()
@@ -48,7 +46,7 @@ class LKAITransportFailureTest {
         val received = mutableListOf<LKAIChatStreamEvent>()
 
         assertFailsWith<LKAIException.Transport> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect { event ->
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect { event ->
                 received += event
                 // 以錯誤關閉時，通道裡還沒讀的資料會被丟棄，所以收到文字之後才關閉
                 body.close(IOException("broken pipe"))
@@ -65,7 +63,7 @@ class LKAITransportFailureTest {
         val recording = LKAIRecordingEngine { throw failure }
 
         val error = assertFailsWith<LKAIException.InvalidResponse> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
         }
 
         assertEquals("Unexpected error: IllegalStateException", error.reason)
@@ -78,7 +76,7 @@ class LKAITransportFailureTest {
         val recording = LKAIRecordingEngine { throw CancellationException("engine closed") }
 
         val error = assertFailsWith<LKAIException.Transport> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
         }
 
         assertIs<CancellationException>(error.cause)
@@ -92,7 +90,7 @@ class LKAITransportFailureTest {
         val recording = LKAIRecordingEngine { throw failure }
 
         val error = assertFailsWith<AssertionError> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
         }
 
         assertSame(failure, error)

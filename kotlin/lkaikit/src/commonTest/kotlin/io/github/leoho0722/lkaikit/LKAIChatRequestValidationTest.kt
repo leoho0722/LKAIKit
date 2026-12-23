@@ -1,7 +1,5 @@
 package io.github.leoho0722.lkaikit
 
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicClient
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicTestEvents
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
@@ -28,8 +26,8 @@ class LKAIChatRequestValidationTest {
         )
 
         for ((request, expected) in cases) {
-            val recording = LKAIRecordingEngine { respondEvents(LKAnthropicTestEvents.completeStream("Hi")) }
-            val client = LKAnthropicClient(apiKey = "test-key", engine = recording.engine)
+            val recording = LKAIRecordingEngine { respondEvents(LKAIFakeEvents.completeStream("Hi")) }
+            val client = LKAIFakeChatClient(recording.engine)
 
             val error = assertFailsWith<LKAIException.InvalidRequest> { client.stream(request).collect() }
 
@@ -41,10 +39,10 @@ class LKAIChatRequestValidationTest {
     // spectra-scenario: kotlin-chat-client / Accept a model name of whitespace
     @Test
     fun stream_只有空白的模型_送出請求() = runTest {
-        val recording = LKAIRecordingEngine { respondEvents(LKAnthropicTestEvents.completeStream("Hi")) }
+        val recording = LKAIRecordingEngine { respondEvents(LKAIFakeEvents.completeStream("Hi")) }
         val request = LKAIChatRequest(model = " ", messages = listOf(userMessage), maxOutputTokens = 16)
 
-        LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(request).collect()
+        LKAIFakeChatClient(recording.engine).stream(request).collect()
 
         assertEquals(1, recording.requests.size)
         assertEquals(" ", recording.requests.single().bodyJson.jsonObject.getValue("model").jsonPrimitive.content)

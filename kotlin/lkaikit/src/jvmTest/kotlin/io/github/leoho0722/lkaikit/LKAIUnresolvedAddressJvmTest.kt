@@ -1,6 +1,5 @@
 package io.github.leoho0722.lkaikit
 
-import io.github.leoho0722.lkaikit.anthropic.LKAnthropicClient
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest
 import java.nio.channels.UnresolvedAddressException
@@ -17,7 +16,7 @@ class LKAIUnresolvedAddressJvmTest {
         val recording = LKAIRecordingEngine { throw failure }
 
         val error = assertFailsWith<LKAIException.Transport> {
-            LKAnthropicClient(apiKey = "test-key", engine = recording.engine).stream(validRequest).collect()
+            LKAIFakeChatClient(recording.engine).stream(validRequest).collect()
         }
 
         assertSame(failure, error.cause)
