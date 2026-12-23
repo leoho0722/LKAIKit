@@ -81,3 +81,30 @@ internal fun LKAIException.describe(): String = when (this) {
     is LKAIException.InvalidResponse -> "InvalidResponse(reason=$reason)"
     else -> this::class.simpleName.orEmpty()
 }
+
+/**
+ * 收集一條串流的結果。
+ *
+ * @param texts 依序收到的文字，每個 `TextDelta` 一個。
+ * @param end 串流怎麼結束：`Finished(<結束原因>)`，或 [describe] 寫成的錯誤；
+ *   事件格式錯誤時一律是 `Malformed`，因為 spec 只規定 `reason` 的開頭。
+ */
+internal data class LKAIStreamOutcome(val texts: List<String>, val end: String)
+
+/** 收集 [request] 的串流到結束或失敗，回傳寫成文字的結果，方便以範例表比對。 */
+internal suspend fun LKAIChatClient.collectOutcome(request: LKAIChatRequest = validRequest): LKAIStreamOutcome {
+    val texts = mutableListOf<String>()
+    var end = "no finish event"
+    try {
+        stream(request).collect { event ->
+            when (event) {
+                is LKAIChatStreamEvent.TextDelta -> texts += event.text
+                is LKAIChatStreamEvent.Finished -> end = "Finished(${event.completion.finishReason})"
+            }
+        }
+    } catch (error: LKAIException) {
+        val isMalformed = error is LKAIException.InvalidResponse && error.reason.startsWith("Malformed stream event")
+        end = if (isMalformed) "Malformed" else error.describe()
+    }
+    return LKAIStreamOutcome(texts, end)
+}
