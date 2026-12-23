@@ -61,8 +61,9 @@ extension LKOpenAIStreamState: LKAIServerSentEventMapping {
     ///   結束事件時拒答文字不為空，或 `response.incomplete` 的原因是 `content_filter` 丟 `refused`；
     ///   `response.incomplete` 的原因不認得或沒有原因丟 `invalidResponse`；
     ///   `error` 事件與 `response.failed` 的 `code` 在 `additionalQuotaExhaustedCodes` 中丟
-    ///   `quotaExceeded`，否則丟 `code` 與 `type` 對應的錯誤，
-    ///   沒有代碼或不認得的代碼丟 `LKAIError.unrecognizedStreamError(code:message:)` 的結果
+    ///   `quotaExceeded`，否則丟 `code` 與 `type` 對應的錯誤；
+    ///   代碼不認得，或沒有代碼而且 `type` 也對應不到時，
+    ///   丟 `LKAIError.unrecognizedStreamError(code:message:)` 的結果
     /// - Note: 拒答事件只累積文字，不交出事件；已交出的文字片段保留
     mutating func handle(_ event: LKAIServerSentEvent) throws(LKAIError) -> [LKAIChatStreamEvent] {
         switch try decode(event) {

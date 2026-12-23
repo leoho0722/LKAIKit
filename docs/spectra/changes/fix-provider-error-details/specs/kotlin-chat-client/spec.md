@@ -2,7 +2,7 @@
 
 ### Requirement: Kotlin credential redaction in errors
 
-Every client of this library SHALL replace each occurrence of its API key by `[REDACTED]` in the `developerMessage` of `LKAIException.InvalidRequest`, the `detail` of `LKAIException.Refused` and the `reason` of `LKAIException.InvalidResponse` before a collection fails with the exception, whether the text comes from an HTTP response or from the middle of a stream. An empty API key SHALL leave the text unchanged. The client SHALL NOT change the text of an answer.
+Every client of this library SHALL replace each occurrence of its API key by `[REDACTED]` in the `developerMessage` of `LKAIException.InvalidRequest`, the `detail` of `LKAIException.Refused` and the `reason` of `LKAIException.InvalidResponse` before a collection fails with the exception, whether the text comes from an HTTP response or from the middle of a stream. An API key that is empty, or that holds only whitespace, SHALL leave the text unchanged. The client SHALL NOT change the text of an answer.
 
 #### Scenario: Redact the API key in the text of an error
 
@@ -22,6 +22,12 @@ Every client of this library SHALL replace each occurrence of its API key by `[R
 | `test-secret-123` | `InvalidRequest` with `developerMessage` `null` | `InvalidRequest` with `developerMessage` `null` |
 | `test-secret-123` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
 | the empty string | `InvalidRequest` with `developerMessage` `Bad request.` | `InvalidRequest` with `developerMessage` `Bad request.` |
+
+#### Scenario: Keep the error of the request check when the API key is blank
+
+- **GIVEN** a client created with an API key that is one space
+- **WHEN** the app collects the stream of a request without messages
+- **THEN** the collection fails with `InvalidRequest` whose `developerMessage` is `messages must not be empty`
 
 #### Scenario: Every provider client redacts its own API key
 

@@ -67,7 +67,7 @@ Kotlin 版的 `response.error` 原本不讀 `type`，理由是 API reference 沒
 - 換掉文字的方法寫在金鑰的包裝型別裡（Swift 的 `LKAIAPIKey`、Kotlin 的 `LKAIApiKey`），讀原始金鑰的地方不增加。`lkai` 的 `LKAIChatRunner` 改用同一個方法，少一處讀 `unredactedValue`。
 - `lkai` 自己的遮蔽保留：它的輸入是任何 `LKAIChatClientProtocol`，不一定經過共同流程。
 - 憑證是空字串時不換，否則每個位置都會插入 `[REDACTED]`。
-- Swift 版比對前先去掉憑證前後的空白與換行：HTTP 標頭的值不含它們，服務回報的是去掉之後的金鑰；去掉後是空的就不換。Kotlin 版在送出前就拒絕這種金鑰，不需要。
+- Swift 版比對前先去掉憑證前後的空白與換行：HTTP 標頭的值不含它們，服務回報的是去掉之後的金鑰；去掉後是空的就不換。Kotlin 版在送出前就拒絕前後有空白的金鑰，不會有服務回報它，所以不用去掉；但請求的檢查更早執行，它的錯誤也經過遮蔽，所以只有空白的金鑰同樣不換。
 - 以逐字元（literal）比對，不用 `Character` 比對：金鑰後面緊接著組合字元時，`Character` 比對會找不到金鑰。
 - Kotlin 版只在文字真的含有金鑰時建立新的例外，其他情況丟出原本的物件，保留 stack trace。
 

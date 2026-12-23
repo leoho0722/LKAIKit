@@ -33,11 +33,12 @@ internal class LKAIApiKey(private val unredactedValue: String) {
      * 把文字中出現的金鑰都換成 `[REDACTED]`。
      *
      * @param text 可能含有金鑰的文字，例如服務回報的錯誤訊息。
-     * @return 每一處金鑰都換掉的文字；沒有金鑰，或金鑰是空字串時，內容不變。
+     * @return 每一處金鑰都換掉的文字；沒有金鑰，或金鑰是空字串、只有空白時，內容不變。
      */
     fun redactIn(text: String): String =
-        // 空字串不能當成要換掉的文字，否則每個位置都會插入 [REDACTED]
-        if (unredactedValue.isEmpty()) text else text.replace(unredactedValue, "[REDACTED]")
+        // 空字串會在每個位置插入 [REDACTED]，只有空白的金鑰會換掉一般文字的空白，都不能當成要換掉的文字；
+        // 請求的檢查比 headerValue() 早，所以 headerValue() 會拒絕的金鑰也會走到這裡
+        if (unredactedValue.isBlank()) text else text.replace(unredactedValue, "[REDACTED]")
 
     /** 固定是 `LKAIApiKey(redacted)`，刻意不含原始值，免得金鑰被寫進 log。 */
     override fun toString(): String = "LKAIApiKey(redacted)"

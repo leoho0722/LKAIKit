@@ -37,6 +37,7 @@ struct LKAIAPIKeyTests {
         }
     }
 
+    // spectra-scenario: chat-client / Redact the credential in the text of an error
     /// 驗證文字中的每一處金鑰都換成 `[REDACTED]`；金鑰前後的空白與換行不列入比對；
     /// 沒有金鑰的文字，以及空字串或只有空白的金鑰，文字不變
     ///

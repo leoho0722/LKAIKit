@@ -52,6 +52,18 @@ class LKAICredentialRedactionTest {
         }
     }
 
+    // spectra-scenario: kotlin-chat-client / Keep the error of the request check when the API key is blank
+    @Test
+    fun stream_金鑰只有空白且請求沒有訊息_錯誤說明不變() = runTest {
+        // 請求的檢查比金鑰的檢查早，所以這種金鑰也會走到遮蔽
+        val client = LKAnthropicClient(apiKey = " ", engine = engine { respondEvents(emptyList()) })
+        val request = LKAIChatRequest(model = "test-model", messages = emptyList(), maxOutputTokens = 16)
+
+        val outcome = client.collectOutcome(request)
+
+        assertEquals("InvalidRequest(developerMessage=messages must not be empty)", outcome.end)
+    }
+
     // spectra-scenario: kotlin-chat-client / Every provider client redacts its own API key
     // spectra-scenario: kotlin-chat-client / Every provider client redacts its own API key / provider clients
     @Test
