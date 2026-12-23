@@ -1,6 +1,6 @@
 # LKAIKit（Kotlin）
 
-LKAIKit 的 Kotlin Multiplatform 版：和 Swift 版相同的一組和供應商無關的對話介面，加上 Anthropic、OpenAI 與 Google Gemini 的串流 client。程式全部寫在 common，Android、JVM 與 iOS 的行為相同。`0.1.0` 只有 Anthropic，OpenAI 與 Gemini 要用比它新的版本。Codex 與 `lkai` 只在 Swift 版。
+LKAIKit 的 Kotlin Multiplatform 版：和 Swift 版相同的一組和供應商無關的對話介面，加上 Anthropic、OpenAI 與 Google Gemini 的串流 client。程式全部寫在 common，Android、JVM 與 iOS 的行為相同。OpenAI 與 Gemini 從 `0.1.1` 開始提供，`0.1.0` 只有 Anthropic。Codex 與 `lkai` 只在 Swift 版。
 
 Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.properties` 的 `VERSION_NAME`，合併到 `main` 之後自動發佈到 Maven Central（見「發佈」），和 Swift 版的 `LKAIKitInfo.version` 無關。Kotlin 版的任何變更都不會觸發 Swift 版的發版。
 
@@ -36,7 +36,7 @@ KMP 模組：
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            implementation("io.github.leoho0722:lkaikit:0.1.0")
+            implementation("io.github.leoho0722:lkaikit:0.1.1")
         }
         androidMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.6.3")
@@ -52,7 +52,7 @@ kotlin {
 
 ```kotlin
 dependencies {
-    implementation("io.github.leoho0722:lkaikit:0.1.0")
+    implementation("io.github.leoho0722:lkaikit:0.1.1")
     implementation("io.ktor:ktor-client-okhttp:3.6.3")
 }
 ```
