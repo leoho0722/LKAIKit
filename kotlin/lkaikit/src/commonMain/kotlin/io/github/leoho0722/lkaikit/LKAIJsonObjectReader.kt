@@ -44,6 +44,9 @@ internal class LKAIJsonObjectReader(private val json: JsonObject, private val pa
         return primitive.content
     }
 
+    /** 只在是字串時才讀取的欄位；沒有這個鍵、是 `null` 或型別不符時都是 `null`，用於文件沒有寫的欄位。 */
+    fun stringOrNull(key: String): String? = (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
     /** 選填的整數欄位；放不進 `Int` 或帶小數點（包括 `5.0`）時是格式錯誤。 */
     fun optionalInt(key: String): Int? {
         val value = presentValue(key) ?: return null

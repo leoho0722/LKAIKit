@@ -8,11 +8,9 @@ import io.github.leoho0722.lkaikit.LKAIUnrecognizedStreamError
 
 /**
  * Responses API 的錯誤內容，HTTP 錯誤回應的 `error` 物件與串流中的錯誤共用。
- * 移植自 Swift 版的 `LKOpenAIErrorBody.Detail`，另外認得 `api_key_spend_limit_exceeded`、串流中的 `context_length_exceeded`
- * 與巢狀格式的 `error` 事件。
+ * 移植自 Swift 版的 `LKOpenAIErrorBody.Detail`。
  *
- * @param type 錯誤的類型 `error.type`，沒有時為 `null`；HTTP 錯誤回應與巢狀格式的 `error` 事件才有，
- *   平的格式的 `error` 事件的 `type` 是事件的種類，`response.failed` 的不讀。
+ * @param type 錯誤的類型 `error.type`，沒有時為 `null`；平的格式的 `error` 事件一律是 `null`，因為那裡的 `type` 是事件的種類。
  * @param code 錯誤代碼，沒有時為 `null`。
  * @param message 錯誤訊息，沒有時為 `null`。
  */
@@ -89,12 +87,14 @@ internal class LKOpenAIErrorBody(val type: String?, val code: String?, val messa
             event.optionalObject("error")?.let(::decodeErrorObject) ?: decodeCodeAndMessage(event)
 
         /**
-         * 讀取 `response.failed` 的 `response.error`。
+         * 讀取 `response.failed` 的 `response.error`。文件只寫 `code` 與 `message`，實際也會帶 `type`；
+         * 它不在文件裡，所以型別不是字串時當成沒有，不算格式錯誤。
          *
          * @param error `response.error`；沒有時為 `null`，當成沒有代碼的錯誤。
          * @throws LKAIJsonFormatException 欄位的型別不符時。
          */
-        fun decodeFailedResponse(error: LKAIJsonObjectReader?): LKOpenAIErrorBody = decodeCodeAndMessage(error)
+        fun decodeFailedResponse(error: LKAIJsonObjectReader?): LKOpenAIErrorBody =
+            decodeCodeAndMessage(error, type = error?.stringOrNull("type"))
 
         private fun decodeErrorObject(error: LKAIJsonObjectReader): LKOpenAIErrorBody = LKOpenAIErrorBody(
             type = error.optionalString("type"),
@@ -102,10 +102,11 @@ internal class LKOpenAIErrorBody(val type: String?, val code: String?, val messa
             message = error.optionalString("message"),
         )
 
-        private fun decodeCodeAndMessage(error: LKAIJsonObjectReader?): LKOpenAIErrorBody = LKOpenAIErrorBody(
-            type = null,
-            code = error?.optionalString("code"),
-            message = error?.optionalString("message"),
-        )
+        private fun decodeCodeAndMessage(error: LKAIJsonObjectReader?, type: String? = null): LKOpenAIErrorBody =
+            LKOpenAIErrorBody(
+                type = type,
+                code = error?.optionalString("code"),
+                message = error?.optionalString("message"),
+            )
     }
 }

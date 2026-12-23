@@ -24,12 +24,15 @@ import kotlinx.io.readByteArray
 /**
  * 以 SSE（Server-Sent Events）串流回答的供應商共用的流程，移植自 Swift 版的 `LKAIServerSentEventChatStreaming`。
  *
- * 供應商只提供下面四項，請求檢查、送出、錯誤分類、SSE 解析與例外分類都在 [makeStream]。
+ * 供應商只提供下面五項，請求檢查、送出、錯誤分類、SSE 解析與例外分類都在 [makeStream]。
  */
 internal interface LKAIServerSentEventChatStreaming {
 
     /** App 傳入的 engine；每次收集以它建立一個 `HttpClient`，用完關閉 client，不關閉 engine。 */
     val engine: HttpClientEngine
+
+    /** 建立 client 時傳入的金鑰，共同流程只用它遮蔽錯誤文字。 */
+    val apiKey: LKAIApiKey
 
     /**
      * 設定要送出的請求：網址、標頭與內容。方法固定是 POST。
@@ -68,6 +71,8 @@ internal interface LKAIServerSentEventChatStreaming {
  * 收集端已經從通道拿到、還沒交給呼叫端的事件會被丟掉。收集端取消時照常丟出 `CancellationException`；
  * 只攔 `Exception`，`Error`（例如 `OutOfMemoryError`）原樣傳遞。
  *
+ * 交出錯誤前先把文字中的金鑰換成 `[REDACTED]`；回答的文字不改。
+ *
  * @param request 要送出的對話請求。
  * @return 依序交出事件的冷 [Flow]。
  */
@@ -90,7 +95,7 @@ internal fun LKAIServerSentEventChatStreaming.makeStream(request: LKAIChatReques
         } catch (error: Exception) {
             // 收集端已經取消或失敗時，底層可能丟出其他例外；這時照取消處理，不分類
             ensureActive()
-            close(classify(error))
+            close(redact(classify(error), apiKey))
         }
     }.buffer(Channel.RENDEZVOUS)
 
@@ -183,4 +188,30 @@ private fun classify(error: Exception): LKAIException = when {
     error is IOException || error is CancellationException || isPlatformTransportFailure(error) ->
         LKAIException.Transport(cause = error)
     else -> LKAIException.InvalidResponse(reason = "Unexpected error: ${error::class.simpleName}", cause = error)
+}
+
+/**
+ * 把錯誤帶的服務文字中出現的金鑰換成 `[REDACTED]`。服務可能在錯誤訊息中回顯金鑰，App 常把這些文字寫進 log。
+ *
+ * [LKAIException] 不是 `sealed`，之後新增帶有服務文字的種類時編譯器不會提醒，要記得加在這裡。
+ *
+ * @return 種類相同、文字已遮蔽的錯誤；文字不含金鑰時是原本的錯誤，保留它的 stack trace。
+ */
+private fun redact(error: LKAIException, apiKey: LKAIApiKey): LKAIException {
+    val text = when (error) {
+        is LKAIException.InvalidRequest -> error.developerMessage
+        is LKAIException.Refused -> error.detail
+        is LKAIException.InvalidResponse -> error.reason
+        else -> null
+    } ?: return error
+    val redactedText = apiKey.redactIn(text)
+    if (redactedText == text) {
+        return error
+    }
+    return when (error) {
+        is LKAIException.InvalidRequest -> LKAIException.InvalidRequest(developerMessage = redactedText)
+        is LKAIException.Refused -> LKAIException.Refused(detail = redactedText)
+        is LKAIException.InvalidResponse -> LKAIException.InvalidResponse(reason = redactedText, cause = error.cause)
+        else -> error
+    }
 }

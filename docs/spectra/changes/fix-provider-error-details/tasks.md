@@ -11,10 +11,16 @@
 
 ## 2. Kotlin 版
 
-- [ ] 2.1 [after: 1.1] 依 design「遮蔽金鑰放在共同流程，供應商只提供自己的憑證」，讓 kotlin-chat-client 的 requirement「Kotlin credential redaction in errors」成立：`LKAIApiKey.redactIn`、共同流程的遮蔽，以及三個 client 提供自己的金鑰。驗證：新的 `LKAICredentialRedactionTest` 先失敗後通過，在 JVM、Android host 與 iOS 模擬器都執行。
-- [ ] 2.2 [after: 2.1, 1.2, 1.3] 讓 kotlin-openai-provider 的 requirement「Kotlin OpenAI error mapping」與 kotlin-gemini-provider 的 requirement「Kotlin Gemini error mapping」成立：`response.error` 的 `type` 是 `insufficient_quota` 時為 `QuotaExceeded`，Google 通用格式的 400 帶 `developerMessage`。驗證：`LKOpenAIClientErrorTest` 與 `LKGeminiClientErrorTest` 先加上新列並確認失敗，修正後在三個 target 通過。
+- [x] 2.1 [after: 1.1] 依 design「遮蔽金鑰放在共同流程，供應商只提供自己的憑證」，讓 kotlin-chat-client 的 requirement「Kotlin credential redaction in errors」成立：`LKAIApiKey.redactIn`、共同流程的遮蔽，以及三個 client 提供自己的金鑰。驗證：新的 `LKAICredentialRedactionTest` 先失敗後通過，在 JVM、Android host 與 iOS 模擬器都執行。
+  - 結果（2026-12-23）：紅燈：`LKAICredentialRedactionTest` 的兩個測試在 JVM 都失敗；實作後在 JVM、Android host 與 iOS 模擬器都通過。
+  - 結果（2026-12-23）：遮蔽寫成 `LKAIServerSentEventChatStreaming.kt` 中的 private 函式 `redact`，不是 design 原本寫的 internal 擴充函式，因為只有共同流程用到；design 的介面已經改成實際的寫法。
+- [x] 2.2 [after: 2.1, 1.2, 1.3] 讓 kotlin-openai-provider 的 requirement「Kotlin OpenAI error mapping」與 kotlin-gemini-provider 的 requirement「Kotlin Gemini error mapping」成立：`response.error` 的 `type` 是 `insufficient_quota` 時為 `QuotaExceeded`，Google 通用格式的 400 帶 `developerMessage`。驗證：`LKOpenAIClientErrorTest` 與 `LKGeminiClientErrorTest` 先加上新列並確認失敗，修正後在三個 target 通過。
+  - 結果（2026-12-23）：紅燈：OpenAI 的 `response.failed` 與 Gemini 的 HTTP 錯誤各一個測試失敗；實作後 `./gradlew check :lkaikit:compileKotlinIosArm64` 通過：JVM 148 個（略過 7 個）、Android host 147 個（略過 7 個）、iOS 模擬器 146 個，略過的都是實際 API 測試。
+  - 結果（2026-12-23）：原本單獨檢查 `response.error` 的 `type` 不是字串的測試併入範例表，因為 spec 的範例表現在有這一列。
 
 ## 3. 文件與驗證
 
-- [ ] 3.1 [after: 2.2] 文件和完成後的行為一致：`docs/adding-a-provider.md` 第 3 章寫明第五個要求、遮蔽的位置與 `unredactedValue` 的允許清單，第 4 章「錯誤格式」與相關的列寫兩版現在的行為，第 5 章記下被改寫的舊決定，第 7 章把處理完的四列標成已解決；`kotlin/README.md` 移除三條已經不存在的差異、更新「用不到的欄位」與移植基準的說明；`AGENTS.md` 的共同流程寫明第五個要求。驗證：內容審查，並以 `grep` 確認沒有留下「四個要求」「Swift 版只讀平的格式」之類的舊敘述。
+- [x] 3.1 [after: 2.2] 文件和完成後的行為一致：`docs/adding-a-provider.md` 第 3 章寫明第五個要求、遮蔽的位置與 `unredactedValue` 的允許清單，第 4 章「錯誤格式」與相關的列寫兩版現在的行為，第 5 章記下被改寫的舊決定，第 7 章把處理完的四列標成已解決；`kotlin/README.md` 移除三條已經不存在的差異、更新「用不到的欄位」與移植基準的說明；`AGENTS.md` 的共同流程寫明第五個要求。驗證：內容審查，並以 `grep` 確認沒有留下「四個要求」「Swift 版只讀平的格式」之類的舊敘述。
+  - 結果（2026-12-23）：`grep` 確認 `docs/adding-a-provider.md`、`kotlin/README.md`、`AGENTS.md` 與兩版程式都沒有「四個要求」「只讀平的格式」「Swift 版還不認得」；`redactAPIKey` 只剩第 5 章記錄舊決定的地方提到舊的做法。
+  - 結果（2026-12-23）：`kotlin/README.md` 另外寫明服務的文字放在哪些欄位、其中的金鑰已經遮蔽。
 - [ ] 3.2 [after: 3.1] 兩版的完整檢查通過：`swift test`、`bash .github/scripts/release/tests/run-tests.sh`、iOS 模擬器建置、`./gradlew check :lkaikit:compileKotlinIosArm64`；以 Keychain 的三把金鑰與 Codex 的 access token 重跑兩版的實際 API 測試；`spectra validate` 與 `spectra coverage` 沒有缺漏。驗證：上述指令的結果記在這個任務下，並以 script 確認輸出與報告不含任何金鑰。

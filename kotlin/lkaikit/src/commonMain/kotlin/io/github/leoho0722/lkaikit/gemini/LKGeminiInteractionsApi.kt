@@ -29,7 +29,7 @@ import kotlinx.serialization.json.putJsonObject
  * 檢查不過時丟出的 [LKAIException.InvalidApiKey] 在 engine 收到請求之前發生。
  */
 internal class LKGeminiInteractionsApi(
-    private val apiKey: LKAIApiKey,
+    override val apiKey: LKAIApiKey,
     override val engine: HttpClientEngine,
     private val shouldStoreResponses: Boolean,
 ) : LKAIServerSentEventChatStreaming {
@@ -43,7 +43,8 @@ internal class LKGeminiInteractionsApi(
 
     /** 先試 Interactions 格式，不是的話再試 Google 通用格式。 */
     override fun httpError(statusCode: Int, headers: Headers, body: String): LKAIException? {
-        val interactionsBody = LKGeminiErrorBody.parse(body) ?: return LKGeminiGoogleErrorBody.parse(body)?.httpException()
+        val interactionsBody = LKGeminiErrorBody.parse(body)
+            ?: return LKGeminiGoogleErrorBody.parse(body)?.httpException(statusCode)
         return interactionsBody.httpException(statusCode)
     }
 

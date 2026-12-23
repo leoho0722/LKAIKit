@@ -156,6 +156,7 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 - 請求在收集時、送出前檢查：模型是空字串、沒有任何訊息，或 `maxOutputTokens` 小於 1 時，丟出 `LKAIException.InvalidRequest`，不送出請求。
 - 金鑰只放在上表的標頭，不出現在網址、`toString()` 與錯誤訊息；client 只把金鑰保存在記憶體。金鑰含有可見 ASCII（U+0021 到 U+007E）以外的字元時（例如結尾多了 LF 或空白），收集時丟出沒有 `cause` 的 `InvalidApiKey`，不送出請求：Ktor 與 OkHttp 檢查標頭值時丟出的例外訊息含有整個值，不先擋下的話金鑰會進到錯誤的 `cause`。`LKAIChatRequest`、`LKAIMessage`、`TextDelta` 與 `LKAIChatResponse` 的 `toString()` 只列出文字長度，不含對話內容。
 - 錯誤的 `message` 是每個種類固定的英文，不含金鑰、網址、服務的技術文字或拒答原因，可以寫進 log。只記錄 `message` 或 `toString()`，不要把整個例外交給 log（例如 `Log.e(tag, "...", e)`）：stack trace 會連 `cause` 的文字一起印出。細節放在各種類的欄位：
+  - 服務的文字放在 `InvalidRequest` 的 `developerMessage`、`Refused` 的 `detail` 與 `InvalidResponse` 的 `reason`。其中出現的金鑰已經換成 `[REDACTED]`；服務自己打碼或編碼過的片段認不出來，請求內容也可能被引用，記錄 log 前先確認可以留下這些文字。
   - `Transport` 的 `cause` 是 engine 原本的例外，它的文字可能含端點網址（上表的固定網址，不含金鑰與查詢參數），記錄 log 時不要直接印出 `cause` 的文字。
   - `Refused` 的 `detail` 可能是模型寫的說明或拒答文字，會引用使用者的內容，記錄 log 時比照使用者的內容處理。
 - 以 `-ea`（開啟 assertion）執行，或開啟 kotlinx.coroutines debug 模式的 JVM App：kotlinx.coroutines 會在例外跨過 coroutine 時換成複本（`cause` 是原本的例外），所以接到的 `LKAIException` 可能不是函式庫丟出的同一個物件。請依型別與欄位判斷，不要比較物件是否相同。Android、iOS 與一般執行的 JVM App 不受影響。
@@ -223,10 +224,7 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 - **逾時的預設值**：兩版都不自己設定逾時。Swift 版與 Kotlin 的 Darwin engine 是 Apple 的 60 秒；Android 與 JVM 用的 OkHttp engine 預設是 10 秒，要由 App 調整（見「engine 的設定」）。
 - **結束原因是 enum**：Swift 版的 `LKAIFinishReason` 標 `@nonexhaustive`，新增 case 不破壞 App；Kotlin 版是一般 `enum class`，新增值會讓沒寫 `else` 的 `when` 編譯失敗，所以新增值時升 MINOR。不改成抽象類別的理由見 `add-android-library` 的 design。
 - **沒有拒答備援**：Swift 版 `LKAnthropicClient` 的 `refusalFallback` 沒有移植，拒答一律以 `Refused` 丟出。
-- **OpenAI 的金鑰花費上限**：OpenAI 回報 `api_key_spend_limit_exceeded`（API 金鑰達到每月花費上限）時，Kotlin 版一律是 `QuotaExceeded`。Swift 版還不認得這個代碼：HTTP 429 時，只有錯誤的 `type` 是 `insufficient_quota` 才是額度用完，否則是可重試的 `rateLimited`；在串流中是 `invalidResponse`。
-- **OpenAI 的 `error` 事件**：OpenAI 在串流中回報錯誤時，實際上有兩種格式：文件寫的平的格式，以及把內容放在巢狀的 `error` 物件裡。Kotlin 版兩種都讀；Swift 版只讀平的格式，遇到巢狀格式時一律是可重試的 `serviceUnavailable`（500），包括額度用完與政策阻擋。
-- **OpenAI 串流中的輸入過長**：`response.failed` 或 `error` 事件的代碼是 `context_length_exceeded` 時，Kotlin 版是 `InvalidRequest`，和 HTTP 400 時相同；Swift 版是 `invalidResponse`。
-- **用不到的欄位**：Kotlin 版的 OpenAI 與 Gemini 只讀決定結果需要的欄位，其他欄位的型別不符時不影響結果。Swift 版會先解碼其中一部分（例如失敗的回應裡的用量），型別不符時以格式錯誤失敗，或改用預設分類。官方文件與實測中都沒有出現這種回應。
+- **用不到的欄位**：Kotlin 版的 OpenAI 與 Gemini 只讀決定結果需要的欄位，其他欄位的型別不符時不影響結果。Swift 版會先解碼其中一部分（例如失敗的回應裡的用量，或 `response.failed` 的錯誤裡的 `type`），型別不符時以格式錯誤失敗，或改用預設分類。官方文件與實測中都沒有出現這種回應。
 - **命名**：照 Kotlin 慣例，`LKAIChatClientProtocol` 叫 `LKAIChatClient`、`LKAIError` 叫 `LKAIException`，縮寫只大寫第一個字母（`InvalidApiKey`），enum 的值用大寫底線（`MAX_OUTPUT_TOKENS`）；`invalidRequest` 的 `message` 叫 `developerMessage`，因為 `Throwable.message` 已經有其他用途。
 
 ## 開發
@@ -282,7 +280,7 @@ xcrun simctl shutdown <模擬器的 UDID>
   | OpenAI | `Sources/LKAIOpenAI`（Codex 專用的 `LKOpenAICodex*` 除外） | `openai-provider` | `io.github.leoho0722.lkaikit.openai` | `kotlin-openai-provider` |
   | Gemini | `Sources/LKAIGemini` | `gemini-provider` | `io.github.leoho0722.lkaikit.gemini` | `kotlin-gemini-provider` |
 
-  - 移植基準：四個範圍都移植自 Swift 版 `0.3.1`（tag `0.3.1`，commit `0ac2374`）。移植 Swift 版變更的 PR，依「發佈」的「合併之前」對帳後更新這一行，寫明對應到 Swift 版的哪一版。
+  - 移植基準：四個範圍都移植自 Swift 版 `0.3.1`（tag `0.3.1`，commit `0ac2374`），再加上 `fix-provider-error-details` 在兩版同時做的修正（OpenAI 的錯誤、Gemini 的錯誤說明、遮蔽錯誤文字中的金鑰）。移植 Swift 版變更的 PR，依「發佈」的「合併之前」對帳後更新這一行，寫明對應到 Swift 版的哪一版。
   - Swift 版改了表中任何一列的行為（spec 或程式，不改 spec 的修正也算）時，檢查同一列的 Kotlin 版要不要跟；反過來，Kotlin 版改了行為，或查到哪一家 API 的新事實時，檢查同一列的 Swift 版與 `docs/adding-a-provider.md` 第 4 章那一家的欄位。決定不跟時在 proposal 寫明，兩版刻意不同的地方記在上面「和 Swift 版刻意不同的地方」。
   - 和 Swift 版各有一份、要一起改的內容：effort 的可用值（`LKAIEffort.kt` 的 KDoc 與「使用方式」的 effort 那一條，對應 `docs/adding-a-provider.md` 列出的 Swift 版位置）。
 

@@ -92,7 +92,7 @@ Kotlin 版的 `message` 不是字串時當成沒有訊息，不影響 `API_KEY_I
 **介面**
 
 - Swift：`package protocol LKAIServerSentEventChatStreaming` 新增 `var credential: LKAIAPIKey { get }`；`LKAIAPIKey` 新增 `package func redactingKey(in text: String) -> String`；`LKAIError` 新增 internal 的 `func redacting(_ credential: LKAIAPIKey) -> LKAIError`。公開 API 不變。
-- Kotlin：internal 的 `LKAIServerSentEventChatStreaming` 新增 `val apiKey: LKAIApiKey`；`LKAIApiKey` 新增 `fun redactIn(text: String): String`；internal 的擴充函式 `LKAIException.redacting(apiKey: LKAIApiKey): LKAIException`。公開 API 不變。
+- Kotlin：internal 的 `LKAIServerSentEventChatStreaming` 新增 `val apiKey: LKAIApiKey`；`LKAIApiKey` 新增 `fun redactIn(text: String): String`；`LKAIServerSentEventChatStreaming.kt` 中的 private 函式 `redact(error: LKAIException, apiKey: LKAIApiKey): LKAIException`；`LKAIJsonObjectReader` 新增 `fun stringOrNull(key: String): String?`，讀 `response.error` 的 `type`。公開 API 不變。
 
 **失敗的情況**：無法解碼的事件仍是 `.invalidResponse`，說明一樣經過遮蔽。
 

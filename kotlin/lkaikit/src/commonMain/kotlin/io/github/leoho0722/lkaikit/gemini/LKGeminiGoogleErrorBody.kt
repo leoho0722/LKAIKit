@@ -1,5 +1,6 @@
 package io.github.leoho0722.lkaikit.gemini
 
+import io.github.leoho0722.lkaikit.LKAIDefaultHttpError
 import io.github.leoho0722.lkaikit.LKAIException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -16,11 +17,22 @@ import kotlinx.serialization.json.longOrNull
  * [io.github.leoho0722.lkaikit.LKAIJsonObjectReader]。
  *
  * @param isApiKeyInvalid `error.details` 有一個物件的 `reason` 是 `API_KEY_INVALID`。
+ * @param message 給開發者看的訊息 `error.message`；沒有，或不是字串時為 `null`。
  */
-internal class LKGeminiGoogleErrorBody(private val isApiKeyInvalid: Boolean) {
+internal class LKGeminiGoogleErrorBody(private val isApiKeyInvalid: Boolean, private val message: String?) {
 
-    /** 金鑰無效時的錯誤（服務回應的狀態碼是 400，不是 401）；其他情況為 `null`，由共同流程改用預設分類。 */
-    fun httpException(): LKAIException? = if (isApiKeyInvalid) LKAIException.InvalidApiKey() else null
+    /**
+     * 分類 HTTP 錯誤回應。金鑰無效優先於狀態碼，因為服務回應的狀態碼是 400，不是 401。
+     *
+     * @param statusCode HTTP 狀態碼。
+     * @return 對應的錯誤；沒有更明確的規則時為 `null`，由共同流程改用預設分類。
+     */
+    fun httpException(statusCode: Int): LKAIException? =
+        if (isApiKeyInvalid) {
+            LKAIException.InvalidApiKey()
+        } else {
+            LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = message)
+        }
 
     companion object {
 
@@ -43,6 +55,7 @@ internal class LKGeminiGoogleErrorBody(private val isApiKeyInvalid: Boolean) {
             val details = error["details"] as? JsonArray
             return LKGeminiGoogleErrorBody(
                 isApiKeyInvalid = details.orEmpty().any { (it as? JsonObject)?.get("reason") == JsonPrimitive("API_KEY_INVALID") },
+                message = (error["message"] as? JsonPrimitive)?.takeIf { it.isString }?.content,
             )
         }
     }
