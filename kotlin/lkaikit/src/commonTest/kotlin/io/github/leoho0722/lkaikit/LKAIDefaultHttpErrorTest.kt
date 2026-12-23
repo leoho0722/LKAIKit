@@ -52,6 +52,27 @@ class LKAIDefaultHttpErrorTest {
         }
     }
 
+    @Test
+    fun invalidRequest_預設分類是無效請求的狀態碼_回傳帶訊息的InvalidRequest() {
+        for (statusCode in listOf(400, 404, 409, 413, 422)) {
+            val error = LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = "Bad request")
+
+            assertEquals("InvalidRequest(developerMessage=Bad request)", error?.describe(), "狀態碼 $statusCode")
+            assertEquals(
+                "InvalidRequest(developerMessage=null)",
+                LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = null)?.describe(),
+                "狀態碼 $statusCode，沒有訊息",
+            )
+        }
+    }
+
+    @Test
+    fun invalidRequest_預設分類是其他種類的狀態碼_回傳null() {
+        for (statusCode in listOf(401, 402, 403, 429, 500, 302)) {
+            assertNull(LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = "Bad request"), "狀態碼 $statusCode")
+        }
+    }
+
     // spectra-scenario: kotlin-chat-client / Catch every kind through the base class
     @Test
     fun stream_狀態碼401_以LKAIException接住的是InvalidApiKey() = runTest {
