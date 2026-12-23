@@ -29,6 +29,9 @@ internal sealed class LKOpenAIStreamEvent {
     /** `response.incomplete`：回答沒有完成；[reason] 是 `incomplete_details.reason`，沒有時為 `null`。 */
     class Incomplete(val model: String?, val usage: LKAIUsage?, val reason: String?) : LKOpenAIStreamEvent()
 
+    /** `error` 事件或 `response.failed`：服務在串流中回報的錯誤。 */
+    class Failed(val error: LKOpenAIErrorBody) : LKOpenAIStreamEvent()
+
     /** 不交出任何對話事件的事件，例如生命週期、推理摘要與不認得的類型。 */
     data object Ignored : LKOpenAIStreamEvent()
 
@@ -63,6 +66,11 @@ internal sealed class LKOpenAIStreamEvent {
                     reason = response.optionalObject("incomplete_details")?.optionalString("reason"),
                 )
             }
+            "response.failed" -> {
+                val response = event.requiredObject("response")
+                Failed(error = LKOpenAIErrorBody.decodeStreamError(response.optionalObject("error")))
+            }
+            "error" -> Failed(error = LKOpenAIErrorBody.decodeStreamError(event))
             else -> Ignored
         }
 

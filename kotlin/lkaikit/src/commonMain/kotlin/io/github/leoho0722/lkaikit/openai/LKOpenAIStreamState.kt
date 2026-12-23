@@ -39,6 +39,7 @@ internal class LKOpenAIStreamState : LKAIServerSentEventMapping {
                 throwIfRefused()
                 listOf(makeFinished(makeFinishReason(streamEvent.reason), streamEvent.usage, streamEvent.model))
             }
+            is LKOpenAIStreamEvent.Failed -> throw streamEvent.error.streamException()
             LKOpenAIStreamEvent.Ignored -> emptyList()
         }
 

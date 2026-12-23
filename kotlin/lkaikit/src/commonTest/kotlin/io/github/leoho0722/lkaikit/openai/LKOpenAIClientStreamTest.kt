@@ -58,6 +58,7 @@ class LKOpenAIClientStreamTest {
             """{"type":"response.completed","response":{"model":5}}""",
             """{"type":"response.completed","response":{"usage":{"input_tokens":"12","output_tokens":5}}}""",
             """{"type":"response.incomplete","response":{"incomplete_details":"max_output_tokens"}}""",
+            """{"type":"response.failed","response":{"error":"server_error"}}""",
         )
 
         for (data in malformedData) {
@@ -75,6 +76,9 @@ class LKOpenAIClientStreamTest {
             """{"type":"response.completed","response":{"error":"none","incomplete_details":"none"}}""" to "Finished(COMPLETED)",
             """{"type":"response.incomplete","response":{"error":"none","incomplete_details":{"reason":"max_output_tokens"}}}""" to
                 "Finished(MAX_OUTPUT_TOKENS)",
+            """{"type":"response.failed","response":{"model":5,"usage":"none","incomplete_details":"none",""" +
+                """"error":{"code":"server_error","message":"Failed."}}}""" to
+                "ServiceUnavailable(statusCode=500, retryAfter=null)",
         )
 
         for ((data, expected) in cases) {

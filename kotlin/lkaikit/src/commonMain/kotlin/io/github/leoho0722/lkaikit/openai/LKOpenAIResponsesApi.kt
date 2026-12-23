@@ -42,7 +42,8 @@ internal class LKOpenAIResponsesApi(
         builder.setBody(TextContent(text = body.toString(), contentType = ContentType.Application.Json))
     }
 
-    override fun httpError(statusCode: Int, headers: Headers, body: String): LKAIException? = null
+    override fun httpError(statusCode: Int, headers: Headers, body: String): LKAIException? =
+        LKOpenAIErrorBody.parse(body)?.httpException(statusCode)
 
     override fun makeEventMapper(): LKAIServerSentEventMapping = LKOpenAIStreamState()
 
