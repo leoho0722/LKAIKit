@@ -2,7 +2,7 @@
 
 ### Requirement: Credential redaction in errors
 
-Every client SHALL replace each occurrence of its credential, the API key or access token that it was created with, by `[REDACTED]` in the text of a provider that an error carries: the provider message of an invalid-request error, the detail of a refused error, and the description of an invalid-response error. The client SHALL do so for every error that it reports, whether the error comes from an HTTP response or from the middle of a stream. An empty credential SHALL leave the text unchanged. The client SHALL NOT change the text of an answer.
+Every client SHALL replace each occurrence of its credential, the API key or access token that it was created with, by `[REDACTED]` in the text of a provider that an error carries: the provider message of an invalid-request error, the detail of a refused error, and the description of an invalid-response error. The client SHALL do so for every error that it reports, whether the error comes from an HTTP response or from the middle of a stream. The client SHALL leave out whitespace and newlines at the start and the end of the credential when it looks for the credential in the text, because an HTTP header value does not carry them; a credential that is empty, or that holds only whitespace and newlines, SHALL leave the text unchanged. The client SHALL NOT change the text of an answer.
 
 #### Scenario: Redact the credential in the text of an error
 
@@ -21,7 +21,10 @@ Every client SHALL replace each occurrence of its credential, the API key or acc
 | `test-secret-123` | invalid request, message `max_tokens: too large` | invalid request, message `max_tokens: too large` |
 | `test-secret-123` | invalid request without a message | invalid request without a message |
 | `test-secret-123` | service unavailable, status 500, no retry delay | service unavailable, status 500, no retry delay |
+| `test-secret-123` followed by a space | invalid request, message `Key test-secret-123 is malformed.` | invalid request, message `Key [REDACTED] is malformed.` |
+| `test-secret-123` followed by LF | invalid request, message `Key test-secret-123 is malformed.` | invalid request, message `Key [REDACTED] is malformed.` |
 | the empty string | invalid request, message `Bad request.` | invalid request, message `Bad request.` |
+| one space | invalid request, message `Bad request.` | invalid request, message `Bad request.` |
 
 #### Scenario: Every provider client redacts its own credential
 

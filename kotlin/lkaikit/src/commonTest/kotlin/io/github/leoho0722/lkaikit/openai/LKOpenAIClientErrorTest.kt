@@ -223,6 +223,12 @@ class LKOpenAIClientErrorTest {
             """{"type":"error","error":{"type":"invalid_request_error","code":"context_length_exceeded",""" +
                 """"message":"Your input exceeds the context window of this model."}}""" to
                 "InvalidRequest(developerMessage=Your input exceeds the context window of this model.)",
+            """{"type":"error","error":{"type":"invalid_request_error","code":null,""" +
+                """"message":"Your input exceeds the context window of this model."}}""" to
+                "InvalidRequest(developerMessage=Your input exceeds the context window of this model.)",
+            """{"type":"error","error":{"type":"invalid_request_error","code":"new_unknown_code",""" +
+                """"message":"Something went wrong."}}""" to
+                "InvalidResponse(reason=Unrecognized stream error code new_unknown_code: Something went wrong.)",
             """{"type":"error","error":{}}""" to "ServiceUnavailable(statusCode=500, retryAfter=null)",
             """{"type":"error","code":5,"message":5,"error":{"code":"server_is_overloaded"}}""" to
                 "ServiceUnavailable(statusCode=503, retryAfter=null)",
@@ -256,6 +262,8 @@ class LKOpenAIClientErrorTest {
             """{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}""" to "QuotaExceeded",
             """{"type":"insufficient_quota","code":"bio_policy","message":"Request blocked."}""" to "Refused(detail=bio_policy)",
             """{"type":5,"code":"server_error","message":"Failed."}""" to "ServiceUnavailable(statusCode=500, retryAfter=null)",
+            """{"type":"invalid_request_error","message":"Invalid request."}""" to
+                "InvalidRequest(developerMessage=Invalid request.)",
             """{"code":"new_unknown_code"}""" to
                 "InvalidResponse(reason=Unrecognized stream error code new_unknown_code: no message)",
             null to "ServiceUnavailable(statusCode=500, retryAfter=null)",

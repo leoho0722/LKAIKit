@@ -224,7 +224,7 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 - **逾時的預設值**：兩版都不自己設定逾時。Swift 版與 Kotlin 的 Darwin engine 是 Apple 的 60 秒；Android 與 JVM 用的 OkHttp engine 預設是 10 秒，要由 App 調整（見「engine 的設定」）。
 - **結束原因是 enum**：Swift 版的 `LKAIFinishReason` 標 `@nonexhaustive`，新增 case 不破壞 App；Kotlin 版是一般 `enum class`，新增值會讓沒寫 `else` 的 `when` 編譯失敗，所以新增值時升 MINOR。不改成抽象類別的理由見 `add-android-library` 的 design。
 - **沒有拒答備援**：Swift 版 `LKAnthropicClient` 的 `refusalFallback` 沒有移植，拒答一律以 `Refused` 丟出。
-- **用不到的欄位**：Kotlin 版的 OpenAI 與 Gemini 只讀決定結果需要的欄位，其他欄位的型別不符時不影響結果。Swift 版會先解碼其中一部分（例如失敗的回應裡的用量，或 `response.failed` 的錯誤裡的 `type`），型別不符時以格式錯誤失敗，或改用預設分類。官方文件與實測中都沒有出現這種回應。
+- **用不到的欄位**：Kotlin 版的 OpenAI 與 Gemini 只讀決定結果需要的欄位，其他欄位的型別不符時不影響結果。Swift 版會先解碼其中一部分（例如失敗的回應裡的用量），型別不符時以格式錯誤失敗，或改用預設分類。有兩個欄位兩版都用得到，但型別不符時的結果不同：`response.failed` 的錯誤裡的 `type` 與 Google 通用格式的 `message` 不是字串時，Kotlin 版當成沒有這個欄位；Swift 版前者是格式錯誤，後者改用預設分類。官方文件與實測中都沒有出現這種回應。
 - **命名**：照 Kotlin 慣例，`LKAIChatClientProtocol` 叫 `LKAIChatClient`、`LKAIError` 叫 `LKAIException`，縮寫只大寫第一個字母（`InvalidApiKey`），enum 的值用大寫底線（`MAX_OUTPUT_TOKENS`）；`invalidRequest` 的 `message` 叫 `developerMessage`，因為 `Throwable.message` 已經有其他用途。
 
 ## 開發

@@ -167,6 +167,11 @@ struct LKOpenAIClientErrorTests {
             expectation: .error(.quotaExceeded)
         ),
         ErrorEventCase(
+            code: "credit_balance_exhausted",
+            message: "Your credit balance is exhausted.",
+            expectation: .error(.quotaExceeded)
+        ),
+        ErrorEventCase(
             code: "api_key_spend_limit_exceeded",
             message: "API key spend limit exceeded.",
             expectation: .error(.quotaExceeded)
@@ -271,6 +276,16 @@ struct LKOpenAIClientErrorTests {
             )
         ),
         ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"invalid_request_error","code":null,"message":"Your input exceeds the context window of this model."}}"#,
+            expectation: .error(
+                .invalidRequest(message: "Your input exceeds the context window of this model.")
+            )
+        ),
+        ErrorEventCase(
+            data: #"{"type":"error","error":{"type":"invalid_request_error","code":"new_unknown_code","message":"Something went wrong."}}"#,
+            expectation: .invalidResponse(containing: ["new_unknown_code", "Something went wrong."])
+        ),
+        ErrorEventCase(
             data: #"{"type":"error","error":{}}"#,
             expectation: .error(.serviceUnavailable(statusCode: 500, retryAfter: nil))
         ),
@@ -323,6 +338,10 @@ struct LKOpenAIClientErrorTests {
         FailedResponseCase(
             errorJSON: #"{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}"#,
             expectation: .error(.quotaExceeded)
+        ),
+        FailedResponseCase(
+            errorJSON: #"{"type":"invalid_request_error","message":"Invalid request."}"#,
+            expectation: .error(.invalidRequest(message: "Invalid request."))
         ),
         FailedResponseCase(
             errorJSON: #"{"code":"new_unknown_code","message":"Something went wrong."}"#,

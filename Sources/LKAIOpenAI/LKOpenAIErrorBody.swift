@@ -12,7 +12,7 @@ import LKAICore
 /// - Note: HTTP 錯誤回應的外層是 `{"error": {…}}`，以 `init?(text:)` 解碼，分類用的是裡面的 `error` 物件
 /// - Note: `error` 事件有兩種格式：錯誤內容在巢狀的 `error` 物件，或直接放在事件的最外層；兩種都解成 `Detail`，
 ///   由 `LKOpenAIStreamEvent` 決定讀哪一層
-/// - Note: 放在最外層時，`type` 是事件種類，固定為 `error`，不是錯誤類型；它不等於 `insufficient_quota`，不影響分類
+/// - Note: 放在最外層時，`type` 是事件種類，固定為 `error`，不是錯誤類型；它不等於分類用到的任何錯誤類型，不影響分類
 /// - Note: `response.failed` 的 `response.error` 也解成 `Detail`；文件只寫 `code` 與 `message`，實際也會帶 `type`
 /// - Note: `message`、`type`、`code` 都是 Optional，缺少或為 null 都能解碼，所以缺 `message` 的額度錯誤仍能判斷成額度用完
 /// - Note: `LKOpenAIClient` 與 `LKOpenAICodexClient` 共用，修改前見 `docs/adding-a-provider.md` 第 3 章
@@ -95,7 +95,8 @@ extension LKOpenAIErrorBody {
         /// 串流中的 `error` 事件與 `response.failed` 依 `code` 與 `type` 對應成的錯誤
         ///
         /// - Note: 串流中沒有 HTTP 標頭可讀，所以限流與服務不可用都不帶等待時間
-        /// - Note: 沒有代碼與不認得的代碼，都依 chat-client「Unrecognized stream errors」的共同規則，
+        /// - Note: 沒有代碼、`type` 是 `invalid_request_error` 時是無效請求：重試不會成功，不能當成服務不可用
+        /// - Note: 其餘沒有代碼的錯誤與不認得的代碼，都依 chat-client「Unrecognized stream errors」的共同規則，
         ///   由 `LKAIError.unrecognizedStreamError(code:message:)` 回報
         var streamError: LKAIError {
             if isPolicyViolation {
@@ -105,7 +106,9 @@ extension LKOpenAIErrorBody {
                 return .quotaExceeded
             }
             guard let code else {
-                return .unrecognizedStreamError(code: nil, message: message)
+                return type == "invalid_request_error"
+                    ? .invalidRequest(message: message)
+                    : .unrecognizedStreamError(code: nil, message: message)
             }
             switch code {
             case "rate_limit_exceeded", "slow_down":

@@ -9,7 +9,7 @@
 - **Google 的錯誤規範**（AIP-193）：`error.message` 是給開發者看的英文除錯文字。規範沒有說它會不會含有使用者資料或金鑰。
 - Gemini 的錯誤代碼頁有 `failed_precondition`（400，前提不成立，例如沒有開啟計費）。以 Google 通用格式收到時，兩版現在都不保留說明。
 
-服務會不會真的在 400 或串流錯誤中回顯金鑰，沒有實例。實測的金鑰錯誤都是 401，或 Google 通用格式的 `API_KEY_INVALID`，兩者都不保留文字。
+服務會不會真的在 400 或串流錯誤中回顯金鑰，沒有實例；403 有：Google 在金鑰被停用時的 `error.message` 直接帶著金鑰（discuss.ai.google.dev 第 108467 則討論），兩版的 403 都不保留文字。實測的金鑰錯誤都是 401，或 Google 通用格式的 `API_KEY_INVALID`，兩者都不保留文字。
 
 限制：
 
@@ -20,7 +20,7 @@
 
 **Goals:**
 
-- 同一份 OpenAI 錯誤，兩版得到相同的種類，HTTP 與串流也得到相同的種類。
+- 同一份 OpenAI 錯誤，兩版得到相同的種類；重試不會成功的錯誤（政策、額度、無效請求）在串流中也不會被當成可以重試。
 - 金鑰不出現在任何供應商回報的任何錯誤，新增供應商時不用記得這件事。
 - 開發者看得到 Gemini 400 的原因。
 
@@ -30,7 +30,8 @@
 - 不改 `.transport` 的 `underlying`（Kotlin 的 `cause`）：它是系統的網路錯誤，不是服務的文字。Swift 版要不要在送出前檢查金鑰的字元，仍留在第 7 章。
 - 不遮蔽回答的文字：那是模型的輸出，改寫它會破壞內容。
 - Codex 的帳號 ID 維持只在 401 保證不出現：它不是密鑰，也不是 `LKAIAPIKey`。
-- 不加 Codex CLI 認得的其他代碼（例如 `content_policy_violation`、`inference_hook_denied`）。它們現在是不可重試的 `.invalidResponse`，說明帶著代碼與訊息，不會造成重試。
+- 不加 Codex CLI 認得的其他代碼（例如 `content_policy_violation`、`inference_hook_denied`）。它們現在是不可重試的 `.invalidResponse`，說明帶著代碼與訊息，不會造成重試。上面第三個來源收到的 `subscription_sharing_usage_limit_exceeded`（ChatGPT 方案的用量用完）也一樣：它只在以方案的 token 呼叫 `api.openai.com` 時出現，`LKOpenAIClient` 用的是 API 金鑰。
+- Codex 的串流不以 `type` 判斷 `usage_limit_reached` 與 `usage_not_included`：沿用 `fix-codex-review-findings`「Codex 串流中的 usage_not_included 回報額度用完」的範圍，Codex CLI 的串流也只看 `code`。
 - 不讀 Google 通用格式 `details` 的其他內容，也不把 `status` 放進訊息。
 - 不改 Swift 版 `Response` 一律解碼 `error`、`usage` 的做法，仍留在第 7 章。
 
@@ -50,6 +51,14 @@
 
 Kotlin 版的 `response.error` 原本不讀 `type`，理由是 API reference 沒有這個欄位。新的依據顯示實際會送，所以一起改成讀它，兩版才會一致。Kotlin 版維持寬鬆：`response.error` 的 `type` 不是字串時略過，照 `code` 分類。Swift 版會先解碼這個欄位，型別不符時是 `.invalidResponse`，這是兩版原本就有的差異，寫在 `kotlin/README.md`「用不到的欄位」。
 
+### 沒有代碼、type 是 invalid_request_error 時是無效請求
+
+巢狀的 `error` 物件與 `response.error` 沒有 `code`、`type` 是 `invalid_request_error` 時，回報帶訊息的 `.invalidRequest`，不再是可重試的 500。同一個物件以 HTTP 400 收到時就是這個結果，openai-provider 的 HTTP 範例表有這一列。
+
+有代碼但不認得時仍是 `.invalidResponse`：說明會帶著代碼，開發者看得到，也不會重試。其他 `type` 沒有代碼時維持 500，收到的實例是 `server_error` 與 `service_unavailable_error`，重試有意義。
+
+（審查後加入，2026-12-23。）
+
 ### 遮蔽金鑰放在共同流程，供應商只提供自己的憑證
 
 `LKAIServerSentEventChatStreaming` 新增第五個要求：憑證（Swift 是 `credential: LKAIAPIKey`，Kotlin 是 `apiKey: LKAIApiKey`）。`makeStream` 在交出任何錯誤之前，把 `.invalidRequest` 的訊息、`.refused` 的原因與 `.invalidResponse` 的說明中的憑證換成 `[REDACTED]`，其他種類原樣交出。HTTP 錯誤、串流錯誤與請求檢查的錯誤都經過同一處。
@@ -58,6 +67,7 @@ Kotlin 版的 `response.error` 原本不讀 `type`，理由是 API reference 沒
 - 換掉文字的方法寫在金鑰的包裝型別裡（Swift 的 `LKAIAPIKey`、Kotlin 的 `LKAIApiKey`），讀原始金鑰的地方不增加。`lkai` 的 `LKAIChatRunner` 改用同一個方法，少一處讀 `unredactedValue`。
 - `lkai` 自己的遮蔽保留：它的輸入是任何 `LKAIChatClientProtocol`，不一定經過共同流程。
 - 憑證是空字串時不換，否則每個位置都會插入 `[REDACTED]`。
+- Swift 版比對前先去掉憑證前後的空白與換行：HTTP 標頭的值不含它們，服務回報的是去掉之後的金鑰；去掉後是空的就不換。Kotlin 版在送出前就拒絕這種金鑰，不需要。
 - 以逐字元（literal）比對，不用 `Character` 比對：金鑰後面緊接著組合字元時，`Character` 比對會找不到金鑰。
 - Kotlin 版只在文字真的含有金鑰時建立新的例外，其他情況丟出原本的物件，保留 stack trace。
 
@@ -84,6 +94,7 @@ Kotlin 版的 `message` 不是字串時當成沒有訊息，不影響 `API_KEY_I
 | 巢狀 `error` 事件，額度代碼或 `type` 是 `insufficient_quota` | Swift：500，可重試 | `.quotaExceeded` |
 | 巢狀 `error` 事件，政策代碼 | Swift：500，可重試 | `.refused`，原因是代碼 |
 | `response.error` 沒有代碼、`type` 是 `insufficient_quota` | 500，可重試（兩版） | `.quotaExceeded`（`QuotaExceeded`） |
+| 巢狀 `error` 事件與 `response.error` 沒有代碼、`type` 是 `invalid_request_error` | 500，可重試（兩版） | `.invalidRequest`，帶訊息 |
 | `api_key_spend_limit_exceeded`，HTTP 429 與串流 | Swift：`.rateLimited` 或 `.invalidResponse` | `.quotaExceeded` |
 | 串流中的 `context_length_exceeded` | Swift：`.invalidResponse` | `.invalidRequest`，帶訊息 |
 | Google 通用格式的 400，沒有 `API_KEY_INVALID` | 沒有訊息（兩版） | 帶 `error.message` |

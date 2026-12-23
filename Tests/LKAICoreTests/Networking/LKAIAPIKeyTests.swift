@@ -37,7 +37,8 @@ struct LKAIAPIKeyTests {
         }
     }
 
-    /// 驗證文字中的每一處金鑰都換成 `[REDACTED]`；沒有金鑰的文字與空字串的金鑰，文字不變
+    /// 驗證文字中的每一處金鑰都換成 `[REDACTED]`；金鑰前後的空白與換行不列入比對；
+    /// 沒有金鑰的文字，以及空字串或只有空白的金鑰，文字不變
     ///
     /// - Parameters:
     ///   - secret: 金鑰的原始值
@@ -48,7 +49,9 @@ struct LKAIAPIKeyTests {
     @Test(arguments: [
         ("test-secret-123", "test-secret-123 and test-secret-123", "[REDACTED] and [REDACTED]"),
         ("test-secret-123", "max_tokens: too large", "max_tokens: too large"),
+        (" test-secret-123\n", "Key test-secret-123.", "Key [REDACTED]."),
         ("", "Bad request.", "Bad request."),
+        (" \n", "Bad request.\nTry again.", "Bad request.\nTry again."),
         ("test-secret-123", "Key test-secret-123\u{301}.", "Key [REDACTED]\u{301}."),
     ])
     func redactingKey_文字含金鑰_每一處都換成遮蔽文字(

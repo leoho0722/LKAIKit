@@ -32,10 +32,14 @@ internal class LKOpenAIErrorBody(val type: String?, val code: String?, val messa
         else -> LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = message)
     }
 
-    /** 串流中的 `error` 事件與 `response.failed` 要丟出的錯誤，都不帶等待時間；對應不到時依共用的規則。 */
+    /**
+     * 串流中的 `error` 事件與 `response.failed` 要丟出的錯誤，都不帶等待時間；對應不到時依共用的規則。
+     * 沒有代碼、[type] 是 `invalid_request_error` 時是無效請求：重試不會成功，不能當成服務不可用。
+     */
     fun streamException(): LKAIException = when {
         code in POLICY_CODES -> LKAIException.Refused(detail = code)
         isQuotaExhausted -> LKAIException.QuotaExceeded()
+        code == null && type == "invalid_request_error" -> LKAIException.InvalidRequest(developerMessage = message)
         else -> streamExceptionByCode()
     }
 

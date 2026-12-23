@@ -40,15 +40,17 @@ extension LKAIAPIKey {
     /// 把文字中出現的金鑰都換成 `[REDACTED]`
     ///
     /// - Parameter text: 可能含有金鑰的文字，例如供應商回報的錯誤訊息
-    /// - Returns: 每一處金鑰都換掉的文字；沒有金鑰，或金鑰是空字串時，內容不變
-    /// - Note: 空字串不能當成要換掉的文字，所以先排除
+    /// - Returns: 每一處金鑰都換掉的文字；沒有金鑰，或金鑰是空字串、只有空白時，內容不變
+    /// - Note: 比對時去掉金鑰前後的空白與換行：HTTP 標頭的值不含它們，服務回報的是去掉之後的金鑰
+    /// - Note: 空字串不能當成要換掉的文字，只有空白的金鑰會換掉一般文字的空白，所以先排除
     /// - Note: 以 `.literal` 逐字比對；以 `Character` 比對時，金鑰後面緊接著組合用字元就會找不到
     package func redactingKey(in text: String) -> String {
-        guard !unredactedValue.isEmpty else {
+        let key = unredactedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
             return text
         }
         return text.replacingOccurrences(
-            of: unredactedValue,
+            of: key,
             with: "[REDACTED]",
             options: .literal
         )

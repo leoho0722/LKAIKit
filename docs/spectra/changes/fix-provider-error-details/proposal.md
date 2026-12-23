@@ -20,7 +20,7 @@
 
 ## Proposed Solution
 
-- `error` 事件有 `error` 物件時，依它的 `code` 與 `type` 分類；沒有時照原本的規則。`error` 物件與 `response.error` 的 `type` 是 `insufficient_quota` 時，也算額度用完，和 HTTP 的規則相同。
+- `error` 事件有 `error` 物件時，依它的 `code` 與 `type` 分類；沒有時照原本的規則。`error` 物件與 `response.error` 的 `type` 是 `insufficient_quota` 時，也算額度用完，和 HTTP 的規則相同；沒有代碼、`type` 是 `invalid_request_error` 時是帶訊息的無效請求，不再是可重試的 500（兩版）。
 - 兩個代碼加進 `LKOpenAIErrorBody.Detail`：`api_key_spend_limit_exceeded` 是額度用完，`context_length_exceeded` 是帶訊息的無效請求。Codex 沿用同一組規則，一起修正。
 - 共同流程在交出錯誤之前，把服務文字中的金鑰換成 `[REDACTED]`。Swift 與 Kotlin 都做在共同流程，每家供應商只提供自己的金鑰，之後新增的供應商不會漏掉。
 - 有了遮蔽之後，Gemini 的 Google 通用格式保留 `message`，兩版相同。
@@ -51,7 +51,6 @@
     - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
     - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
     - Sources/LKAIGemini/LKGeminiClient.swift
-    - Sources/LKAIGemini/LKGeminiErrorBody.swift
     - Sources/LKAIGemini/LKGeminiGoogleErrorBody.swift
     - Sources/LKAIKitCLI/LKAIChatRunner.swift
     - Tests/LKAICoreTests/Chat/LKAIServerSentEventChatStreamingTests.swift
@@ -61,7 +60,7 @@
     - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
     - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
     - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
-    - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIException.kt
+    - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
     - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
     - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
     - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIResponsesApi.kt
@@ -71,6 +70,7 @@
     - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIFakeChatClient.kt
     - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientErrorTest.kt
     - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientErrorTest.kt
+    - README.md
     - kotlin/README.md
     - docs/adding-a-provider.md
     - AGENTS.md

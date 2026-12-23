@@ -57,7 +57,22 @@ struct LKAIServerSentEventChatStreamingTests {
             reportedError: .serviceUnavailable(statusCode: 500, retryAfter: nil)
         ),
         RedactionCase(
+            credential: "test-secret-123 ",
+            providerError: .invalidRequest(message: "Key test-secret-123 is malformed."),
+            reportedError: .invalidRequest(message: "Key [REDACTED] is malformed.")
+        ),
+        RedactionCase(
+            credential: "test-secret-123\n",
+            providerError: .invalidRequest(message: "Key test-secret-123 is malformed."),
+            reportedError: .invalidRequest(message: "Key [REDACTED] is malformed.")
+        ),
+        RedactionCase(
             credential: "",
+            providerError: .invalidRequest(message: "Bad request."),
+            reportedError: .invalidRequest(message: "Bad request.")
+        ),
+        RedactionCase(
+            credential: " ",
             providerError: .invalidRequest(message: "Bad request."),
             reportedError: .invalidRequest(message: "Bad request.")
         ),

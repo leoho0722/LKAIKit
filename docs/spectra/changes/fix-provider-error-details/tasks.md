@@ -27,3 +27,10 @@
   - 結果（2026-12-23）：Swift 七個測試 target 共 326 個測試通過（其中 4 個 known issue 是測試刻意驗證的失敗）；設定 Anthropic、OpenAI、Gemini 三把金鑰與 Codex 的 access token 後重跑，實際 API 測試（含 `LKAICommandLiveTests`）全部通過。發版 script 的測試 298 個全部通過，`LKAIKit` scheme 的 iOS 模擬器建置成功。
   - 結果（2026-12-23）：`./gradlew check :lkaikit:compileKotlinIosArm64` 通過（JVM 148、Android host 147、iOS 模擬器 146，沒有失敗也沒有略過）；以三把金鑰重跑，每個 target 的 7 個實際 API 測試都有執行並通過。
   - 結果（2026-12-23）：`spectra validate` 通過；`spectra coverage` 有 37 個情境與範例標了測試，沒有缺漏。以 script 在兩版的測試輸出、Gradle 的報告、`.gradle` 與 `build` 搜尋金鑰，沒有找到。
+
+## 4. 審查後的修正
+
+- [x] 4.1 [after: 3.2] 依獨立審查的意見，讓下列行為成立：兩版的 OpenAI 串流錯誤沒有代碼、`type` 是 `invalid_request_error` 時是帶訊息的無效請求（design「沒有代碼、type 是 invalid_request_error 時是無效請求」）；Swift 版的憑證前後有空白或換行時仍會遮蔽，只有空白的憑證不改動文字（chat-client「Credential redaction in errors」）；Swift 的測試在 `credit_balance_exhausted` 從代碼清單消失時會失敗；文件與 proposal 的敘述和行為一致。驗證：`LKOpenAIClientErrorTests`、`LKAIAPIKeyTests`、`LKAIServerSentEventChatStreamingTests` 與 Kotlin 的 `LKOpenAIClientErrorTest` 先加上新列並確認失敗，修正後兩版的完整測試通過；`spectra validate` 與 `spectra coverage` 沒有缺漏。
+  - 結果（2026-12-23）：獨立審查沒有 Critical，有 1 個 Warning 與 6 個 Suggestion。紅燈：Swift 的 `LKOpenAIClientErrorTests` 2 列、`LKAIAPIKeyTests` 1 列、`LKAIServerSentEventChatStreamingTests` 3 列，Kotlin 的 `LKOpenAIClientErrorTest` 2 個測試失敗；修正後都通過。把 `credit_balance_exhausted` 從 Swift 的代碼清單刪掉時，新增的那一列失敗（刪除後已還原）。
+  - 結果（2026-12-23）：有兩點只寫進文件、不改程式：Codex 的串流不以 `type` 判斷方案用量（沿用 `fix-codex-review-findings` 的範圍），以及 `subscription_sharing_usage_limit_exceeded`（只在以 ChatGPT 方案的 token 呼叫時出現）；理由寫在 design 的 Non-Goals。
+  - 結果（2026-12-23）：設定四個憑證後重跑 Swift 七個測試 target，共 326 個測試；Gemini 有一個實際 API 測試因為服務回 503（`retry-after` 30 秒）失敗，等待後重跑，`LKAIGeminiTests` 26 個測試全部通過，其他 target 一次通過，輸出不含金鑰。`./gradlew check :lkaikit:compileKotlinIosArm64` 通過（JVM 148、Android host 147、iOS 模擬器 146），這次沒有設定金鑰，前兩者各略過 7 個實際 API 測試。iOS 模擬器建置成功；`spectra validate` 通過，`spectra coverage` 37 個都有測試。
