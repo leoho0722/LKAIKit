@@ -280,6 +280,7 @@ xcrun simctl shutdown <模擬器的 UDID>
   - 破壞公開 API，包括 `LKAIFinishReason`、`LKAIEffort` 新增值。
   - 提高取用端的最低需求：Kotlin 版本（klib 不向前相容，取用端要跟著升）、Ktor 的 major 版（`HttpClientEngine` 在公開的建構子上）、JVM 版本、`minSdk`，或移除 target。
 - **順序**：`prepare` job 決定版號與 Release Notes；`publish` job 執行全部測試並試簽章 → 推送 `chore(kotlin): 版本號更新為 <版號>` commit（只有升版才有）與 `kmp-<版號>` tag → 上傳並等 Maven Central 回報已發佈 → 建立 GitHub Release（不標成 Latest，repo 的 Latest 是 Swift 版的）。升版時 Release Notes 同時加進 `CHANGELOG.md`。
+- **時間**：`0.1.0`（2026-12-23）從合併到完成 14 分鐘，其中 `publish` 13 分鐘；上傳之後約 6 分鐘，`repo1.maven.org` 就查得到。
 - **AI 的供應商**：和 Swift 版共用同一組 repository 變數與 secret，設定與 fallback 的規則見 `docs/releasing.md` 3.5。
 
 ### 合併之前

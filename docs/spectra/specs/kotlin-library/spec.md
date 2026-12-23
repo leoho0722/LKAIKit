@@ -418,7 +418,7 @@ tests:
 ---
 ### Requirement: Kotlin library publication to Maven Central
 
-The `lkaikit` module SHALL be publishable to Maven Central through the Central Portal as signed publications: the root publication with its Gradle module metadata and POM, and one publication for each target with its AAR, jar or klib, sources jar, javadoc jar, POM and Gradle module metadata. The POMs SHALL name the library, describe it, link `https://github.com/leoho0722/LKAIKit`, declare the MIT license, name the developer `leoho0722`, and give the SCM URL. The publishing credentials and the signing key SHALL come only from Gradle properties or environment variables outside the repository, and the repository SHALL NOT contain them. An app SHALL be able to resolve a published version with only `google()` and `mavenCentral()` in its repositories and no credentials. Publishing SHALL NOT be part of `./gradlew check`, and `./gradlew :lkaikit:publishToMavenLocal` SHALL succeed without any credentials or signing key. Because a version on Maven Central can be neither replaced nor deleted, every task that publishes to Maven Central SHALL first run the task `checkReleaseState`, before any test task, and then `check`, and SHALL fail before uploading anything when the git working tree has changes or untracked files, when `HEAD` is not the commit of `main` on `origin`, when `VERSION_NAME` is not `MAJOR.MINOR.PATCH`, when the `VERSION_NAME` in effect differs from the one in `kotlin/gradle.properties`, such as when a command line property overrides it, when the tag `kmp-<VERSION_NAME>` exists locally or on `origin`, or when a test fails. `publishToMavenLocal` SHALL NOT depend on these checks.
+The `lkaikit` module SHALL be publishable to Maven Central through the Central Portal as signed publications: the root publication with its Gradle module metadata and POM, and one publication for each target with its AAR, jar or klib, sources jar, javadoc jar, POM and Gradle module metadata. The POMs SHALL name the library, describe it, link `https://github.com/leoho0722/LKAIKit`, declare the MIT license, name the developer `leoho0722`, and give the SCM URL. The publishing credentials and the signing key SHALL come only from Gradle properties or environment variables outside the repository, and the repository SHALL NOT contain them. An app SHALL be able to resolve a published version with only `google()` and `mavenCentral()` in its repositories and no credentials. Publishing SHALL NOT be part of `./gradlew check`, and `./gradlew :lkaikit:publishToMavenLocal` SHALL succeed without any credentials or signing key. Because a version on Maven Central can be neither replaced nor deleted, every task that publishes to Maven Central SHALL first run the task `checkReleaseState`, before any test task, and then `check`, and SHALL fail before uploading anything when the git working tree has changes or untracked files, when `HEAD` is not in the history of `main` on `origin`, when `VERSION_NAME` is not `MAJOR.MINOR.PATCH`, when the `VERSION_NAME` in effect differs from the one in `kotlin/gradle.properties`, such as when a command line property overrides it, when the tag `kmp-<VERSION_NAME>` does not exist on `origin` or does not point to `HEAD` there, or when a test fails. A build that publishes and releases a version SHALL end with status 0 only after the Central Portal reports the version as published. `publishToMavenLocal` SHALL NOT depend on these checks.
 
 #### Scenario: Publish locally without credentials
 
@@ -438,13 +438,15 @@ The `lkaikit` module SHALL be publishable to Maven Central through the Central P
 
 | State | Result |
 | ----- | ------ |
-| clean, `HEAD` equals `main` on `origin`, no tag `kmp-0.1.0` | succeeds |
+| clean, the tag `kmp-0.1.0` on `origin` points to `HEAD`, `HEAD` equals `main` on `origin` | succeeds |
+| clean, the tag `kmp-0.1.0` on `origin` points to `HEAD`, `main` on `origin` has later commits | succeeds |
 | an untracked file in the working tree | fails |
-| `HEAD` has a commit that `main` on `origin` does not have | fails |
+| the tag `kmp-0.1.0` on `origin` points to `HEAD`, and `HEAD` is not in the history of `main` on `origin` | fails |
 | `VERSION_NAME` is `0.1` | fails |
 | `-PVERSION_NAME=0.1.1` is given on the command line | fails |
-| the tag `kmp-0.1.0` exists locally | fails |
-| the tag `kmp-0.1.0` exists only on `origin` | fails |
+| the tag `kmp-0.1.0` exists only locally | fails |
+| no tag `kmp-0.1.0` exists | fails |
+| the tag `kmp-0.1.0` on `origin` points to another commit | fails |
 
 #### Scenario: Resolve a published version
 
@@ -454,92 +456,46 @@ The `lkaikit` module SHALL be publishable to Maven Central through the Central P
 
 
 <!-- @trace
-source: add-android-library
-updated: 2026-12-22
+source: automate-kotlin-release
+updated: 2026-12-23
 code:
+  - .github/scripts/release/changelog.sh
+  - .github/scripts/release/kotlin-release.sh
   - .github/scripts/release/make-prompt.sh
-  - .github/scripts/release/prompts/bump-level.md
-  - .github/scripts/release/prompts/release-notes.md
+  - .github/scripts/release/package-version.sh
+  - .github/scripts/release/prompts/kotlin-bump-level.md
+  - .github/scripts/release/prompts/kotlin-release-notes.md
+  - .github/scripts/release/release-lib.sh
   - .github/scripts/release/release.sh
-  - .github/workflows/kotlin.yml
-  - .github/workflows/release.yml
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
   - AGENTS.md
   - README.md
   - docs/adding-a-provider.md
   - docs/releasing.md
   - kotlin/CHANGELOG.md
   - kotlin/README.md
-  - kotlin/build.gradle.kts
-  - kotlin/gradle.properties
-  - kotlin/gradle/libs.versions.toml
-  - kotlin/gradle/wrapper/gradle-wrapper.jar
-  - kotlin/gradle/wrapper/gradle-wrapper.properties
-  - kotlin/gradlew
-  - kotlin/gradlew.bat
   - kotlin/lkaikit/build.gradle.kts
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
-  - kotlin/lkaikit/src/androidMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.android.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatCompletion.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequest.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatResponse.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIException.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitter.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessage.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessageRole.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventMapping.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParser.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamError.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUsage.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8Decoder.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClient.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicErrorBody.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamState.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicTestEvents.kt
-  - kotlin/lkaikit/src/iosMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.ios.kt
-  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
-  - kotlin/lkaikit/src/jvmMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.jvm.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
-  - kotlin/settings.gradle.kts
 tests:
+  - .github/scripts/release/tests/fakes/curl
+  - .github/scripts/release/tests/fakes/fake-common.sh
+  - .github/scripts/release/tests/fakes/gh
+  - .github/scripts/release/tests/fakes/gradlew
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-changelog.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
   - .github/scripts/release/tests/test-make-prompt.sh
+  - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIExceptionTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIValueTypesTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
+  - .github/scripts/release/tests/test-run-tests.sh
+  - .github/scripts/release/tests/test-script-style.sh
 -->
 
 ---
 ### Requirement: Kotlin library release tags
 
-Each version of `lkaikit` published to Maven Central SHALL be marked by a git tag named `kmp-<VERSION_NAME>`, such as `kmp-0.1.0`, that points to the commit the version was built from, and the `VERSION_NAME` in `kotlin/gradle.properties` of that commit SHALL equal the version in the tag name. A version SHALL be published at most once.
+Each version of `lkaikit` published to Maven Central SHALL be marked by a git tag named `kmp-<VERSION_NAME>`, such as `kmp-0.1.0`, that points to the commit the version was built from, and the `VERSION_NAME` in `kotlin/gradle.properties` of that commit SHALL equal the version in the tag name. The tag SHALL be on `origin` before the version is uploaded, so that an interrupted publication continues from the same commit. A tag without a GitHub Release marks a version whose publication is not complete, as kotlin-release-automation "Kotlin release plan" describes. A version SHALL be published at most once.
 
 #### Scenario: Inspect a Kotlin release tag
 
@@ -547,85 +503,46 @@ Each version of `lkaikit` published to Maven Central SHALL be marked by a git ta
 - **WHEN** `git show kmp-0.1.0:kotlin/gradle.properties` is inspected
 - **THEN** it contains `VERSION_NAME=0.1.0`
 
+#### Scenario: A Kotlin tag whose publication is not complete
+
+- **GIVEN** the tag `kmp-0.1.1` on `origin` and no GitHub Release for it
+- **WHEN** the Kotlin release workflow chooses its plan while `VERSION_NAME` on `main` is `0.1.1`
+- **THEN** it resumes the publication of the commit that `kmp-0.1.1` points to
+- **AND** it does not create another tag or version
+
 <!-- @trace
-source: add-android-library
-updated: 2026-12-22
+source: automate-kotlin-release
+updated: 2026-12-23
 code:
+  - .github/scripts/release/changelog.sh
+  - .github/scripts/release/kotlin-release.sh
   - .github/scripts/release/make-prompt.sh
-  - .github/scripts/release/prompts/bump-level.md
-  - .github/scripts/release/prompts/release-notes.md
+  - .github/scripts/release/package-version.sh
+  - .github/scripts/release/prompts/kotlin-bump-level.md
+  - .github/scripts/release/prompts/kotlin-release-notes.md
+  - .github/scripts/release/release-lib.sh
   - .github/scripts/release/release.sh
-  - .github/workflows/kotlin.yml
-  - .github/workflows/release.yml
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
   - AGENTS.md
   - README.md
   - docs/adding-a-provider.md
   - docs/releasing.md
   - kotlin/CHANGELOG.md
   - kotlin/README.md
-  - kotlin/build.gradle.kts
-  - kotlin/gradle.properties
-  - kotlin/gradle/libs.versions.toml
-  - kotlin/gradle/wrapper/gradle-wrapper.jar
-  - kotlin/gradle/wrapper/gradle-wrapper.properties
-  - kotlin/gradlew
-  - kotlin/gradlew.bat
   - kotlin/lkaikit/build.gradle.kts
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.android.kt
-  - kotlin/lkaikit/src/androidMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.android.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatClient.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatCompletion.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequest.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatResponse.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIChatStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpError.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIEffort.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIException.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIFinishReason.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitter.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessage.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIMessageRole.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventMapping.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParser.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamError.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUsage.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8Decoder.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClient.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicErrorBody.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamEvent.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicStreamState.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITestSupport.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicTestEvents.kt
-  - kotlin/lkaikit/src/iosMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.ios.kt
-  - kotlin/lkaikit/src/iosTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.ios.kt
-  - kotlin/lkaikit/src/jvmMain/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailure.jvm.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAILiveTestSupport.jvm.kt
-  - kotlin/settings.gradle.kts
 tests:
+  - .github/scripts/release/tests/fakes/curl
+  - .github/scripts/release/tests/fakes/fake-common.sh
+  - .github/scripts/release/tests/fakes/gh
+  - .github/scripts/release/tests/fakes/gradlew
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-changelog.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
   - .github/scripts/release/tests/test-make-prompt.sh
+  - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
-  - kotlin/lkaikit/src/androidHostTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressAndroidTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatCancellationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatClientTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIChatRequestValidationTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIDefaultHttpErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIExceptionTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIHttpLineSplitterTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventParserTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAITransportFailureTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnrecognizedStreamErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIUtf8DecoderTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIValueTypesTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientLiveTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientRequestTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicClientStreamTest.kt
-  - kotlin/lkaikit/src/jvmTest/kotlin/io/github/leoho0722/lkaikit/LKAIUnresolvedAddressJvmTest.kt
+  - .github/scripts/release/tests/test-run-tests.sh
+  - .github/scripts/release/tests/test-script-style.sh
 -->
