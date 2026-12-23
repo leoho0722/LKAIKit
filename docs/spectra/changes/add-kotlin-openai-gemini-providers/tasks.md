@@ -57,3 +57,11 @@
   - spectra-exclude: kotlin-library / Inspect the published coordinates | 發佈產物的目錄與檔名由 Gradle 與發佈 plugin 產生，函式庫的測試觀察不到；由本任務檢查暫存 Maven 資料夾裡的 `.module`、`.aar`、`.jar` 與兩個 `.klib`
   - spectra-exclude: kotlin-library / A public declaration without a visibility modifier | 由 Kotlin 編譯器的 explicit API mode 在每次建置檢查，測試觀察不到編譯失敗；本任務以暫時的 `ExplicitApiProbe` 確認 `compileKotlinJvm` 失敗
   - spectra-exclude: kotlin-library / Run a test task twice with an API key | Gradle 判斷 task 狀態的行為，函式庫的測試觀察不到；由 1.4 以 `jvmTest` 實測（見 1.4 的結果）
+
+## 5. PR #25 的審查意見
+
+- [x] 5.1 [after: 4.3] 依 design「OpenAI 的 error 事件同時接受巢狀的格式」，讓 requirement「Kotlin OpenAI error mapping」的情境「Error event with a nested error object」與串流中的 `context_length_exceeded` 成立：`error` 事件有 `error` 物件時依它的 `code` 與 `type` 分類，沒有時照原本的規則。驗證：`LKOpenAIClientErrorTest` 先加上新的情境與範例列並確認失敗，完成後在三個 target 通過；以 Keychain 的金鑰重跑 OpenAI 的實際 API 測試。
+  - 結果（2026-12-23）：先加測試並確認「巢狀的 error 物件」與「`context_length_exceeded`」兩個測試失敗，修正後 `LKOpenAIClientErrorTest` 6 個測試在三個 target 通過，不設金鑰的 `./gradlew check :lkaikit:compileKotlinIosArm64` 通過。以 Keychain 的金鑰在三個 target 重跑 OpenAI 的實際 API 測試，全部通過，輸出不含金鑰。巢狀格式的 `error` 事件沒有對實際的 API 觸發過，依據是 design 列出的公開內容。
+- [x] 5.2 [after: 5.1] 其餘的審查意見：沒有 `// spectra-scenario:` 標記的 8 個測試補上標記；`kotlin/README.md`「和 Swift 版刻意不同的地方」與 `docs/adding-a-provider.md` 第 4、7 章寫明兩種 `error` 事件格式與 `context_length_exceeded`，並在第 7 章記下 Swift 版待處理的兩項，以及兩版的 Gemini 都不保留 Google 通用格式的說明文字。驗證：以 script 確認每個 Kotlin 測試函式上方都有標記；`spectra validate` 與 `spectra coverage` 通過；內容審查。
+  - 結果（2026-12-23）：以 script 掃過 148 個 Kotlin 測試函式，每個上方都有標記。文件與第 7 章的三列已補上；「發版的 fallback 不受影響」以 `LKAICommand` 的退出碼確認：對話失敗一律是 1，和錯誤的種類無關。
+  - 審查另外提到 Gemini 的 `failed` 只讀 `errors`、不讀 `error`：審查者查證後不建議修改，維持 spec 的寫法。

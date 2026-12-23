@@ -7,12 +7,14 @@ import kotlin.test.assertNull
 
 class LKAIJsonObjectReaderTest {
 
+    // spectra-scenario: kotlin-gemini-provider / Skip lifecycle and thought events
     @Test
     fun requiredInt_欄位是整數_回傳那個整數() {
         assertEquals(12, reader("""{"count":12}""").requiredInt("count"))
         assertEquals(0, reader("""{"count":0}""").requiredInt("count"))
     }
 
+    // spectra-scenario: kotlin-gemini-provider / Malformed events
     @Test
     fun requiredInt_缺少或是null或型別不符_丟出格式錯誤() {
         val cases = listOf(
@@ -32,6 +34,7 @@ class LKAIJsonObjectReaderTest {
         }
     }
 
+    // spectra-scenario: kotlin-gemini-provider / Deliver text carried by the start of a model output step
     @Test
     fun optionalObjectList_欄位是物件的陣列_依序回傳每個物件() {
         val list = reader("""{"items":[{"id":"a"},{"id":"b"}]}""").optionalObjectList("items")
@@ -40,12 +43,14 @@ class LKAIJsonObjectReaderTest {
         assertEquals(0, reader("""{"items":[]}""").optionalObjectList("items")?.size)
     }
 
+    // spectra-scenario: kotlin-gemini-provider / Map terminal events
     @Test
     fun optionalObjectList_缺少或是null_回傳null() {
         assertNull(reader("{}").optionalObjectList("items"))
         assertNull(reader("""{"items":null}""").optionalObjectList("items"))
     }
 
+    // spectra-scenario: kotlin-gemini-provider / Malformed events
     @Test
     fun optionalObjectList_不是陣列或有不是物件的項目_丟出格式錯誤() {
         val cases = listOf(
@@ -63,6 +68,7 @@ class LKAIJsonObjectReaderTest {
         }
     }
 
+    // spectra-scenario: kotlin-gemini-provider / Malformed events
     @Test
     fun optionalObjectList_項目的欄位格式錯誤_說明指出是第幾個項目() {
         val items = reader("""{"items":[{"id":"a"},{"id":1}]}""").optionalObjectList("items").orEmpty()

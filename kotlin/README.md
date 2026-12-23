@@ -224,6 +224,8 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 - **結束原因是 enum**：Swift 版的 `LKAIFinishReason` 標 `@nonexhaustive`，新增 case 不破壞 App；Kotlin 版是一般 `enum class`，新增值會讓沒寫 `else` 的 `when` 編譯失敗，所以新增值時升 MINOR。不改成抽象類別的理由見 `add-android-library` 的 design。
 - **沒有拒答備援**：Swift 版 `LKAnthropicClient` 的 `refusalFallback` 沒有移植，拒答一律以 `Refused` 丟出。
 - **OpenAI 的金鑰花費上限**：OpenAI 回報 `api_key_spend_limit_exceeded`（API 金鑰達到每月花費上限）時，Kotlin 版一律是 `QuotaExceeded`。Swift 版還不認得這個代碼：HTTP 429 時，只有錯誤的 `type` 是 `insufficient_quota` 才是額度用完，否則是可重試的 `rateLimited`；在串流中是 `invalidResponse`。
+- **OpenAI 的 `error` 事件**：OpenAI 在串流中回報錯誤時，實際上有兩種格式：文件寫的平的格式，以及把內容放在巢狀的 `error` 物件裡。Kotlin 版兩種都讀；Swift 版只讀平的格式，遇到巢狀格式時一律是可重試的 `serviceUnavailable`（500），包括額度用完與政策阻擋。
+- **OpenAI 串流中的輸入過長**：`response.failed` 或 `error` 事件的代碼是 `context_length_exceeded` 時，Kotlin 版是 `InvalidRequest`，和 HTTP 400 時相同；Swift 版是 `invalidResponse`。
 - **用不到的欄位**：Kotlin 版的 OpenAI 與 Gemini 只讀決定結果需要的欄位，其他欄位的型別不符時不影響結果。Swift 版會先解碼其中一部分（例如失敗的回應裡的用量），型別不符時以格式錯誤失敗，或改用預設分類。官方文件與實測中都沒有出現這種回應。
 - **命名**：照 Kotlin 慣例，`LKAIChatClientProtocol` 叫 `LKAIChatClient`、`LKAIError` 叫 `LKAIException`，縮寫只大寫第一個字母（`InvalidApiKey`），enum 的值用大寫底線（`MAX_OUTPUT_TOKENS`）；`invalidRequest` 的 `message` 叫 `developerMessage`，因為 `Throwable.message` 已經有其他用途。
 

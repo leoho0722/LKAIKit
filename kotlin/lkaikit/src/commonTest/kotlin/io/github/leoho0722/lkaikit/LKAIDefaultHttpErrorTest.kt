@@ -52,6 +52,8 @@ class LKAIDefaultHttpErrorTest {
         }
     }
 
+    // spectra-scenario: kotlin-openai-provider / Classify HTTP error responses
+    // spectra-scenario: kotlin-gemini-provider / Classify HTTP error responses
     @Test
     fun invalidRequest_預設分類是無效請求的狀態碼_回傳帶訊息的InvalidRequest() {
         for (statusCode in listOf(400, 404, 409, 413, 422)) {
@@ -66,6 +68,8 @@ class LKAIDefaultHttpErrorTest {
         }
     }
 
+    // spectra-scenario: kotlin-openai-provider / Classify HTTP error responses
+    // spectra-scenario: kotlin-gemini-provider / Classify HTTP error responses
     @Test
     fun invalidRequest_預設分類是其他種類的狀態碼_回傳null() {
         for (statusCode in listOf(401, 402, 403, 429, 500, 302)) {

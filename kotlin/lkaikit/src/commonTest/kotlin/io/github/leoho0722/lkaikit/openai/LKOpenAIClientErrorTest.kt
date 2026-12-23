@@ -203,6 +203,38 @@ class LKOpenAIClientErrorTest {
         }
     }
 
+    // spectra-scenario: kotlin-openai-provider / Error event with a nested error object
+    // spectra-scenario: kotlin-openai-provider / Error event with a nested error object / nested error events
+    @Test
+    fun stream_error事件的內容在巢狀的error物件_依它的code與type失敗() = runTest {
+        val cases = listOf(
+            """{"type":"error","error":{"type":"insufficient_quota","code":"credit_balance_exhausted",""" +
+                """"message":"You have no credits remaining.","param":null}}""" to "QuotaExceeded",
+            """{"type":"error","error":{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}}""" to
+                "QuotaExceeded",
+            """{"type":"error","error":{"type":"invalid_request_error","code":"cyber_policy","message":"Request flagged."}}""" to
+                "Refused(detail=cyber_policy)",
+            """{"type":"error","error":{"type":"insufficient_quota","code":"bio_policy","message":"Request blocked."}}""" to
+                "Refused(detail=bio_policy)",
+            """{"type":"error","error":{"type":"server_error","code":null,"message":"Sorry, something went wrong.","param":null}}""" to
+                "ServiceUnavailable(statusCode=500, retryAfter=null)",
+            """{"type":"error","error":{"type":"new_type","code":"new_unknown_code","message":"Something went wrong."}}""" to
+                "InvalidResponse(reason=Unrecognized stream error code new_unknown_code: Something went wrong.)",
+            """{"type":"error","error":{}}""" to "ServiceUnavailable(statusCode=500, retryAfter=null)",
+            """{"type":"error","error":null,"code":"insufficient_quota","message":"You exceeded your current quota."}""" to
+                "QuotaExceeded",
+            """{"type":"error","error":"server_error"}""" to "Malformed",
+            """{"type":"error","error":{"type":5,"code":"server_error"}}""" to "Malformed",
+            """{"type":"error","error":{"type":"server_error","code":500}}""" to "Malformed",
+        )
+
+        for ((data, expected) in cases) {
+            val outcome = outcomeAfterText(Events.event(data))
+
+            assertEquals(LKAIStreamOutcome(texts = listOf("Hel"), end = expected), outcome, data)
+        }
+    }
+
     // spectra-scenario: kotlin-openai-provider / Failed response in the middle of a stream
     // spectra-scenario: kotlin-openai-provider / Failed response in the middle of a stream / failed responses
     @Test
@@ -214,6 +246,8 @@ class LKOpenAIClientErrorTest {
                 "ServiceUnavailable(statusCode=500, retryAfter=null)",
             """{"code":"bio_policy","message":"Request blocked."}""" to "Refused(detail=bio_policy)",
             """{"code":"invalid_prompt","message":"Invalid prompt."}""" to "InvalidRequest(developerMessage=Invalid prompt.)",
+            """{"code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}""" to
+                "InvalidRequest(developerMessage=Your input exceeds the context window of this model.)",
             """{"code":"new_unknown_code"}""" to
                 "InvalidResponse(reason=Unrecognized stream error code new_unknown_code: no message)",
             null to "ServiceUnavailable(statusCode=500, retryAfter=null)",
@@ -226,9 +260,9 @@ class LKOpenAIClientErrorTest {
         }
     }
 
-    // spectra-scenario: kotlin-openai-provider / Error event in the middle of a stream
+    // spectra-scenario: kotlin-openai-provider / Failed response in the middle of a stream
     @Test
-    fun stream_串流錯誤的type型別不符_不讀type也不影響分類() = runTest {
+    fun stream_responseFailed的error的type型別不符_不讀type也不影響分類() = runTest {
         val outcome = outcomeAfterText(Events.responseFailed("""{"type":5,"code":"server_error","message":"Failed."}"""))
 
         assertEquals("ServiceUnavailable(statusCode=500, retryAfter=null)", outcome.end)

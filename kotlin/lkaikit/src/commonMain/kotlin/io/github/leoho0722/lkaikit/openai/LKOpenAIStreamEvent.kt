@@ -68,9 +68,9 @@ internal sealed class LKOpenAIStreamEvent {
             }
             "response.failed" -> {
                 val response = event.requiredObject("response")
-                Failed(error = LKOpenAIErrorBody.decodeStreamError(response.optionalObject("error")))
+                Failed(error = LKOpenAIErrorBody.decodeFailedResponse(response.optionalObject("error")))
             }
-            "error" -> Failed(error = LKOpenAIErrorBody.decodeStreamError(event))
+            "error" -> Failed(error = LKOpenAIErrorBody.decodeErrorEvent(event))
             else -> Ignored
         }
 

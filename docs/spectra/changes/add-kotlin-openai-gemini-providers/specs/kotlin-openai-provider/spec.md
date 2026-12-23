@@ -216,7 +216,7 @@ For a response whose status code is outside 200 to 299, `LKOpenAIClient` SHALL c
 4. A status code that the default HTTP status classification reports as `InvalidRequest` is `InvalidRequest` whose `developerMessage` is `error.message`.
 5. Every other response follows the default HTTP status classification.
 
-An `error` event, whose `code` and `message` are at the top level of its data, and the `response.error` of a `response.failed` event SHALL be classified by `code` as listed, with no retry delay. A `response.failed` event without `response.error` SHALL be classified as an error without a code. An event whose `code` or `message` is present and is neither a string nor `null` is malformed as "Kotlin OpenAI stream parsing" defines.
+The data of an `error` event has one of two formats: an `error` object that holds `type`, `code` and `message`, or, when `error` is `null` or omitted, `code` and `message` at the top level. The API reference documents only the second format, but the API also sends the first. The error of an `error` event and the `response.error` of a `response.failed` event SHALL be classified by `code` as listed, with no retry delay, except that an `error` object of an `error` event whose `type` is `insufficient_quota` and whose `code` is not a policy code SHALL be `QuotaExceeded`. A `response.failed` event without `response.error` SHALL be classified as an error without a code. An event is malformed as "Kotlin OpenAI stream parsing" defines when its `code` or `message` is present and is neither a string nor `null`, or when it is an `error` event whose `error` is present and is neither an object nor `null`, or whose `error.type` is present and is neither a string nor `null`. The client SHALL NOT read the top-level `type` of an `error` event or the `type` of `response.error` as the type of the error.
 
 | `code` | Kind |
 | ------ | ---- |
@@ -225,7 +225,7 @@ An `error` event, whose `code` and `message` are at the top level of its data, a
 | `rate_limit_exceeded`, `slow_down` | `RateLimited` |
 | `server_is_overloaded` | `ServiceUnavailable` with `statusCode` 503 |
 | `server_error`, `vector_store_timeout` | `ServiceUnavailable` with `statusCode` 500 |
-| `invalid_prompt`, `data_residency_mismatch` | `InvalidRequest` with `developerMessage` = `message` |
+| `invalid_prompt`, `data_residency_mismatch`, `context_length_exceeded` | `InvalidRequest` with `developerMessage` = `message` |
 | any other value, or absent | as "Kotlin unrecognized stream errors" of kotlin-chat-client defines, with `code` as the error code |
 
 #### Scenario: Classify HTTP error responses
@@ -291,6 +291,29 @@ An `error` event, whose `code` and `message` are at the top level of its data, a
 | absent | absent | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
 | the number `500` | `Something went wrong.` | `InvalidResponse` whose `reason` starts with `Malformed stream event` |
 
+#### Scenario: Error event with a nested error object
+
+- **GIVEN** a stream that delivers the text delta `Hel` and then an event with the data listed
+- **WHEN** the stream is collected
+- **THEN** the collector receives `TextDelta("Hel")`
+- **AND** the collection then fails as listed
+
+##### Example: nested error events
+
+| Event data | Failure |
+| ---------- | ------- |
+| `{"type":"error","error":{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"You have no credits remaining.","param":null}}` | `QuotaExceeded` |
+| `{"type":"error","error":{"type":"insufficient_quota","code":null,"message":"You exceeded your current quota."}}` | `QuotaExceeded` |
+| `{"type":"error","error":{"type":"invalid_request_error","code":"cyber_policy","message":"Request flagged."}}` | `Refused` with `detail` `cyber_policy` |
+| `{"type":"error","error":{"type":"insufficient_quota","code":"bio_policy","message":"Request blocked."}}` | `Refused` with `detail` `bio_policy` |
+| `{"type":"error","error":{"type":"server_error","code":null,"message":"Sorry, something went wrong.","param":null}}` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
+| `{"type":"error","error":{"type":"new_type","code":"new_unknown_code","message":"Something went wrong."}}` | `InvalidResponse` with `reason` `Unrecognized stream error code new_unknown_code: Something went wrong.` |
+| `{"type":"error","error":{}}` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
+| `{"type":"error","error":null,"code":"insufficient_quota","message":"You exceeded your current quota."}` | `QuotaExceeded` |
+| `{"type":"error","error":"server_error"}` | `InvalidResponse` whose `reason` starts with `Malformed stream event` |
+| `{"type":"error","error":{"type":5,"code":"server_error"}}` | `InvalidResponse` whose `reason` starts with `Malformed stream event` |
+| `{"type":"error","error":{"type":"server_error","code":500}}` | `InvalidResponse` whose `reason` starts with `Malformed stream event` |
+
 #### Scenario: Failed response in the middle of a stream
 
 - **GIVEN** a stream that delivers the text delta `Hel` and then a `response.failed` event with the `response.error` listed
@@ -306,6 +329,7 @@ An `error` event, whose `code` and `message` are at the top level of its data, a
 | `{"code":"server_error","message":"The model failed to generate a response."}` | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
 | `{"code":"bio_policy","message":"Request blocked."}` | `Refused` with `detail` `bio_policy` |
 | `{"code":"invalid_prompt","message":"Invalid prompt."}` | `InvalidRequest` with `developerMessage` `Invalid prompt.` |
+| `{"code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}` | `InvalidRequest` with `developerMessage` `Your input exceeds the context window of this model.` |
 | `{"code":"new_unknown_code"}` | `InvalidResponse` with `reason` `Unrecognized stream error code new_unknown_code: no message` |
 | absent | `ServiceUnavailable` with `statusCode` 500 and `retryAfter` `null` |
 

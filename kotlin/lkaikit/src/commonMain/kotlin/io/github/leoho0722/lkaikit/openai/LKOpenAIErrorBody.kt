@@ -8,13 +8,19 @@ import io.github.leoho0722.lkaikit.LKAIUnrecognizedStreamError
 
 /**
  * Responses API 的錯誤內容，HTTP 錯誤回應的 `error` 物件與串流中的錯誤共用。
- * 移植自 Swift 版的 `LKOpenAIErrorBody.Detail`，另外認得 `api_key_spend_limit_exceeded`。
+ * 移植自 Swift 版的 `LKOpenAIErrorBody.Detail`，另外認得 `api_key_spend_limit_exceeded`、串流中的 `context_length_exceeded`
+ * 與巢狀格式的 `error` 事件。
  *
- * @param type `error.type`，沒有時為 `null`；只有 HTTP 錯誤回應才讀，串流 `error` 事件的 `type` 是事件的種類。
+ * @param type 錯誤的類型 `error.type`，沒有時為 `null`；HTTP 錯誤回應與巢狀格式的 `error` 事件才有，
+ *   平的格式的 `error` 事件的 `type` 是事件的種類，`response.failed` 的不讀。
  * @param code 錯誤代碼，沒有時為 `null`。
  * @param message 錯誤訊息，沒有時為 `null`。
  */
 internal class LKOpenAIErrorBody(val type: String?, val code: String?, val message: String?) {
+
+    /** 是否為額度用完：`code` 是額度的代碼，或 `type` 是 `insufficient_quota`。 */
+    private val isQuotaExhausted: Boolean
+        get() = code in QUOTA_CODES || type == "insufficient_quota"
 
     /**
      * 分類 HTTP 錯誤回應。政策與額度的代碼優先於狀態碼，所以 403 可能是拒答，429 可能是額度用完。
@@ -24,18 +30,23 @@ internal class LKOpenAIErrorBody(val type: String?, val code: String?, val messa
      */
     fun httpException(statusCode: Int): LKAIException? = when {
         code in POLICY_CODES -> LKAIException.Refused(detail = code)
-        code in QUOTA_CODES || type == "insufficient_quota" -> LKAIException.QuotaExceeded()
+        isQuotaExhausted -> LKAIException.QuotaExceeded()
         else -> LKAIDefaultHttpError.invalidRequest(statusCode, developerMessage = message)
     }
 
     /** 串流中的 `error` 事件與 `response.failed` 要丟出的錯誤，都不帶等待時間；對應不到時依共用的規則。 */
-    fun streamException(): LKAIException = when (code) {
-        in POLICY_CODES -> LKAIException.Refused(detail = code)
-        in QUOTA_CODES -> LKAIException.QuotaExceeded()
+    fun streamException(): LKAIException = when {
+        code in POLICY_CODES -> LKAIException.Refused(detail = code)
+        isQuotaExhausted -> LKAIException.QuotaExceeded()
+        else -> streamExceptionByCode()
+    }
+
+    private fun streamExceptionByCode(): LKAIException = when (code) {
         "rate_limit_exceeded", "slow_down" -> LKAIException.RateLimited(retryAfter = null)
         "server_is_overloaded" -> LKAIException.ServiceUnavailable(statusCode = 503, retryAfter = null)
         "server_error", "vector_store_timeout" -> LKAIException.ServiceUnavailable(statusCode = 500, retryAfter = null)
-        "invalid_prompt", "data_residency_mismatch" -> LKAIException.InvalidRequest(developerMessage = message)
+        "invalid_prompt", "data_residency_mismatch", "context_length_exceeded" ->
+            LKAIException.InvalidRequest(developerMessage = message)
         else -> LKAIUnrecognizedStreamError.from(code = code, message = message)
     }
 
@@ -62,23 +73,36 @@ internal class LKOpenAIErrorBody(val type: String?, val code: String?, val messa
          * @return 解析出的 `error` 物件；不是有 `error` 物件的 JSON 物件，或欄位的型別不符時為 `null`，由呼叫端改用預設分類。
          */
         fun parse(text: String): LKOpenAIErrorBody? = try {
-            val error = LKAIJsonObjectReader.parse(text, path = "body").requiredObject("error")
-            LKOpenAIErrorBody(
-                type = error.optionalString("type"),
-                code = error.optionalString("code"),
-                message = error.optionalString("message"),
-            )
+            decodeErrorObject(LKAIJsonObjectReader.parse(text, path = "body").requiredObject("error"))
         } catch (_: LKAIJsonFormatException) {
             null
         }
 
         /**
-         * 讀取串流中的錯誤：`error` 事件的最外層，或 `response.failed` 的 `response.error`。
+         * 讀取串流中的 `error` 事件，兩種格式都接受：錯誤放在巢狀的 `error` 物件，或 `code` 與 `message` 在最外層。
+         * API reference 只寫後者，實際的 API 也會送前者。
          *
-         * @param error 帶著 `code` 與 `message` 的物件；`response.failed` 沒有 `error` 時為 `null`，當成沒有代碼的錯誤。
+         * @param event `error` 事件的資料。
          * @throws LKAIJsonFormatException 欄位的型別不符時。
          */
-        fun decodeStreamError(error: LKAIJsonObjectReader?): LKOpenAIErrorBody = LKOpenAIErrorBody(
+        fun decodeErrorEvent(event: LKAIJsonObjectReader): LKOpenAIErrorBody =
+            event.optionalObject("error")?.let(::decodeErrorObject) ?: decodeCodeAndMessage(event)
+
+        /**
+         * 讀取 `response.failed` 的 `response.error`。
+         *
+         * @param error `response.error`；沒有時為 `null`，當成沒有代碼的錯誤。
+         * @throws LKAIJsonFormatException 欄位的型別不符時。
+         */
+        fun decodeFailedResponse(error: LKAIJsonObjectReader?): LKOpenAIErrorBody = decodeCodeAndMessage(error)
+
+        private fun decodeErrorObject(error: LKAIJsonObjectReader): LKOpenAIErrorBody = LKOpenAIErrorBody(
+            type = error.optionalString("type"),
+            code = error.optionalString("code"),
+            message = error.optionalString("message"),
+        )
+
+        private fun decodeCodeAndMessage(error: LKAIJsonObjectReader?): LKOpenAIErrorBody = LKOpenAIErrorBody(
             type = null,
             code = error?.optionalString("code"),
             message = error?.optionalString("message"),

@@ -24,7 +24,7 @@ Kotlin 版（`kotlin/lkaikit`）目前只有 Anthropic。`add-android-library` �
 **Non-Goals:**
 
 - Codex、Swift 版 `LKAnthropicClient` 的拒答備援、工具呼叫、圖片與檔案輸入。
-- 修改 Swift 版。和 Swift 版不同的兩點寫進文件，由之後修改 Swift 版的 change 決定（見 proposal）。
+- 修改 Swift 版。和 Swift 版不同的四點寫進文件，由之後修改 Swift 版的 change 決定（見 proposal）。
 - 讓 App 指定端點或 API 版本。
 - 每家各發佈一個 artifact。三家共用一個 artifact，和 Swift 版的 `import LKAIKit` 相同；沒有用到的 client 由 R8 移除。
 - 改變 `VERSION_NAME` 或手寫 `CHANGELOG.md`。版號與 Release Notes 由合併後的自動發版決定。
@@ -87,6 +87,20 @@ Kotlin 版（`kotlin/lkaikit`）目前只有 Anthropic。`add-android-library` �
 
 本 change 不同時改 Swift 版：`LKOpenAIErrorBody` 由 Codex 共用，修改它還會觸發 Swift 版發版。差異寫進兩份文件（見 proposal）。
 
+### OpenAI 的 error 事件同時接受巢狀的格式
+
+PR #25 的獨立審查指出，OpenAI 的 `error` 事件實際上有兩種格式：文件寫的平的格式（`code`、`message` 在最外層），以及把 `type`、`code`、`message` 放在 `error` 物件裡的巢狀格式。2026-12-23 查證：
+
+- microsoft/FreeHand issue #764 與 vercel/ai issue #21360 各有實際收到的內容，前者是額度用完（`type` 是 `insufficient_quota`、`code` 是 `credit_balance_exhausted`），後者的 `code` 是 `null`。
+- Vercel 的 AI SDK 兩種格式都解析，註解寫明巢狀格式是 HTTP 200 之後實際收到的、和文件不同；官方 Codex CLI 解析的是巢狀格式。
+- API reference 與 openai-python 的型別只有平的格式。
+
+只讀平的格式時，巢狀格式的代碼是 `null`，依共用規則成為可重試的 500：額度用完時 App 一直重試，政策阻擋也不是 `Refused`。所以有 `error` 物件時讀它，沒有時讀最外層。巢狀物件的 `type` 是錯誤的類型，和 HTTP 錯誤的 `error.type` 相同，所以 `insufficient_quota` 也算額度用完；平的格式的 `type` 固定是 `error`，不讀。
+
+同一次審查指出串流中的 `context_length_exceeded`。官方 Codex CLI 的測試有這個代碼的 `response.failed` 內容，API reference 沒有列。它和 HTTP 400 的同一種錯誤意思相同，所以放進 `InvalidRequest`，App 依這個種類縮短對話。
+
+Swift 版有同樣的兩個問題，而且和 Codex 共用程式；本 change 不改 Swift 版，記在 `docs/adding-a-provider.md` 第 7 章。
+
 ### 實際 API 測試的金鑰依名稱規則判斷
 
 `liveTestApiKey(name)` 由測試傳入環境變數的名稱，三個平台的實作不再寫死名稱。build script 以 `providers.environmentVariablesPrefixedBy` 取出 `LKAI_` 與 `SIMCTL_CHILD_LKAI_` 開頭的變數，其中有 `_API_KEY` 結尾、值不是空的，就讓所有測試 task 每次執行。之後新增供應商不必再改這兩處。`LKAI_CODEX_ACCESS_TOKEN` 不符合規則，正好不算：Kotlin 版沒有 Codex。
@@ -128,5 +142,5 @@ worktree 不含 git 忽略的 `kotlin/local.properties`（Android SDK 的位置�
 - [共用規則移動 spec 時漏掉或改寫了規則] → MODIFIED 的內容由 script 從現有 spec 逐字取代產生；審查時比對前後差異，除了移走的段落、泛化的情境與上面寫明的 3xx 那一句之外，不能有其他改變。
 - [假的供應商和真的供應商走不同的路徑，測試通過但實際失敗] → 它和三家用同一個 `makeStream`，只有四個供應商項目不同；三家另有自己的 `MockEngine` 測試與實際 API 測試。
 - [Gemini 的 `failed` 狀態、OpenAI 的拒答與多數串流錯誤代碼沒有實際觸發過] → 依官方文件與 Swift 版的 spec；不認得的情況落到共用規則，不會無聲成功。
-- [兩版不同的兩點讓使用者困惑] → 寫在 `kotlin/README.md`「和 Swift 版刻意不同的地方」，並在 `docs/adding-a-provider.md` 第 7 章寫明 Swift 版要處理的觸發條件。
+- [兩版不同的地方讓使用者困惑] → 寫在 `kotlin/README.md`「和 Swift 版刻意不同的地方」，並在 `docs/adding-a-provider.md` 第 7 章寫明 Swift 版要處理的觸發條件。
 - [合併就發佈到 Maven Central，不能撤回] → 合併前完成實際 API 測試、取用端檢查、獨立審查與 CI；PR 說明寫明會發佈。發現錯誤時再發一個 PATCH 版。
