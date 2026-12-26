@@ -8,9 +8,11 @@ import io.github.leoho0722.lkaikit.LKAIMessageRole
 import io.github.leoho0722.lkaikit.LKAIRecordingEngine
 import io.github.leoho0722.lkaikit.bodyJson
 import io.github.leoho0722.lkaikit.bodyText
+import io.github.leoho0722.lkaikit.describe
 import io.github.leoho0722.lkaikit.respondEvents
 import io.github.leoho0722.lkaikit.respondStatus
 import io.github.leoho0722.lkaikit.validRequest
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
@@ -194,5 +196,112 @@ class LKAnthropicClientRequestTest {
 
         assertEquals("model must not be empty", error.developerMessage)
         assertEquals(0, recording.requests.size)
+    }
+
+    // spectra-scenario: kotlin-anthropic-provider / Send a request with an access token
+    @Test
+    fun stream_以accessToken建立_送出帶Bearer且沒有xApiKey的請求() = runTest {
+        val recording = LKAIRecordingEngine { respondEvents(LKAnthropicTestEvents.completeStream("Hi")) }
+        val request = LKAIChatRequest(
+            model = "claude-opus-5-5",
+            messages = listOf(LKAIMessage(LKAIMessageRole.USER, "Hi")),
+            systemPrompt = "Be brief.",
+            maxOutputTokens = 1024,
+        )
+
+        LKAnthropicClient.withAccessToken(accessToken = "test-token", engine = recording.engine).stream(request).collect()
+
+        val sent = recording.requests.single()
+        assertEquals(HttpMethod.Post, sent.method)
+        assertEquals(endpoint, sent.url.toString())
+        assertEquals("Bearer test-token", sent.headers["Authorization"])
+        assertNull(sent.headers["x-api-key"])
+        assertNull(sent.headers["anthropic-beta"])
+        assertEquals("2026-10-21", sent.headers["anthropic-version"])
+        assertEquals("application/json", sent.body.contentType.toString())
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"model":"claude-opus-5-5","max_tokens":1024,"system":"Be brief.",""" +
+                    """"messages":[{"role":"user","content":"Hi"}],"stream":true}""",
+            ),
+            sent.bodyJson,
+        )
+    }
+
+    // spectra-scenario: kotlin-anthropic-provider / Select the header by how the client was created
+    // spectra-scenario: kotlin-anthropic-provider / Select the header by how the client was created / credential headers
+    @Test
+    fun stream_各種建立方式與憑證_憑證只出現在建立方式對應的標頭() = runTest {
+        val fromApiKey = { credential: String, engine: HttpClientEngine -> LKAnthropicClient(credential, engine) }
+        val fromAccessToken = { credential: String, engine: HttpClientEngine ->
+            LKAnthropicClient.withAccessToken(credential, engine)
+        }
+        // 建立方式、憑證與預期的標頭；憑證的開頭文字像另一種時仍照建立方式送出
+        val cases = listOf(
+            Triple(fromApiKey, "sk-ant-api03-test", "x-api-key" to "sk-ant-api03-test"),
+            Triple(fromApiKey, "sk-ant-oat01-test", "x-api-key" to "sk-ant-oat01-test"),
+            Triple(fromAccessToken, "sk-ant-oat01-test", "authorization" to "Bearer sk-ant-oat01-test"),
+            Triple(fromAccessToken, "sk-ant-api03-test", "authorization" to "Bearer sk-ant-api03-test"),
+        )
+
+        for ((makeClient, credential, expected) in cases) {
+            val recording = LKAIRecordingEngine { respondEvents(LKAnthropicTestEvents.completeStream("Hi")) }
+
+            makeClient(credential, recording.engine).stream(validRequest).collect()
+
+            val sent = recording.requests.single()
+            val credentialHeaders = sent.headers.entries()
+                .filter { (name, values) ->
+                    name.lowercase() in listOf("x-api-key", "authorization") || values.any { credential in it }
+                }
+                .map { (name, values) -> name.lowercase() to values.single() }
+            assertEquals(listOf(expected), credentialHeaders)
+            assertFalse(credential in sent.url.toString())
+            assertFalse(credential in sent.bodyText)
+        }
+    }
+
+    // spectra-scenario: kotlin-anthropic-provider / Report an access token that the API rejects
+    // spectra-scenario: kotlin-anthropic-provider / Report an access token that the API rejects / rejected access tokens
+    @Test
+    fun stream_服務拒絕accessToken_依error類型分類且描述與錯誤都不含token() = runTest {
+        val accessToken = "sk-ant-oat01-secret-123"
+        val cases = listOf(
+            Triple(401, """"type":"authentication_error","message":"Token $accessToken has expired."""", "InvalidApiKey"),
+            Triple(403, """"type":"permission_error","message":"Token $accessToken has no access."""", "PermissionDenied"),
+            Triple(
+                400,
+                """"type":"invalid_request_error","message":"Token $accessToken is malformed."""",
+                "InvalidRequest(developerMessage=Token [REDACTED] is malformed.)",
+            ),
+        )
+
+        for ((status, detail, expected) in cases) {
+            val recording = LKAIRecordingEngine { respondStatus(status, """{"type":"error","error":{$detail}}""") }
+            val client = LKAnthropicClient.withAccessToken(accessToken, recording.engine)
+
+            val error = assertFailsWith<LKAIException> { client.stream(validRequest).collect() }
+
+            assertEquals("LKAnthropicClient()", client.toString())
+            assertEquals(expected, error.describe())
+            assertFalse(error.message.orEmpty().contains(accessToken))
+            assertFalse(error.toString().contains(accessToken))
+        }
+    }
+
+    // spectra-scenario: kotlin-anthropic-provider / Reject an access token that is not visible ASCII
+    // spectra-scenario: kotlin-anthropic-provider / Reject an access token that is not visible ASCII / access tokens outside visible ASCII
+    @Test
+    fun stream_accessToken含有可見ASCII以外的字元_不送出請求並丟出沒有cause的InvalidApiKey() = runTest {
+        for (accessToken in listOf("sk-ant-oat01-token\n", " sk-ant-oat01-token", "sk-ant-oat01-token\u00A0")) {
+            val recording = LKAIRecordingEngine { respondEvents(LKAnthropicTestEvents.completeStream("Hi")) }
+
+            val error = assertFailsWith<LKAIException.InvalidApiKey>("token：${accessToken.encodeToByteArray().toList()}") {
+                LKAnthropicClient.withAccessToken(accessToken, recording.engine).stream(validRequest).collect()
+            }
+
+            assertNull(error.cause)
+            assertEquals(0, recording.requests.size)
+        }
     }
 }

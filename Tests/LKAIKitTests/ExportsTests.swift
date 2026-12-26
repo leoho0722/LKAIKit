@@ -47,6 +47,23 @@ struct ExportsTests {
         #expect(client is LKAnthropicClient)
     }
 
+    // spectra-scenario: anthropic-provider / Create the client from an access token through the umbrella module
+    /// 驗證只 `import LKAIKit` 就能以 access token 建立 `LKAnthropicClient`，並存成 `any LKAIChatClientProtocol` 使用
+    @Test
+    func init_透過LKAIKit以accessToken建立LKAnthropicClient_可存成共用介面() {
+        // Given
+        let session = URLSession(configuration: .ephemeral)
+
+        // When
+        let client: any LKAIChatClientProtocol = LKAnthropicClient(
+            accessToken: "test-token",
+            urlSession: session
+        )
+
+        // Then
+        #expect(client is LKAnthropicClient)
+    }
+
     // spectra-scenario: openai-provider / Create the client through the umbrella module
     /// 驗證只 `import LKAIKit` 就能建立 `LKOpenAIClient`，並存成 `any LKAIChatClientProtocol` 使用
     @Test

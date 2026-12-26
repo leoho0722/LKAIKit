@@ -8,9 +8,11 @@
 import Foundation
 import LKAICore
 
-/// 以 Anthropic Claude 回答對話的 client，App 以 API 金鑰與 `URLSession` 建立，存成 `any LKAIChatClientProtocol` 使用
+/// 以 Anthropic Claude 回答對話的 client，App 以憑證與 `URLSession` 建立，存成 `any LKAIChatClientProtocol` 使用
 ///
-/// - Note: API 金鑰由 App 保管，不會出現在 `description`、`debugDescription`、`dump(_:)` 與回報的錯誤裡
+/// - Note: 憑證是 API 金鑰或 access token，種類由使用哪一個 init 決定，不從內容判斷
+/// - Note: 憑證由 App 保管，不會出現在 `description`、`debugDescription`、`dump(_:)` 與回報的錯誤裡
+/// - Note: 不換新 access token，也不檢查到期時間；服務不接受它（例如過期或被撤銷）時，和 API 金鑰無效一樣是 `invalidAPIKey`
 /// - Note: 端點固定為 Anthropic 官方的 Messages API，`anthropic-version` 固定為 `2026-10-21`
 /// - Note: 非串流呼叫也以 `stream: true` 送出，由 `LKAICore` 的預設實作彙整成完整回答
 /// - Note: 拒答備援預設關閉，由 App 建立 client 時用 `refusalFallback` 選擇要不要開啟
@@ -20,8 +22,8 @@ public struct LKAnthropicClient: Sendable {
 
     // MARK: - Properties
 
-    /// App 保管的 Anthropic API 金鑰，原始值只在組請求時讀取、放進請求標頭，不出現在任何描述裡
-    private let apiKey: LKAIAPIKey
+    /// App 保管的憑證與它的種類，原始值只在組請求時讀取、放進請求標頭，不出現在任何描述裡
+    private let authorization: Authorization
 
     /// 實際送出請求的 HTTP client，測試時換成不連網的替身；共同流程從這裡取用
     package let httpClient: any LKAIHTTPClientProtocol
@@ -49,7 +51,25 @@ public struct LKAnthropicClient: Sendable {
         )
     }
 
-    /// 以指定的 HTTP client 建立 client，給測試注入不連網的替身
+    /// 以 access token 與 `URLSession` 建立 client，用於以 Workload Identity Federation 換到的短效 token
+    ///
+    /// - Parameters:
+    ///   - accessToken: App 取得的 Anthropic access token，過期前由 App 換新並重新建立 client
+    ///   - urlSession: 實際送出請求的 `URLSession`，逾時與連線設定由 App 決定
+    ///   - refusalFallback: 拒答備援設定，預設為關閉
+    public init(
+        accessToken: String,
+        urlSession: URLSession,
+        refusalFallback: LKAnthropicRefusalFallback = .disabled
+    ) {
+        self.init(
+            accessToken: accessToken,
+            httpClient: LKAIHTTPClient(session: urlSession),
+            refusalFallback: refusalFallback
+        )
+    }
+
+    /// 以 API 金鑰與指定的 HTTP client 建立 client，給測試注入不連網的替身
     ///
     /// - Parameters:
     ///   - apiKey: Anthropic API 金鑰
@@ -60,9 +80,40 @@ public struct LKAnthropicClient: Sendable {
         httpClient: any LKAIHTTPClientProtocol,
         refusalFallback: LKAnthropicRefusalFallback = .disabled
     ) {
-        self.apiKey = LKAIAPIKey(apiKey)
+        self.authorization = .apiKey(LKAIAPIKey(apiKey))
         self.httpClient = httpClient
         self.refusalFallback = refusalFallback
+    }
+
+    /// 以 access token 與指定的 HTTP client 建立 client，給測試注入不連網的替身
+    ///
+    /// - Parameters:
+    ///   - accessToken: Anthropic access token
+    ///   - httpClient: 實際送出請求的 HTTP client
+    ///   - refusalFallback: 拒答備援設定，預設為關閉
+    package init(
+        accessToken: String,
+        httpClient: any LKAIHTTPClientProtocol,
+        refusalFallback: LKAnthropicRefusalFallback = .disabled
+    ) {
+        self.authorization = .accessToken(LKAIAPIKey(accessToken))
+        self.httpClient = httpClient
+        self.refusalFallback = refusalFallback
+    }
+}
+
+// MARK: - Nested Types
+
+private extension LKAnthropicClient {
+
+    /// 請求帶的憑證，種類決定放進哪一個標頭
+    enum Authorization {
+
+        /// API 金鑰，放進 `x-api-key`
+        case apiKey(LKAIAPIKey)
+
+        /// access token，放進 `Authorization: Bearer`；服務不接受放在 `x-api-key`
+        case accessToken(LKAIAPIKey)
     }
 }
 
@@ -70,7 +121,7 @@ public struct LKAnthropicClient: Sendable {
 
 extension LKAnthropicClient: CustomDebugStringConvertible {
 
-    /// 除錯用的描述，內容與 `description` 相同，只有型別名與備援設定，沒有金鑰
+    /// 除錯用的描述，內容與 `description` 相同，只有型別名與備援設定，沒有憑證
     public var debugDescription: String {
         description
     }
@@ -80,7 +131,7 @@ extension LKAnthropicClient: CustomDebugStringConvertible {
 
 extension LKAnthropicClient: CustomReflectable {
 
-    /// `dump(_:)` 與 Mirror 看到的內容，只放備援設定，讓金鑰與 HTTP client 不會被印出來
+    /// `dump(_:)` 與 Mirror 看到的內容，只放備援設定，讓憑證與 HTTP client 不會被印出來
     public var customMirror: Mirror {
         Mirror(self, children: ["refusalFallback": refusalFallback], displayStyle: .struct)
     }
@@ -90,7 +141,7 @@ extension LKAnthropicClient: CustomReflectable {
 
 extension LKAnthropicClient: CustomStringConvertible {
 
-    /// 描述只有型別名與備援設定，刻意不含金鑰，免得 App 記錄 client 時把金鑰寫進 log
+    /// 描述只有型別名與備援設定，刻意不含憑證，免得 App 記錄 client 時把憑證寫進 log
     public var description: String {
         "LKAnthropicClient(refusalFallback: \(refusalFallback))"
     }
@@ -115,15 +166,18 @@ extension LKAnthropicClient: LKAIChatClientProtocol {
 
 extension LKAnthropicClient: LKAIServerSentEventChatStreaming {
 
-    /// 交給共同流程遮蔽錯誤文字的憑證，就是建立時收到的 API 金鑰
+    /// 交給共同流程遮蔽錯誤文字的憑證，就是建立時收到的 API 金鑰或 access token
     package var credential: LKAIAPIKey {
-        apiKey
+        switch authorization {
+        case .apiKey(let credential), .accessToken(let credential):
+            credential
+        }
     }
 
-    /// 檢查備援設定，再組出送往 Messages API 的 POST 請求，帶金鑰、版本與內容類型標頭；開啟備援時另帶 beta 標頭
+    /// 檢查備援設定，再組出送往 Messages API 的 POST 請求，帶憑證、版本與內容類型標頭；開啟備援時另帶 beta 標頭
     ///
     /// - Parameter request: 要送出的對話請求
-    /// - Returns: POST 請求，內容是 JSON；標頭帶 `x-api-key` 與 `anthropic-version`
+    /// - Returns: POST 請求，內容是 JSON；標頭帶 `anthropic-version`，以及 `x-api-key` 或 `Authorization` 其中一個
     /// - Throws: 備援設定不合法、端點網址無法建立，或請求內容無法編碼時丟出 `invalidRequest`
     /// - Note: 第一行先檢查備援設定，不合法時不組出請求，也就不會送出網路請求
     package func makeURLRequest(for request: LKAIChatRequest) throws(LKAIError) -> URLRequest {
@@ -133,7 +187,16 @@ extension LKAnthropicClient: LKAIServerSentEventChatStreaming {
         }
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "POST"
-        urlRequest.setValue(apiKey.unredactedValue, forHTTPHeaderField: "x-api-key")
+        switch authorization {
+        case .apiKey(let apiKey):
+            urlRequest.setValue(apiKey.unredactedValue, forHTTPHeaderField: "x-api-key")
+
+        case .accessToken(let accessToken):
+            urlRequest.setValue(
+                "Bearer \(accessToken.unredactedValue)",
+                forHTTPHeaderField: "Authorization"
+            )
+        }
         urlRequest.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         if let betaHeaderValue = refusalFallback.betaHeaderValue {

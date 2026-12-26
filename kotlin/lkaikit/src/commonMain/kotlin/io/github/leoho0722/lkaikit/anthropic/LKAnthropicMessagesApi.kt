@@ -26,17 +26,25 @@ import kotlinx.serialization.json.putJsonObject
  * [LKAnthropicClient] 背後的 Messages API 呼叫：組出請求、分類錯誤回應、建立事件對應狀態。
  *
  * 獨立成 internal 類別，因為公開的 [LKAnthropicClient] 不能實作 internal 的 [LKAIServerSentEventChatStreaming]。
- * 金鑰只在 [configureRequest] 經過 [LKAIApiKey.headerValue] 的檢查放進 `x-api-key` 標頭；
+ * 憑證只在 [configureRequest] 經過 [LKAIApiKey.headerValue] 的檢查放進 [credentialKind] 對應的標頭；
  * 檢查不過時丟出的 [LKAIException.InvalidApiKey] 在 engine 收到請求之前發生。
+ *
+ * @param credentialKind [apiKey] 放的是哪一種憑證，由建立 client 的方式決定。
  */
 internal class LKAnthropicMessagesApi(
     override val apiKey: LKAIApiKey,
     override val engine: HttpClientEngine,
+    private val credentialKind: LKAnthropicCredentialKind,
 ) : LKAIServerSentEventChatStreaming {
 
     override fun configureRequest(builder: HttpRequestBuilder, request: LKAIChatRequest) {
         builder.url(ENDPOINT)
-        builder.headers.append("x-api-key", apiKey.headerValue())
+        when (credentialKind) {
+            LKAnthropicCredentialKind.API_KEY ->
+                builder.headers.append("x-api-key", apiKey.headerValue())
+            LKAnthropicCredentialKind.ACCESS_TOKEN ->
+                builder.headers.append(HttpHeaders.Authorization, "Bearer ${apiKey.headerValue()}")
+        }
         builder.headers.append("anthropic-version", API_VERSION)
         builder.setBody(TextContent(text = makeRequestBody(request).toString(), contentType = ContentType.Application.Json))
     }

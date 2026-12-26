@@ -73,7 +73,7 @@ dependencies {
     ```
 
   - Darwin：Ktor 只在安裝 `HttpTimeout` 時改 `NSURLRequest` 的逾時，所以是 Apple 的預設：兩次收到資料之間超過 60 秒才逾時。
-- **log 與重送**：engine 層的設定一樣作用在這個函式庫的請求。例如 OkHttp 的 `HttpLoggingInterceptor` 在 `HEADERS` 以上的等級會印出帶金鑰的標頭（Anthropic 的 `x-api-key`、OpenAI 的 `Authorization`、Gemini 的 `x-goog-api-key`），`BODY` 還會印出對話內容；自己加的重送 interceptor 會讓同一個請求送出不只一次，每次都計費。
+- **log 與重送**：engine 層的設定一樣作用在這個函式庫的請求。例如 OkHttp 的 `HttpLoggingInterceptor` 在 `HEADERS` 以上的等級會印出帶金鑰的標頭（Anthropic 的 `x-api-key` 或 `Authorization`、OpenAI 的 `Authorization`、Gemini 的 `x-goog-api-key`），`BODY` 還會印出對話內容；自己加的重送 interceptor 會讓同一個請求送出不只一次，每次都計費。
 - **轉址**：不要在 OkHttp engine 的 `config {}` 打開轉址（`followRedirects(true)`）：函式庫在 Ktor 這一層關閉轉址，收到 3xx 時以 `LKAIException.InvalidResponse` 失敗；engine 自己跟隨轉址時，帶金鑰的標頭可能被送到新的位置。
 - **驗證過的 engine**：連線失敗的分類依 OkHttp、Darwin 與 CIO 會丟出的例外（`kotlinx.io.IOException`，以及 CIO 查不到主機時的 `UnresolvedAddressException`）；以真的網路跑過的只有 OkHttp（JVM、Android host）與 Darwin（iOS 模擬器）。其他 engine 的連線錯誤不是這幾種時，會變成不可重試的 `InvalidResponse`。
 
@@ -138,10 +138,12 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 | 供應商 | 建立 client | 金鑰的標頭 | 端點 |
 | --- | --- | --- | --- |
 | Anthropic | `LKAnthropicClient(apiKey, engine)` | `x-api-key` | `https://api.anthropic.com/v1/messages` |
+| Anthropic（access token） | `LKAnthropicClient.withAccessToken(accessToken, engine)` | `Authorization` | 同上 |
 | OpenAI | `LKOpenAIClient(apiKey, engine)` | `Authorization` | `https://api.openai.com/v1/responses` |
 | Google Gemini | `LKGeminiClient(apiKey, engine)` | `x-goog-api-key` | `https://generativelanguage.googleapis.com/v1/interactions` |
 
 - OpenAI 與 Gemini 的服務預設會保存回應，函式庫預設請它們不要保存（請求帶 `store: false`）。要保存時在建立 client 傳入 `shouldStoreResponses = true`。
+- Anthropic 的 access token 是以 Workload Identity Federation 換到的短效 token。憑證的種類由建立方式決定，不從內容判斷，放錯時 client 不會提醒：access token 傳給建構子時服務不接受；API 金鑰傳給 `withAccessToken` 時，依官方文件服務仍會接受，長效金鑰可能因此留在 App 裡沒有人發現。client 不換新 token，也不檢查到期時間：過期前由 App 換新並重新建立 client。服務不接受 token（例如過期、被撤銷或打錯）時是 `LKAIException.InvalidApiKey`，換新後可能成功；`LKAIException.PermissionDenied` 是沒有權限，換新也不會成功。
 - `stream` 回傳冷的 `Flow`：呼叫 `stream` 不送出請求，每次 `collect` 送出一次。依序交出 `TextDelta`，最後交出一次 `Finished` 後結束；失敗時以 `LKAIException` 結束，已經交出的文字不收回。
 - 取消：
   - 取消收集的 coroutine（例如 `Job.cancel()`、`viewModelScope` 結束）時，HTTP 請求跟著中斷，`CancellationException` 原樣往外傳，不是 `LKAIException` 的一種。
@@ -154,7 +156,7 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 - `LKAIException` 與 `LKAIChatStreamEvent` 之後可能新增子類別，`when` 要寫 `else`。`LKAIFinishReason` 與 `LKAIEffort` 之後也可能新增值（以 MINOR 升版），`when` 請寫 `else`；要儲存時存 `name`，不要存 `ordinal`。
 - `effort` 有七個值：`NO_REASONING`、`MINIMAL`、`LOW`、`MEDIUM`、`HIGH`、`XHIGH`、`MAX`。沒給時不送 effort，由服務套用模型的預設值；思考與推理的 token 算在 `maxOutputTokens` 內。client 照原樣送出，服務不接受時收到 `LKAIException.InvalidRequest`，`developerMessage` 是服務的原文。支援的等級依供應商與模型而定，要在換供應商時保留等級，選 `LOW`、`MEDIUM`、`HIGH`：依 2026-12-05 的查證，三家都列為可用、也沒有實測被拒絕的只有這三個，其中三家都實測接受的只有 `LOW`。
 - 請求在收集時、送出前檢查：模型是空字串、沒有任何訊息，或 `maxOutputTokens` 小於 1 時，丟出 `LKAIException.InvalidRequest`，不送出請求。
-- 金鑰只放在上表的標頭，不出現在網址、`toString()` 與錯誤訊息；client 只把金鑰保存在記憶體。金鑰含有可見 ASCII（U+0021 到 U+007E）以外的字元時（例如結尾多了 LF 或空白），收集時丟出沒有 `cause` 的 `InvalidApiKey`，不送出請求：Ktor 與 OkHttp 檢查標頭值時丟出的例外訊息含有整個值，不先擋下的話金鑰會進到錯誤的 `cause`。`LKAIChatRequest`、`LKAIMessage`、`TextDelta` 與 `LKAIChatResponse` 的 `toString()` 只列出文字長度，不含對話內容。
+- 金鑰（包含 access token）只放在上表的標頭，不出現在網址、`toString()` 與錯誤訊息；client 只把金鑰保存在記憶體。金鑰含有可見 ASCII（U+0021 到 U+007E）以外的字元時（例如結尾多了 LF 或空白），收集時丟出沒有 `cause` 的 `InvalidApiKey`，不送出請求：Ktor 與 OkHttp 檢查標頭值時丟出的例外訊息含有整個值，不先擋下的話金鑰會進到錯誤的 `cause`。`LKAIChatRequest`、`LKAIMessage`、`TextDelta` 與 `LKAIChatResponse` 的 `toString()` 只列出文字長度，不含對話內容。
 - 錯誤的 `message` 是每個種類固定的英文，不含金鑰、網址、服務的技術文字或拒答原因，可以寫進 log。只記錄 `message` 或 `toString()`，不要把整個例外交給 log（例如 `Log.e(tag, "...", e)`）：stack trace 會連 `cause` 的文字一起印出。細節放在各種類的欄位：
   - 服務的文字放在 `InvalidRequest` 的 `developerMessage`、`Refused` 的 `detail` 與 `InvalidResponse` 的 `reason`。其中出現的金鑰已經換成 `[REDACTED]`；服務自己打碼或編碼過的片段認不出來，請求內容也可能被引用，記錄 log 前先確認可以留下這些文字。
   - `Transport` 的 `cause` 是 engine 原本的例外，它的文字可能含端點網址（上表的固定網址，不含金鑰與查詢參數），記錄 log 時不要直接印出 `cause` 的文字。
@@ -184,6 +186,7 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 | 型別 | 內容 |
 | --- | --- |
 | `LKAnthropicClient(apiKey: String, engine: HttpClientEngine)` | Anthropic Messages API 的串流 client：端點 `https://api.anthropic.com/v1/messages`、`anthropic-version: 2026-10-21`，與 Swift 版相同 |
+| `LKAnthropicClient.withAccessToken(accessToken: String, engine: HttpClientEngine): LKAnthropicClient` | 以 access token 建立同一個 client，憑證放在 `Authorization: Bearer`；對應 Swift 版的 `init(accessToken:urlSession:refusalFallback:)` |
 
 套件 `io.github.leoho0722.lkaikit.openai`：
 
@@ -219,12 +222,13 @@ suspend fun summarize(engine: HttpClientEngine, apiKey: String) {
 - **冷的 `Flow`**：Swift 版呼叫 `stream(_:)` 時就送出請求；Kotlin 版每次收集才送出。
 - **取消**：照 Kotlin 慣例傳遞 `CancellationException`，沒有對應 Swift `cancelled` 的種類。
 - **沒有在地化的說明**：Swift 版的 `LKAIError` 說明有英文與正體中文；Kotlin 版的 `message` 只有固定的英文，要顯示給使用者的文字由 App 依種類決定。
-- **不跟隨轉址**：Swift 版的 `URLSession` 預設會跟隨轉址；Kotlin 版收到 3xx 時以 `InvalidResponse` 失敗。
-- **先檢查金鑰的字元**：Kotlin 版在送出前拒絕含有可見 ASCII 以外字元的金鑰（`InvalidApiKey`）；Swift 版照原樣交給 `URLSession`。
+- **不跟隨轉址**：Swift 版的 `URLSession` 預設會跟隨轉址，`x-api-key` 會送到新的位置，`Authorization` 不會（2026-12-26 在 macOS 27.3 實測，iOS 沒有測）；Kotlin 版收到 3xx 時以 `InvalidResponse` 失敗。
+- **先檢查金鑰的字元**：Kotlin 版在送出前拒絕含有可見 ASCII 以外字元的金鑰（`InvalidApiKey`）；Swift 版照原樣交給 `URLSession`，含有 LF 或 CRLF 時 `URLSession` 不送出那個標頭，其他字元照樣送出（2026-12-26 在 macOS 27.3 實測，iOS 沒有測）。
 - **逾時的預設值**：兩版都不自己設定逾時。Swift 版與 Kotlin 的 Darwin engine 是 Apple 的 60 秒；Android 與 JVM 用的 OkHttp engine 預設是 10 秒，要由 App 調整（見「engine 的設定」）。
 - **結束原因是 enum**：Swift 版的 `LKAIFinishReason` 標 `@nonexhaustive`，新增 case 不破壞 App；Kotlin 版是一般 `enum class`，新增值會讓沒寫 `else` 的 `when` 編譯失敗，所以新增值時升 MINOR。不改成抽象類別的理由見 `add-android-library` 的 design。
 - **沒有拒答備援**：Swift 版 `LKAnthropicClient` 的 `refusalFallback` 沒有移植，拒答一律以 `Refused` 丟出。
 - **用不到的欄位**：Kotlin 版的 OpenAI 與 Gemini 只讀決定結果需要的欄位，其他欄位的型別不符時不影響結果。Swift 版會先解碼其中一部分（例如失敗的回應裡的用量），型別不符時以格式錯誤失敗，或改用預設分類。有兩個欄位兩版都用得到，但型別不符時的結果不同：`response.failed` 的錯誤裡的 `type` 與 Google 通用格式的 `message` 不是字串時，Kotlin 版當成沒有這個欄位；Swift 版前者是格式錯誤，後者改用預設分類。官方文件與實測中都沒有出現這種回應。
+- **以 access token 建立**：Swift 版是另一個 init；Kotlin 版的兩個建構子參數型別相同、不能並存，所以是 companion object 的 `withAccessToken`。
 - **命名**：照 Kotlin 慣例，`LKAIChatClientProtocol` 叫 `LKAIChatClient`、`LKAIError` 叫 `LKAIException`，縮寫只大寫第一個字母（`InvalidApiKey`），enum 的值用大寫底線（`MAX_OUTPUT_TOKENS`）；`invalidRequest` 的 `message` 叫 `developerMessage`，因為 `Throwable.message` 已經有其他用途。
 
 ## 開發
@@ -280,7 +284,7 @@ xcrun simctl shutdown <模擬器的 UDID>
   | OpenAI | `Sources/LKAIOpenAI`（Codex 專用的 `LKOpenAICodex*` 除外） | `openai-provider` | `io.github.leoho0722.lkaikit.openai` | `kotlin-openai-provider` |
   | Gemini | `Sources/LKAIGemini` | `gemini-provider` | `io.github.leoho0722.lkaikit.gemini` | `kotlin-gemini-provider` |
 
-  - 移植基準：四個範圍都移植自 Swift 版 `0.3.1`（tag `0.3.1`，commit `0ac2374`），再加上 `fix-provider-error-details` 在兩版同時做的修正（OpenAI 的錯誤、Gemini 的錯誤說明、遮蔽錯誤文字中的金鑰）。移植 Swift 版變更的 PR，依「發佈」的「合併之前」對帳後更新這一行，寫明對應到 Swift 版的哪一版。
+  - 移植基準：四個範圍都移植自 Swift 版 `0.3.1`（tag `0.3.1`，commit `0ac2374`），再加上兩版同時做的修改：`fix-provider-error-details`（OpenAI 的錯誤、Gemini 的錯誤說明、遮蔽錯誤文字中的金鑰）與 `add-anthropic-access-token`（以 access token 建立 `LKAnthropicClient`）。移植 Swift 版變更的 PR，依「發佈」的「合併之前」對帳後更新這一行，寫明對應到 Swift 版的哪一版。
   - Swift 版改了表中任何一列的行為（spec 或程式，不改 spec 的修正也算）時，檢查同一列的 Kotlin 版要不要跟；反過來，Kotlin 版改了行為，或查到哪一家 API 的新事實時，檢查同一列的 Swift 版與 `docs/adding-a-provider.md` 第 4 章那一家的欄位。決定不跟時在 proposal 寫明，兩版刻意不同的地方記在上面「和 Swift 版刻意不同的地方」。
   - 和 Swift 版各有一份、要一起改的內容：effort 的可用值（`LKAIEffort.kt` 的 KDoc 與「使用方式」的 effort 那一條，對應 `docs/adding-a-provider.md` 列出的 Swift 版位置）。
 

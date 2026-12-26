@@ -31,7 +31,7 @@ internal interface LKAIServerSentEventChatStreaming {
     /** App 傳入的 engine；每次收集以它建立一個 `HttpClient`，用完關閉 client，不關閉 engine。 */
     val engine: HttpClientEngine
 
-    /** 建立 client 時傳入的金鑰，共同流程只用它遮蔽錯誤文字。 */
+    /** 建立 client 時傳入的憑證，API 金鑰或 access token；共同流程只用它遮蔽錯誤文字。 */
     val apiKey: LKAIApiKey
 
     /**
