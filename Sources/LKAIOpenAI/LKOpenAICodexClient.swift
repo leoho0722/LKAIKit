@@ -28,7 +28,7 @@ package struct LKOpenAICodexClient: Sendable {
     // MARK: - Properties
 
     /// 方案不含 Codex 的代碼，HTTP 429 放在 `error.type`，串流放在 `code`
-    private static let planExcludesCodexCode = "usage_not_included"
+    private let planExcludesCodexCode = "usage_not_included"
 
     /// 從 ChatGPT 登入取得的 access token，原始值只在組請求時讀取、放進請求標頭，不出現在任何描述裡
     private let accessToken: LKAIAPIKey
@@ -175,9 +175,9 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
             case "usage_limit_reached":
                 return .quotaExceeded
 
-            case Self.planExcludesCodexCode where statusCode != 401:
+            case planExcludesCodexCode where statusCode != 401:
                 return .invalidRequest(
-                    message: openAIError.message(labeledWith: Self.planExcludesCodexCode)
+                    message: openAIError.message(labeledWith: planExcludesCodexCode)
                 )
 
             default:
@@ -206,6 +206,6 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
     ///   這裡回報帶代碼與說明的無效請求，和 HTTP 路徑一致；`LKOpenAIClient` 不傳，行為不變
     /// - Note: `usage_limit_reached` 只出現在 HTTP 429，串流不處理，沿用 OpenAI 的規則
     package func makeEventMapper() -> any LKAIServerSentEventMapping {
-        LKOpenAIStreamState(additionalInvalidRequestCodes: [Self.planExcludesCodexCode])
+        LKOpenAIStreamState(additionalInvalidRequestCodes: [planExcludesCodexCode])
     }
 }
