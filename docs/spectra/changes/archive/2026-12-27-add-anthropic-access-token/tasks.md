@@ -27,3 +27,7 @@
     - 必修，沒有權限的錯誤說明寫「換新憑證也不會成功」，對三家共用的型別不成立：已改成只針對 access token，並寫明 Gemini 沒帶金鑰時也是這一種。
     - 建議，互動登入的 token 過期時文件寫的是 401：已補進第 4 章。
   - 不在這個 change 處理：以 API 金鑰建立的 Swift 版 client，`URLSession` 跟隨轉址時會把 `x-api-key` 送到新的位置。已寫進 `docs/adding-a-provider.md` 第 7 章，需要另開 change。
+  - 封存時的處理（2026-12-27）：
+    - 兩份 spec 的 Purpose 都改成 API 金鑰或 access token。
+    - 真的 access token：以這個 change 的 Swift 版，在 iOS 27.2 模擬器上的 App 產生兩次串流回答，都完整結束。Kotlin 版沒有以真的 access token 呼叫服務。
+    - 合併 #28 之後，兩版都已自動發佈：Swift 版 `0.3.3`，Kotlin 版 `0.1.3`。
