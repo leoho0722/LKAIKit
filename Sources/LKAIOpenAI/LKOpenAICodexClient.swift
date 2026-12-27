@@ -156,7 +156,8 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
     ///     或只有 `detail` 的格式（`LKOpenAICodexErrorBody`）
     /// - Returns: 依下列四步，第一個符合的結果；都不符合時為 nil，改用共同流程的預設分類
     /// - Note: 第一步：OpenAI 格式，而且 `error.type` 是 `usage_limit_reached` 時
-    ///   回報額度用完，是 `usage_not_included`（方案不含 Codex）時回報帶代碼與說明的無效請求
+    ///   回報額度用完，是 `usage_not_included`（方案不含 Codex）時回報帶代碼與說明的無效請求；
+    ///   401 不套用後者，因為 401 的內容不保留
     /// - Note: 第二步：OpenAI 格式，交給 `LKOpenAIErrorBody.Detail.httpError(statusCode:)`，
     ///   結果不是 nil 就用它；同時帶 `detail` 與 `error` 的 400 在這一步成為帶 `error.message` 的無效請求
     /// - Note: 第三步：帶 `detail` 的 JSON 物件，`detail` 是字串，或是每一項都有字串 `msg` 的非空清單
@@ -174,7 +175,7 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
             case "usage_limit_reached":
                 return .quotaExceeded
 
-            case Self.planExcludesCodexCode:
+            case Self.planExcludesCodexCode where statusCode != 401:
                 return .invalidRequest(
                     message: openAIError.message(labeledWith: Self.planExcludesCodexCode)
                 )

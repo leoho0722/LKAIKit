@@ -24,6 +24,7 @@
 - 不修改 `LKAICore`，也不替 `.quotaExceeded`、`.permissionDenied` 加上文字。
 - 不改變 `usage_limit_reached` 與字串 `detail` 的 402、403：前者確實是額度用完，後者維持預設分類。
 - 不在串流中以 `type` 判斷 `usage_not_included`，維持 `fix-provider-error-details` 的範圍。
+- 不處理 402、403 把代碼放在 `error.code` 的格式：Codex CLI 在沒有 `/detail/code` 時會讀它，但查到的實例都是 `detail` 物件；遇到時仍走原本的分類，有實例再處理。
 - 不讀 `detail` 物件中 `code` 以外的欄位，也不讀錯誤標頭中的代碼。
 
 ## Decisions
@@ -32,7 +33,7 @@
 
 **Supersedes**: fix-codex-review-findings / Codex 串流中的 usage_not_included 回報額度用完
 
-`usage_not_included` 改為 `.invalidRequest`，訊息是 `usage_not_included: <服務的說明>`；沒有說明，或說明只有空白時，只有代碼。HTTP 看 `error.type`，串流看 `code`，和 Codex CLI 相同。這也取代 `add-codex-provider`「HTTP 錯誤先判斷方案用量，再套 OpenAI 的規則，最後處理只有 detail 的格式」中 `usage_not_included` 的部分，那個決策的判斷順序與 `usage_limit_reached` 仍然有效。
+`usage_not_included` 改為 `.invalidRequest`，訊息是 `usage_not_included: <服務的說明>`；沒有說明，或說明只有空白時，只有代碼。401 除外，仍是金鑰無效，因為「Access token secrecy」規定 401 不保留服務的文字。HTTP 看 `error.type`，串流看 `code`，和 Codex CLI 相同。這也取代 `add-codex-provider`「HTTP 錯誤先判斷方案用量，再套 OpenAI 的規則，最後處理只有 detail 的格式」中 `usage_not_included` 的部分，那個決策的判斷順序與 `usage_limit_reached` 仍然有效。
 
 `LKOpenAIStreamState` 的參數 `additionalQuotaExhaustedCodes` 只有 Codex 使用，改為 `additionalInvalidRequestCodes`，預設仍是空集合。「代碼加說明」的文字由 `LKOpenAIErrorBody.Detail` 的一個方法產生，HTTP 與串流共用，格式只寫在一處。
 

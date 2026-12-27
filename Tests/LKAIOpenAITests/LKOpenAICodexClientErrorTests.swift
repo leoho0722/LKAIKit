@@ -187,6 +187,24 @@ struct LKOpenAICodexClientErrorTests {
             body: #"{"detail":{"code":"overloaded"}}"#,
             expectedError: .serviceUnavailable(statusCode: 503, retryAfter: .seconds(5))
         ),
+        ErrorResponseCase(
+            statusCode: 401,
+            extraHeaders: [:],
+            body: #"{"error":{"type":"usage_not_included","message":"Account acct-1 has no plan."}}"#,
+            expectedError: .invalidAPIKey
+        ),
+        ErrorResponseCase(
+            statusCode: 429,
+            extraHeaders: [:],
+            body: #"{"error":{"type":"requests","code":"usage_not_included"}}"#,
+            expectedError: .rateLimited(retryAfter: nil)
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"detail":{"code":"invalid_workspace_selected"},"error":{"message":"Forbidden."}}"#,
+            expectedError: .invalidRequest(message: "invalid_workspace_selected")
+        ),
     ] as [ErrorResponseCase]
 
     /// 錯誤內容回顯 access token 的範例表，列的順序與規格「echoed access tokens」相同
@@ -271,6 +289,17 @@ struct LKOpenAICodexClientErrorTests {
             ),
             expectation: .error(.serviceUnavailable(statusCode: 500, retryAfter: nil))
         ),
+        StreamErrorCase(
+            event: .responseFailed(error: #"{"code":"usage_not_included"}"#),
+            expectation: .error(.invalidRequest(message: "usage_not_included"))
+        ),
+        StreamErrorCase(
+            event: LKAIServerSentEvent(
+                event: "error",
+                data: #"{"type":"error","error":{"type":"usage_not_included","message":"Your plan does not include Codex."}}"#
+            ),
+            expectation: .error(.serviceUnavailable(statusCode: 500, retryAfter: nil))
+        ),
     ] as [StreamErrorCase]
 
     // spectra-scenario: codex-provider / Classify HTTP error responses
@@ -286,6 +315,7 @@ struct LKOpenAICodexClientErrorTests {
     /// - Note: 同時帶 `detail` 與 `error` 的 400，以 `error.message` 分類，兩者文字相同
     /// - Note: `detail` 是驗證錯誤的清單時，每一項寫成「位置: 說明」，各項以分號串接；`input` 不放進錯誤
     /// - Note: 清單的某一項沒有 `msg` 時，整個 `detail` 不採用，走預設分類，所以 422 沒有訊息
+    /// - Note: 401 即使帶 `usage_not_included` 也是金鑰無效，不保留服務的文字
     /// - Note: 401 的 `detail` 與 403 的字串 `detail` 不保留，走預設分類；429 限流與 5xx 讀 `retry-after`
     /// - Note: 內容不是 JSON 的回應，也走預設分類
     @Test(.timeLimit(.minutes(1)), arguments: LKOpenAICodexClientErrorTests.errorResponseCases)

@@ -7,3 +7,7 @@
 
 - [x] 2.1 [after: 1.2] `docs/adding-a-provider.md` 第 3、4 章與被取代的決策表描述新的分類、來源與查證日期。驗證：對照 design 逐段審查，`grep -n 'additionalQuotaExhaustedCodes' docs/adding-a-provider.md` 沒有把舊參數寫成現行做法的結果。
 - [x] 2.2 [after: 2.1] 整個 package 的行為沒有退步，Codex 的型別仍沒有 `public` 宣告，`LKAICore` 沒有變更。驗證：`swift test` 全部通過；`grep -rn 'public' Sources/LKAIOpenAI/LKOpenAICodex*.swift | grep -v '///'` 沒有結果；`git diff --stat origin/main -- Sources/LKAICore` 沒有結果。
+
+## 3. 審查意見
+
+- [x] 3.1 [after: 2.2] codex-provider「Codex error mapping」的獨立審查意見都已處理：更正 `LKOpenAIStreamState` 型別說明的舊敘述；401 帶 `usage_not_included` 時不保留服務的文字；補上 5 列範例；design 與手冊寫明不處理 `error.code` 的格式。驗證：`swift test` 全部通過。

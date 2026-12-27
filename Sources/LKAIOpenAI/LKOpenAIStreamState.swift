@@ -12,8 +12,8 @@ import LKAICore
 /// - Note: 只在 `LKAIOpenAI` 內使用；SSE 事件依序交給 `handle(_:)`，由它解碼並對應成要交出的對話事件
 /// - Note: 串流中的 `error` 事件與 `response.failed` 依 `code` 與 `type` 分類成錯誤丟出，
 ///   分類規則見 `LKOpenAIErrorBody.Detail`
-/// - Note: 建立時可以指定額外的額度用完代碼：`code` 在這個集合中的 `error` 事件與 `response.failed`
-///   丟出 `quotaExceeded`，不在集合中的照上一條分類；預設為空集合，不指定時行為不變
+/// - Note: 建立時可以指定額外的無效請求代碼：`code` 在這個集合中的 `error` 事件與 `response.failed`
+///   丟出帶代碼與說明的 `invalidRequest`，不在集合中的照上一條分類；預設為空集合，不指定時行為不變
 /// - Note: `response.failed` 沒有 `response.error` 時視為沒有代碼，
 ///   依 chat-client 的共同規則由 `LKAIError.unrecognizedStreamError(code:message:)` 回報
 /// - Note: 結束資訊只取自結束事件的 `response` 物件，其他事件不帶用量與模型
