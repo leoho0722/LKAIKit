@@ -2,6 +2,19 @@
 
 發佈到 Maven Central 的 `io.github.leoho0722:lkaikit` 每一版的變更，新的在上面。發佈日期以 `kmp-<版號>` tag 為準。破壞公開 API 或提高取用端最低需求的變更標明「**破壞性**」；升版時條目由發版流程自動加上，內容和 GitHub Release 相同；自己指定版號時要在同一個 PR 先寫好，見 `README.md` 的「發佈」。
 
+## 0.1.3
+
+### 新功能
+
+- `LKAnthropicClient` 新增 `LKAnthropicClient.withAccessToken(accessToken, engine)`，可以用 access token 建立 client，例如以 Workload Identity Federation 換到的短效 token。請求會以 `Authorization: Bearer` 標頭送出憑證；以原本的建構子 `LKAnthropicClient(apiKey, engine)` 建立時，金鑰仍然放在 `x-api-key` 標頭，既有用法不用修改。
+- 以 access token 建立的 client 不會換新 token，也不檢查到期時間。App 要在 token 過期前換新，並重新建立 client。token 的字元限制與 API 金鑰相同：每個字元都必須是可見的 ASCII（U+0021 到 U+007E），不符合時會在送出請求前丟出 `LKAIException.InvalidApiKey`。
+- 服務拒絕 access token 時（例如已過期或已撤銷），丟出的例外和 API 金鑰無效時一樣是 `LKAIException.InvalidApiKey`。若用的是短效 token，換新 token 並重新建立 client 後可能就會成功。若丟出的是 `LKAIException.PermissionDenied`，以同樣的設定換新 token 也不會成功。
+
+### 其他
+
+- 補充 `LKAIException.PermissionDenied` 的 KDoc：使用 Gemini 時，沒帶 API 金鑰或金鑰是空字串，也會是這一種例外。
+- README 的安裝範例更新為 0.1.2，並更正 CHANGELOG 中 0.1.2 的版本紀錄。
+
 ## 0.1.2
 
 ### 修正
