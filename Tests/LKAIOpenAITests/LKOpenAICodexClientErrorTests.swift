@@ -93,7 +93,9 @@ struct LKOpenAICodexClientErrorTests {
             statusCode: 429,
             extraHeaders: [:],
             body: #"{"error":{"type":"usage_not_included","message":"Your plan does not include Codex."}}"#,
-            expectedError: .quotaExceeded
+            expectedError: .invalidRequest(
+                message: "usage_not_included: Your plan does not include Codex."
+            )
         ),
         ErrorResponseCase(
             statusCode: 429,
@@ -125,7 +127,81 @@ struct LKOpenAICodexClientErrorTests {
             body: "<html>Bad Gateway</html>",
             expectedError: .serviceUnavailable(statusCode: 502, retryAfter: nil)
         ),
+        ErrorResponseCase(
+            statusCode: 429,
+            extraHeaders: ["retry-after": "20"],
+            body: #"{"error":{"type":"usage_not_included"}}"#,
+            expectedError: .invalidRequest(message: "usage_not_included")
+        ),
+        ErrorResponseCase(
+            statusCode: 429,
+            extraHeaders: [:],
+            body: #"{"error":{"type":"usage_not_included","message":" "}}"#,
+            expectedError: .invalidRequest(message: "usage_not_included")
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"detail":{"code":"invalid_workspace_selected"}}"#,
+            expectedError: .invalidRequest(message: "invalid_workspace_selected")
+        ),
+        ErrorResponseCase(
+            statusCode: 402,
+            extraHeaders: [:],
+            body: #"{"detail":{"code":"deactivated_workspace"}}"#,
+            expectedError: .invalidRequest(message: "deactivated_workspace")
+        ),
+        ErrorResponseCase(
+            statusCode: 404,
+            extraHeaders: [:],
+            body: #"{"detail":{"code":"page_not_found","retryable":false}}"#,
+            expectedError: .invalidRequest(message: "page_not_found")
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"detail":{"reason":"unknown"}}"#,
+            expectedError: .permissionDenied
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"detail":{"code":" "}}"#,
+            expectedError: .permissionDenied
+        ),
+        ErrorResponseCase(
+            statusCode: 401,
+            extraHeaders: [:],
+            body: #"{"detail":{"code":"token_expired"}}"#,
+            expectedError: .invalidAPIKey
+        ),
+        ErrorResponseCase(
+            statusCode: 429,
+            extraHeaders: ["retry-after": "20"],
+            body: #"{"detail":{"code":"too_many_requests"}}"#,
+            expectedError: .rateLimited(retryAfter: .seconds(20))
+        ),
+        ErrorResponseCase(
+            statusCode: 503,
+            extraHeaders: ["retry-after": "5"],
+            body: #"{"detail":{"code":"overloaded"}}"#,
+            expectedError: .serviceUnavailable(statusCode: 503, retryAfter: .seconds(5))
+        ),
     ] as [ErrorResponseCase]
+
+    /// 錯誤內容回顯 access token 的範例表，列的順序與規格「echoed access tokens」相同
+    private static let echoedTokenCases = [
+        EchoedTokenCase(
+            statusCode: 429,
+            body: #"{"error":{"type":"usage_not_included","message":"Token test-secret-123 has no plan."}}"#,
+            expectedMessage: "usage_not_included: Token [REDACTED] has no plan."
+        ),
+        EchoedTokenCase(
+            statusCode: 403,
+            body: #"{"detail":{"code":"denied_test-secret-123"}}"#,
+            expectedMessage: "denied_[REDACTED]"
+        ),
+    ] as [EchoedTokenCase]
 
     /// 串流中途錯誤事件的範例表，每一列是要推送的 `error` 或 `response.failed` 事件，以及預期的結果
     private static let streamErrorCases = [
@@ -138,20 +214,32 @@ struct LKOpenAICodexClientErrorTests {
                 code: "usage_not_included",
                 message: "Your plan does not include Codex."
             ),
-            expectation: .error(.quotaExceeded)
+            expectation: .error(
+                .invalidRequest(
+                    message: "usage_not_included: Your plan does not include Codex."
+                )
+            )
         ),
         StreamErrorCase(
             event: .responseFailed(
                 error: #"{"code":"usage_not_included","message":"Your plan does not include Codex."}"#
             ),
-            expectation: .error(.quotaExceeded)
+            expectation: .error(
+                .invalidRequest(
+                    message: "usage_not_included: Your plan does not include Codex."
+                )
+            )
         ),
         StreamErrorCase(
             event: LKAIServerSentEvent(
                 event: "error",
                 data: #"{"type":"error","error":{"type":"invalid_request_error","code":"usage_not_included","message":"Your plan does not include Codex."}}"#
             ),
-            expectation: .error(.quotaExceeded)
+            expectation: .error(
+                .invalidRequest(
+                    message: "usage_not_included: Your plan does not include Codex."
+                )
+            )
         ),
         StreamErrorCase(
             event: LKAIServerSentEvent(
@@ -192,11 +280,13 @@ struct LKOpenAICodexClientErrorTests {
     ///
     /// - Parameter testCase: 一列範例：狀態碼、額外的標頭、回應內容與預期的錯誤
     /// - Note: `usage_limit_reached` 與 `usage_not_included` 優先於狀態碼與 `retry-after`，
-    ///   所以帶 `retry-after` 的 429 也是額度用完，不是限流
+    ///   所以帶 `retry-after` 的 429 也不是限流：前者是額度用完，後者是帶代碼與說明的無效請求
+    /// - Note: `detail` 是帶 `code` 的物件時，402、403 與其他無效請求的狀態碼都是帶代碼的無效請求；
+    ///   沒有可用的 `code`，或狀態碼是 401、429、5xx 時走預設分類
     /// - Note: 同時帶 `detail` 與 `error` 的 400，以 `error.message` 分類，兩者文字相同
     /// - Note: `detail` 是驗證錯誤的清單時，每一項寫成「位置: 說明」，各項以分號串接；`input` 不放進錯誤
     /// - Note: 清單的某一項沒有 `msg` 時，整個 `detail` 不採用，走預設分類，所以 422 沒有訊息
-    /// - Note: 401 與 403 的 `detail` 不保留，走預設分類；429 限流與 5xx 讀 `retry-after`
+    /// - Note: 401 的 `detail` 與 403 的字串 `detail` 不保留，走預設分類；429 限流與 5xx 讀 `retry-after`
     /// - Note: 內容不是 JSON 的回應，也走預設分類
     @Test(.timeLimit(.minutes(1)), arguments: LKOpenAICodexClientErrorTests.errorResponseCases)
     func invoke_Codex的HTTP錯誤回應_依內容格式與狀態碼分類為範例表的錯誤(
@@ -246,6 +336,37 @@ struct LKOpenAICodexClientErrorTests {
         // Then
         let error = try #require(actualError)
         #expect(error == .invalidRequest(message: "Token [REDACTED] is malformed."))
+    }
+
+    // spectra-scenario: codex-provider / Redact an access token echoed in a plan or workspace error
+    // spectra-scenario: codex-provider / Redact an access token echoed in a plan or workspace error / echoed access tokens
+    /// 驗證方案不含 Codex 的說明與 `detail` 的代碼回顯 access token 時，錯誤把 token 換成 `[REDACTED]`，而且不可重試
+    ///
+    /// - Parameter testCase: 一列範例：狀態碼、回應內容與預期的訊息
+    @Test(.timeLimit(.minutes(1)), arguments: LKOpenAICodexClientErrorTests.echoedTokenCases)
+    func invoke_方案或工作區錯誤回顯token_丟出不可重試的錯誤並遮蔽token(
+        testCase: EchoedTokenCase
+    ) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: testCase.statusCode,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(testCase.body)
+        mock.finish()
+        let client = LKOpenAICodexClient(accessToken: "test-secret-123", httpClient: mock)
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKOpenAICodexClientTestSupport.validRequest,
+            mode: .invoke
+        )
+
+        // Then
+        let error = try #require(actualError)
+        #expect(error == .invalidRequest(message: testCase.expectedMessage))
+        #expect(!error.isRetryable)
     }
 
     // spectra-scenario: codex-provider / Report an effort level the API rejects
@@ -299,12 +420,12 @@ struct LKOpenAICodexClientErrorTests {
     // spectra-scenario: codex-provider / Error in the middle of a stream
     // spectra-scenario: codex-provider / Error in the middle of a stream / stream errors
     /// 驗證串流中途的 `error` 事件與 `response.failed` 事件沿用 OpenAI 的規則，
-    /// 只有 `usage_not_included` 回報額度用完：先交出已收到的文字，再以範例表預期的結果結束
+    /// 只有 `usage_not_included` 回報帶代碼與說明的無效請求：先交出已收到的文字，再以範例表預期的結果結束
     ///
     /// - Parameter testCase: 一列範例：要推送的錯誤事件，以及預期的結果
     /// - Note: 錯誤事件之後再接一個 `response.completed`，忽略錯誤事件的實作會多交出一個完成事件，
     ///   測試就會失敗
-    /// - Note: `usage_not_included` 不是 OpenAI 規則認得的代碼，Codex 例外回報額度用完，
+    /// - Note: `usage_not_included` 不是 OpenAI 規則認得的代碼，Codex 例外回報無效請求，
     ///   `error` 事件與 `response.failed` 的 `response.error` 都一樣
     /// - Note: `usage_limit_reached` 只出現在 HTTP 429，串流不處理，所以只比對是無效回應，
     ///   而且說明文字同時含代碼與 `message`
@@ -350,6 +471,19 @@ extension LKOpenAICodexClientErrorTests {
 
         /// 預期丟出的錯誤
         let expectedError: LKAIError
+    }
+
+    /// 回顯 access token 範例表的一列：狀態碼、回應內容，以及遮蔽後預期的訊息
+    struct EchoedTokenCase: Sendable {
+
+        /// HTTP 狀態碼
+        let statusCode: Int
+
+        /// 回應內容，含有 client 的 access token
+        let body: String
+
+        /// 預期的無效請求訊息，token 已換成 `[REDACTED]`
+        let expectedMessage: String
     }
 
     /// 串流中途錯誤事件範例表的一列：要推送的事件，以及預期的結果
