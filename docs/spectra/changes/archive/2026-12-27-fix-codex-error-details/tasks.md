@@ -11,3 +11,4 @@
 ## 3. 審查意見
 
 - [x] 3.1 [after: 2.2] codex-provider「Codex error mapping」的獨立審查意見都已處理：更正 `LKOpenAIStreamState` 型別說明的舊敘述；401 帶 `usage_not_included` 時不保留服務的文字；補上 5 列範例；design 與手冊寫明不處理 `error.code` 的格式。驗證：`swift test` 全部通過。
+- [x] 3.2 [after: 3.1] 封存後的 PR 審查（依 `REVIEW.md`）有三項，都已處理：依 design「402 與 403 的 error.code 也回報帶代碼的無效請求」，補上 codex-provider「Codex error mapping」中 402、403 的 `error.code`；`LKOpenAICodexErrorBody.Detail` 的 case 補上 `- Parameter`；兩行超過 100 字元的內容斷行。封存的 spec 與正式的 spec 一起修改。驗證：新增的範例列先失敗再通過，`swift test` 全部通過。

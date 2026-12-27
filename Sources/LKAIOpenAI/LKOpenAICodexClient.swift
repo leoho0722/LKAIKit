@@ -154,7 +154,7 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
     ///   - headers: 回應標頭，這裡不使用
     ///   - body: 已讀完的錯誤內容，OpenAI 格式（`LKOpenAIErrorBody`）
     ///     或只有 `detail` 的格式（`LKOpenAICodexErrorBody`）
-    /// - Returns: 依下列四步，第一個符合的結果；都不符合時為 nil，改用共同流程的預設分類
+    /// - Returns: 依下列五步，第一個符合的結果；都不符合時為 nil，改用共同流程的預設分類
     /// - Note: 第一步：OpenAI 格式，而且 `error.type` 是 `usage_limit_reached` 時
     ///   回報額度用完，是 `usage_not_included`（方案不含 Codex）時回報帶代碼與說明的無效請求；
     ///   401 不套用後者，因為 401 的內容不保留
@@ -166,11 +166,14 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
     ///   判斷交給 `LKAIError.defaultInvalidRequest(httpStatusCode:message:)`
     /// - Note: 第三步的 `detail` 也可以是帶字串 `code` 的物件，這時 402、403 也回報帶代碼的無效請求，
     ///   因為預設分類的額度用完與沒有權限不帶文字，使用者看不到代碼
-    /// - Note: 第四步：其餘回傳 nil，所以 401、字串 `detail` 的 402 與 403、429 限流、5xx 與內容不是 JSON 的回應走預設分類
+    /// - Note: 第四步：402、403 而且 `error.code` 不是空白，回報帶代碼的無效請求，有 `error.message` 時加上說明；
+    ///   `detail` 與 `error` 都有代碼時，第三步先用 `detail` 的，和 Codex CLI 的順序相同
+    /// - Note: 第五步：其餘回傳 nil，所以 401、沒有代碼的 402 與 403、429 限流、5xx 與內容不是 JSON 的回應走預設分類
     /// - Note: 方案用量回報額度用完而不是限流：用量視窗長達數天，重試沒有意義，所以不讀 `retry-after`
     /// - Note: 401 的內容不保留，預設分類的 `invalidAPIKey` 沒有訊息，錯誤裡不會有 access token
     package func httpError(statusCode: Int, headers: [String: String], body: String) -> LKAIError? {
-        if let openAIError = LKOpenAIErrorBody(text: body)?.error {
+        let openAIError = LKOpenAIErrorBody(text: body)?.error
+        if let openAIError {
             switch openAIError.type {
             case "usage_limit_reached":
                 return .quotaExceeded
@@ -187,16 +190,29 @@ extension LKOpenAICodexClient: LKAIServerSentEventChatStreaming {
                 return error
             }
         }
-        guard let codexBody = LKOpenAICodexErrorBody(text: body) else {
-            return nil
-        }
-        switch codexBody.detail {
-        case .code(let code) where statusCode == 402 || statusCode == 403:
+        let isDefaultErrorWithoutText = statusCode == 402 || statusCode == 403
+        switch LKOpenAICodexErrorBody(text: body)?.detail {
+        case .code(let code) where isDefaultErrorWithoutText:
             return .invalidRequest(message: code)
 
         case .code(let message), .text(let message):
-            return LKAIError.defaultInvalidRequest(httpStatusCode: statusCode, message: message)
+            if let error = LKAIError.defaultInvalidRequest(
+                httpStatusCode: statusCode,
+                message: message
+            ) {
+                return error
+            }
+
+        case nil:
+            break
         }
+        guard isDefaultErrorWithoutText,
+              let openAIError,
+              let code = openAIError.code,
+              code.contains(where: { !$0.isWhitespace }) else {
+            return nil
+        }
+        return .invalidRequest(message: openAIError.message(labeledWith: code))
     }
 
     /// 建立 `LKOpenAIStreamState`，由它處理這條串流的 SSE 事件，`usage_not_included` 回報無效請求

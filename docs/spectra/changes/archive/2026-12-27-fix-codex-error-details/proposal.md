@@ -16,6 +16,7 @@
 
 - `usage_not_included` 在 HTTP 與串流都改為回報 `.invalidRequest`，訊息是代碼加服務的說明。
 - `detail` 是帶字串 `code` 的物件時，402、403 與預設分類歸為無效請求的狀態碼都回報 `.invalidRequest`，訊息是代碼。
+- 402、403 把代碼放在 `error.code` 時也回報 `.invalidRequest`，訊息是代碼，有說明時加上說明。
 
 代碼與說明因此留在錯誤裡，`lkai` 既有的 `Details:` 行會印出來。`.invalidRequest` 不可重試，也由共同流程遮蔽 access token。這會取代 `fix-codex-review-findings`「Codex 串流中的 usage_not_included 回報額度用完」，owner 已於 2026-12-27 同意。
 

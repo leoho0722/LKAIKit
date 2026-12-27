@@ -256,7 +256,7 @@ tests:
 ---
 ### Requirement: Codex error mapping
 
-`LKOpenAICodexClient` SHALL classify an HTTP response whose status code is outside 200-299 by applying the first rule that matches: when the body is decodable as the openai-provider capability's "Error mapping" requirement defines and its `error.type` is `usage_limit_reached`, the error SHALL be quota exceeded; when the body is decodable in that way and its `error.type` is `usage_not_included` and the status code is not 401, the error SHALL be invalid request carrying the plan text; when the body is decodable in that way and the openai-provider HTTP rules produce an error, the error SHALL be that error; when the body is a JSON object whose `detail` is a string, or a non-empty list of objects that each have a string `msg`, and the default HTTP status classification of the chat-client capability reports the status code as invalid request, the error SHALL be invalid request carrying the detail text; when the body is a JSON object whose `detail` is an object with a string `code` that is not blank, and the status code is 402 or 403 or the default HTTP status classification reports it as invalid request, the error SHALL be invalid request carrying that `code`. The plan text SHALL be `usage_not_included` followed by `: ` and the error's `message`, or `usage_not_included` alone when `message` is missing or blank. For a string `detail`, the detail text SHALL be the string. For a list, each item SHALL be written as its `loc` elements (strings or integers) joined with `.`, followed by `: ` and its `msg`, or as its `msg` alone when `loc` is missing or empty, and the items SHALL be joined with `; `; the other fields of an item, such as `input`, SHALL NOT appear in the error. The fields of a `detail` object other than `code` SHALL NOT appear in the error. Every other response SHALL fall back to the default HTTP status classification of the chat-client capability. An `error` event, and the `response.error` of a `response.failed` event, whose `code` is `usage_not_included` SHALL be invalid request carrying the plan text; the `code` of an `error` event is read from either format that the openai-provider capability's "Error mapping" requirement defines. Every other `error` event and `response.failed` event SHALL be classified exactly as the openai-provider capability's "Error mapping" requirement defines for streams.
+`LKOpenAICodexClient` SHALL classify an HTTP response whose status code is outside 200-299 by applying the first rule that matches: when the body is decodable as the openai-provider capability's "Error mapping" requirement defines and its `error.type` is `usage_limit_reached`, the error SHALL be quota exceeded; when the body is decodable in that way and its `error.type` is `usage_not_included` and the status code is not 401, the error SHALL be invalid request carrying the plan text; when the body is decodable in that way and the openai-provider HTTP rules produce an error, the error SHALL be that error; when the body is a JSON object whose `detail` is a string, or a non-empty list of objects that each have a string `msg`, and the default HTTP status classification of the chat-client capability reports the status code as invalid request, the error SHALL be invalid request carrying the detail text; when the body is a JSON object whose `detail` is an object with a string `code` that is not blank, and the status code is 402 or 403 or the default HTTP status classification reports it as invalid request, the error SHALL be invalid request carrying that `code`; when the body is decodable as the openai-provider capability's "Error mapping" requirement defines, its `error.code` is not blank, and the status code is 402 or 403, the error SHALL be invalid request carrying that `error.code`, followed by `: ` and the error's `message` when `message` is present and not blank. The plan text SHALL be `usage_not_included` followed by `: ` and the error's `message`, or `usage_not_included` alone when `message` is missing or blank. For a string `detail`, the detail text SHALL be the string. For a list, each item SHALL be written as its `loc` elements (strings or integers) joined with `.`, followed by `: ` and its `msg`, or as its `msg` alone when `loc` is missing or empty, and the items SHALL be joined with `; `; the other fields of an item, such as `input`, SHALL NOT appear in the error. The fields of a `detail` object other than `code` SHALL NOT appear in the error. Every other response SHALL fall back to the default HTTP status classification of the chat-client capability. An `error` event, and the `response.error` of a `response.failed` event, whose `code` is `usage_not_included` SHALL be invalid request carrying the plan text; the `code` of an `error` event is read from either format that the openai-provider capability's "Error mapping" requirement defines. Every other `error` event and `response.failed` event SHALL be classified exactly as the openai-provider capability's "Error mapping" requirement defines for streams.
 
 #### Scenario: Classify HTTP error responses
 
@@ -296,6 +296,16 @@ tests:
 | 401 | `{"error":{"type":"usage_not_included","message":"Account acct-1 has no plan."}}` | none | invalid API key |
 | 429 | `{"error":{"type":"requests","code":"usage_not_included"}}` | none | rate limited, no retry delay |
 | 403 | `{"detail":{"code":"invalid_workspace_selected"},"error":{"message":"Forbidden."}}` | none | invalid request, message "invalid_workspace_selected" |
+| 403 | `{"error":{"message":null,"type":null,"code":"invalid_workspace_selected","param":null},"status":403}` | none | invalid request, message "invalid_workspace_selected" |
+| 403 | `{"error":{"code":"codex_workspace_access_denied","message":"Ask your administrator."}}` | none | invalid request, message "codex_workspace_access_denied: Ask your administrator." |
+| 402 | `{"error":{"code":"deactivated_workspace"}}` | none | invalid request, message "deactivated_workspace" |
+| 403 | `{"detail":"Forbidden.","error":{"code":"invalid_workspace_selected"}}` | none | invalid request, message "invalid_workspace_selected" |
+| 403 | `{"detail":{"code":"codex_workspace_access_denied"},"error":{"code":"invalid_workspace_selected"}}` | none | invalid request, message "codex_workspace_access_denied" |
+| 403 | `{"error":{"code":" ","message":"Forbidden."}}` | none | permission denied |
+| 402 | `{"error":{"code":"credit_balance_exhausted","message":"You have no credits remaining."}}` | none | quota exceeded |
+| 403 | `{"error":{"type":"usage_limit_reached","code":"workspace_limit"}}` | none | quota exceeded |
+| 403 | `{"error":{"code":"cyber_policy","message":"Blocked."}}` | none | refused, detail "cyber_policy" |
+| 401 | `{"error":{"code":"token_expired","message":"Account acct-1 must sign in again."}}` | none | invalid API key |
 
 #### Scenario: Error in the middle of a stream
 
@@ -322,7 +332,7 @@ tests:
 #### Scenario: Redact an access token echoed in a plan or workspace error
 
 - **GIVEN** a client created with the access token `test-secret-123`
-- **AND** an HTTP error response whose plan message or `detail` code contains `test-secret-123`
+- **AND** an HTTP error response whose plan message, `detail` code, or `error` message contains `test-secret-123`
 - **WHEN** an app awaits the non-streaming call
 - **THEN** the call fails with invalid request whose message has `[REDACTED]` in place of the access token
 - **AND** the error is not retryable
@@ -333,6 +343,7 @@ tests:
 | ------ | ---- | ---------------- |
 | 429 | `{"error":{"type":"usage_not_included","message":"Token test-secret-123 has no plan."}}` | "usage_not_included: Token [REDACTED] has no plan." |
 | 403 | `{"detail":{"code":"denied_test-secret-123"}}` | "denied_[REDACTED]" |
+| 403 | `{"error":{"code":"denied","message":"Token test-secret-123 is not allowed."}}` | "denied: Token [REDACTED] is not allowed." |
 
 
 <!-- @trace

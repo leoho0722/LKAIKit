@@ -7,7 +7,7 @@
 
 import LKAICore
 
-/// Codex 端點在 OpenAI 格式之外的錯誤內容，只有一個 `detail`，是一段字串、驗證錯誤的清單，或帶代碼的物件
+/// Codex 端點在 OpenAI 格式之外的錯誤內容，只有一個 `detail`，是字串、驗證錯誤的清單或帶代碼的物件
 ///
 /// - Note: 字串的例子是 `{"detail":"Store must be set to false"}`，4xx 與 5xx 的回應都可能是這個格式
 /// - Note: 清單是 FastAPI 驗證錯誤的格式，例如
@@ -16,8 +16,8 @@ import LKAICore
 /// - Note: 清單的每一項寫成 `loc` 的元素以 `.` 串接、接 `: ` 與 `msg`，
 ///   例如 `body.input: Field required`；`loc` 沒有或是空清單時只有 `msg`；各項以 `; ` 串接
 /// - Note: 清單項目的 `type`、`input` 與 `ctx` 不解碼、不放進文字：`input` 可能回顯請求內容
-/// - Note: 物件的例子是 `{"detail":{"code":"invalid_workspace_selected"}}`，來源是 openai/codex 的 issue 24495，
-///   沒有實際觸發過；只取 `code`，其他欄位沒有查到格式，不放進錯誤，因為可能回顯請求內容
+/// - Note: 物件的例子是 `{"detail":{"code":"invalid_workspace_selected"}}`，
+///   來源是 openai/codex 的 issue 24495，沒有實際觸發過；只取 `code`，其他欄位沒有查到格式，不放進錯誤，因為可能回顯請求內容
 /// - Note: 清單是空的、某一項沒有字串 `msg`、物件沒有字串 `code` 或 `code` 只含空白，
 ///   或 `detail` 是其他型別時，視為解碼失敗
 /// - Note: OpenAI 格式的外層是 `error` 物件，由 `LKOpenAIErrorBody` 解碼，這裡不處理
@@ -51,9 +51,13 @@ extension LKOpenAICodexErrorBody {
     enum Detail {
 
         /// 說明文字，例如 `Store must be set to false`；驗證錯誤的清單已串接成一段文字
+        ///
+        /// - Parameter string: 說明文字；是字串時照服務的原樣
         case text(String)
 
-        /// 物件形式的代碼，例如 `invalid_workspace_selected`，不會只含空白
+        /// 物件形式的代碼，例如 `invalid_workspace_selected`
+        ///
+        /// - Parameter string: 服務的代碼，即 `detail.code`，不會只含空白
         case code(String)
     }
 
@@ -126,7 +130,8 @@ extension LKOpenAICodexErrorBody: Decodable {
             detail = .text(text)
             return
         }
-        if let coded = try? container.decode(CodedDetail.self, forKey: .detail) { // 失敗可忽略，因為不是物件就改當作清單解碼
+        // 失敗可忽略，因為不是物件就改當作清單解碼
+        if let coded = try? container.decode(CodedDetail.self, forKey: .detail) {
             guard coded.code.contains(where: { !$0.isWhitespace }) else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .detail,

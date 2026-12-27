@@ -6,6 +6,7 @@
 - `codex-rs/codex-api/src/error.rs`：串流以 `code` 判斷 `usage_not_included`。
 - `api_bridge.rs` 對 400、429、500 以外的狀態碼讀 `/detail/code`，沒有時讀 `/error/code`；403 的 `invalid_workspace_selected` 與 `codex_workspace_access_denied` 對應成 `WorkspaceAccessDenied`。
 - openai/codex issue 24495、29233 貼出 `https://chatgpt.com/backend-api/codex/responses` 的 403 回應 `{"detail":{"code":"invalid_workspace_selected"}}`；issue 19075 貼出 `{"detail":{"code":"deactivated_workspace"}}`。
+- openai/codex issue 9271 的留言（2026-03-11）貼出同一個端點的 403 回應 `{"error":{"message":null,"type":null,"code":"invalid_workspace_selected","param":null},"status":403}`；上游 `codex-rs/codex-api/src/api_bridge_tests.rs` 的 `only_an_explicit_workspace_403_stops_retries` 也測這個格式。
 
 這些錯誤都沒有自己觸發過。
 
@@ -24,7 +25,6 @@
 - 不修改 `LKAICore`，也不替 `.quotaExceeded`、`.permissionDenied` 加上文字。
 - 不改變 `usage_limit_reached` 與字串 `detail` 的 402、403：前者確實是額度用完，後者維持預設分類。
 - 不在串流中以 `type` 判斷 `usage_not_included`，維持 `fix-provider-error-details` 的範圍。
-- 不處理 402、403 把代碼放在 `error.code` 的格式：Codex CLI 在沒有 `/detail/code` 時會讀它，但查到的實例都是 `detail` 物件；遇到時仍走原本的分類，有實例再處理。
 - 不讀 `detail` 物件中 `code` 以外的欄位，也不讀錯誤標頭中的代碼。
 
 ## Decisions
@@ -53,6 +53,12 @@
 
 - 只認得列出的代碼：服務新增代碼時又會遺失，`deactivated_workspace` 也不在 Codex CLI 的清單。不採用。
 - 修改 `defaultInvalidRequest` 讓 402、403 也帶訊息：會改變 OpenAI 與 Gemini。不採用。
+
+### 402 與 403 的 error.code 也回報帶代碼的無效請求
+
+同一個工作區錯誤，服務有時放在 `detail.code`，有時放在 `error.code`，兩種都要看得到代碼。402、403 沒有 `detail` 的代碼，而 `error.code` 不是空白時，回報 `.invalidRequest`，訊息是代碼，有 `error.message` 時加上說明。`detail` 的代碼優先，和 Codex CLI 相同；政策性阻擋、額度用完與方案用量在更前面判斷，所以不變；401 不套用，仍不保留文字。這條規則只寫在 `LKOpenAICodexClient`，`LKOpenAIClient` 的 402、403 不變。
+
+這個決策在封存之後、合併之前依 PR 審查加入，取代原本「不處理 `error.code` 的格式」的範圍；當時寫的「沒有查到實例」不正確。
 
 ## Implementation Contract
 

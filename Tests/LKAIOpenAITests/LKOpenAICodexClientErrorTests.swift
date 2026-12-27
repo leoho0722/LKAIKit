@@ -205,6 +205,68 @@ struct LKOpenAICodexClientErrorTests {
             body: #"{"detail":{"code":"invalid_workspace_selected"},"error":{"message":"Forbidden."}}"#,
             expectedError: .invalidRequest(message: "invalid_workspace_selected")
         ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"error":{"message":null,"type":null,"code":"invalid_workspace_selected","param":null},"status":403}"#,
+            expectedError: .invalidRequest(message: "invalid_workspace_selected")
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"error":{"code":"codex_workspace_access_denied","message":"Ask your administrator."}}"#,
+            expectedError: .invalidRequest(
+                message: "codex_workspace_access_denied: Ask your administrator."
+            )
+        ),
+        ErrorResponseCase(
+            statusCode: 402,
+            extraHeaders: [:],
+            body: #"{"error":{"code":"deactivated_workspace"}}"#,
+            expectedError: .invalidRequest(message: "deactivated_workspace")
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"detail":"Forbidden.","error":{"code":"invalid_workspace_selected"}}"#,
+            expectedError: .invalidRequest(message: "invalid_workspace_selected")
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"detail":{"code":"codex_workspace_access_denied"},"error":{"code":"invalid_workspace_selected"}}"#,
+            expectedError: .invalidRequest(message: "codex_workspace_access_denied")
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"error":{"code":" ","message":"Forbidden."}}"#,
+            expectedError: .permissionDenied
+        ),
+        ErrorResponseCase(
+            statusCode: 402,
+            extraHeaders: [:],
+            body: #"{"error":{"code":"credit_balance_exhausted","message":"You have no credits remaining."}}"#,
+            expectedError: .quotaExceeded
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"error":{"type":"usage_limit_reached","code":"workspace_limit"}}"#,
+            expectedError: .quotaExceeded
+        ),
+        ErrorResponseCase(
+            statusCode: 403,
+            extraHeaders: [:],
+            body: #"{"error":{"code":"cyber_policy","message":"Blocked."}}"#,
+            expectedError: .refused(detail: "cyber_policy")
+        ),
+        ErrorResponseCase(
+            statusCode: 401,
+            extraHeaders: [:],
+            body: #"{"error":{"code":"token_expired","message":"Account acct-1 must sign in again."}}"#,
+            expectedError: .invalidAPIKey
+        ),
     ] as [ErrorResponseCase]
 
     /// 錯誤內容回顯 access token 的範例表，列的順序與規格「echoed access tokens」相同
@@ -218,6 +280,11 @@ struct LKOpenAICodexClientErrorTests {
             statusCode: 403,
             body: #"{"detail":{"code":"denied_test-secret-123"}}"#,
             expectedMessage: "denied_[REDACTED]"
+        ),
+        EchoedTokenCase(
+            statusCode: 403,
+            body: #"{"error":{"code":"denied","message":"Token test-secret-123 is not allowed."}}"#,
+            expectedMessage: "denied: Token [REDACTED] is not allowed."
         ),
     ] as [EchoedTokenCase]
 
@@ -312,6 +379,7 @@ struct LKOpenAICodexClientErrorTests {
     ///   所以帶 `retry-after` 的 429 也不是限流：前者是額度用完，後者是帶代碼與說明的無效請求
     /// - Note: `detail` 是帶 `code` 的物件時，402、403 與其他無效請求的狀態碼都是帶代碼的無效請求；
     ///   沒有可用的 `code`，或狀態碼是 401、429、5xx 時走預設分類
+    /// - Note: 402、403 沒有 `detail` 的代碼時改用 `error.code`；政策性阻擋與額度用完優先於它
     /// - Note: 同時帶 `detail` 與 `error` 的 400，以 `error.message` 分類，兩者文字相同
     /// - Note: `detail` 是驗證錯誤的清單時，每一項寫成「位置: 說明」，各項以分號串接；`input` 不放進錯誤
     /// - Note: 清單的某一項沒有 `msg` 時，整個 `detail` 不採用，走預設分類，所以 422 沒有訊息
