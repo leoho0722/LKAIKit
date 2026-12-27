@@ -128,6 +128,17 @@ extension LKOpenAIErrorBody {
             }
         }
 
+        /// 把代碼放在 `message` 前面，寫成一段給開發者看的文字，讓錯誤保留服務的代碼
+        ///
+        /// - Parameter label: 放在最前面的代碼，由呼叫端決定取自 `type` 還是 `code`
+        /// - Returns: `<代碼>: <message>`；`message` 沒有、為 null 或只含空白時只有代碼
+        func message(labeledWith label: String) -> String {
+            guard let message, message.contains(where: { !$0.isWhitespace }) else {
+                return label
+            }
+            return "\(label): \(message)"
+        }
+
         /// 依 HTTP 狀態碼與錯誤內容對應成錯誤，依序套用第一條符合的規則；都不符合時為 nil，由呼叫端改用預設的狀態碼分類
         ///
         /// - Parameter statusCode: HTTP 回應的狀態碼
