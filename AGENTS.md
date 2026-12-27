@@ -139,3 +139,16 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 - 修改 release-automation spec、`release.yml` 或 `.github/scripts/release/`：開始前讀 `docs/releasing.md`，封存前更新它。修改 kotlin-release-automation spec、`kotlin-release.yml`、`kotlin-release.sh` 或共用的 `release-lib.sh` 時，另外讀 `kotlin/README.md` 的「發佈」並更新它。
 - 在 `Package.swift` 或 `Package.resolved` 加入或升級外部依賴、build tool plugin 或 macro：開始前讀 `docs/releasing.md` 5.2 的「延後處理的事項」，那裡說明哪些情況算觸發（依賴讓 `lkai` 的建置用到 build tool plugin 或 macro 算；一般的 library 依賴不算，要評估的是信不信任它）。發版的 `swift build` 在有 AI 憑證與 `GH_TOKEN` 的「發版」step 執行，這類依賴的第三方程式會看得到它們。
 - 權威順序：spec（`docs/spectra/specs/`）優先於這兩份手冊與 `kotlin/README.md`，它們優先於封存的 design（`docs/spectra/changes/archive/`）。
+
+## 程式碼審查
+
+根目錄的 `REVIEW.md` 是 Claude Code `/code-review` 的審查指示，讀的是 `origin/main` 上的版本，所以修改要合併並 `git fetch` 之後才生效。對話要從這個 repo 或它的 worktree 開始才會自動套用；從其他資料夾開始的對話，先執行 `git show origin/main:REVIEW.md` 讀出內容，再依它審查。
+
+- **每次開 PR 都要審查**：開完 PR 就執行一次 `/code-review <等級>`，只改文件的 PR 也一樣，合併前必須跑完。等級依 PR 內容決定，符合多項時取最高的，並在回報時寫明選了哪一級與理由：
+  - `low`：只改措辭、排版或註解，不改變規則、指令與數值。
+  - `medium`：改到規則、spec 或操作步驟的文件、測試，或單一型別內影響範圍小的修正。
+  - `high`：新功能、行為或公開 API 變更、錯誤分類、依賴升級，或同時影響兩個以上供應商、Swift 與 Kotlin 兩版的改動。
+  - `xhigh`：發版的 workflow、script 與 `action.yml`、CI 的權限與 secret、憑證的保存、送出與遮蔽，以及串流的取消與並行。
+  - `max` 與 `ultra` 只在使用者指定時使用。
+- **要修的意見**：Important、程式風格，以及指出文件寫錯事實的意見，都要在合併前處理好。
+- **需要再審一輪時只審新的差異**：例如 `/code-review <等級> <上次審查的 commit>..HEAD`，等級依新的差異決定。修正改到規則、指令、數值或程式行為時要再審一輪，只改措辭或排版時不必。同一個 PR 審滿三輪還有要修的意見時，停下來向使用者回報，先檢討做法再繼續。
