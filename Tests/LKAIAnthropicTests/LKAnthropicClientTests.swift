@@ -452,6 +452,179 @@ struct LKAnthropicClientTests {
         #expect(!String(describing: error).contains("sk-ant-secret-123"))
         #expect(!String(reflecting: error).contains("sk-ant-secret-123"))
     }
+
+    // spectra-scenario: anthropic-provider / Send a request with an access token
+    /// 驗證以 access token 建立時，送出的請求帶 `Authorization: Bearer`、沒有 `x-api-key`，其他標頭與內容和規格一致
+    @Test(.timeLimit(.minutes(1)))
+    func stream_以accessToken建立_送出帶Bearer且沒有xApiKey的請求() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKAnthropicClient(accessToken: "test-token", httpClient: mock)
+        let request = LKAIChatRequest(
+            model: "claude-opus-5-5",
+            messages: [LKAIMessage(role: .user, text: "Hi")],
+            systemPrompt: "Be brief.",
+            maxOutputTokens: 1024
+        )
+        let expectedBody = try LKAITestJSON.jsonObject(from: #"{"model":"claude-opus-5-5","max_tokens":1024,"system":"Be brief.","messages":[{"role":"user","content":"Hi"}],"stream":true}"#)
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: request,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        #expect(recorded.httpMethod == "POST")
+        #expect(recorded.url?.absoluteString == "https://api.anthropic.com/v1/messages")
+        #expect(recorded.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        #expect(recorded.value(forHTTPHeaderField: "x-api-key") == nil)
+        #expect(recorded.value(forHTTPHeaderField: "anthropic-version") == "2026-10-21")
+        #expect(recorded.value(forHTTPHeaderField: "content-type") == "application/json")
+        #expect(recorded.value(forHTTPHeaderField: "anthropic-beta") == nil)
+        #expect(recordedBody == expectedBody)
+    }
+
+    // spectra-scenario: anthropic-provider / Select the header by how the client was created
+    // spectra-scenario: anthropic-provider / Select the header by how the client was created / credential headers
+    /// 驗證標頭只由建立方式決定：憑證的開頭文字像另一種憑證時，仍照建立方式送出，而且沒有另一個標頭
+    ///
+    /// - Parameter testCase: 一列範例：建立方式、憑證，以及預期的兩個標頭
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            CredentialHeaderCase(
+                creation: .apiKey,
+                credential: "sk-ant-api03-test",
+                expectedAPIKeyHeader: "sk-ant-api03-test",
+                expectedAuthorizationHeader: nil
+            ),
+            CredentialHeaderCase(
+                creation: .apiKey,
+                credential: "sk-ant-oat01-test",
+                expectedAPIKeyHeader: "sk-ant-oat01-test",
+                expectedAuthorizationHeader: nil
+            ),
+            CredentialHeaderCase(
+                creation: .accessToken,
+                credential: "sk-ant-oat01-test",
+                expectedAPIKeyHeader: nil,
+                expectedAuthorizationHeader: "Bearer sk-ant-oat01-test"
+            ),
+            CredentialHeaderCase(
+                creation: .accessToken,
+                credential: "sk-ant-api03-test",
+                expectedAPIKeyHeader: nil,
+                expectedAuthorizationHeader: "Bearer sk-ant-api03-test"
+            ),
+        ] as [CredentialHeaderCase]
+    )
+    func stream_各種建立方式與憑證_只送出建立方式對應的標頭(
+        testCase: CredentialHeaderCase
+    ) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = switch testCase.creation {
+        case .apiKey:
+            LKAnthropicClient(apiKey: testCase.credential, httpClient: mock)
+
+        case .accessToken:
+            LKAnthropicClient(accessToken: testCase.credential, httpClient: mock)
+        }
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKAnthropicClientTestSupport.validRequest,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedAuthorization = recorded.value(forHTTPHeaderField: "Authorization")
+        #expect(recorded.value(forHTTPHeaderField: "x-api-key") == testCase.expectedAPIKeyHeader)
+        #expect(recordedAuthorization == testCase.expectedAuthorizationHeader)
+    }
+
+    // spectra-scenario: anthropic-provider / Send the fallback setting with an access token
+    /// 驗證以 access token 建立並開啟自動備援時，請求同時帶 `Authorization` 與備援的標頭和欄位
+    @Test(.timeLimit(.minutes(1)))
+    func stream_以accessToken建立且開啟備援_同時送出Bearer與備援設定() async throws {
+        // Given
+        let mock = LKAIMockHTTPClient()
+        mock.finish()
+        let client = LKAnthropicClient(
+            accessToken: "test-token",
+            httpClient: mock,
+            refusalFallback: .automatic
+        )
+
+        // When
+        _ = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKAnthropicClientTestSupport.validRequest,
+            mode: .stream
+        )
+
+        // Then
+        let recorded = try #require(mock.requests.first)
+        let recordedBody = try LKAITestJSON.jsonObject(from: #require(recorded.httpBody))
+        let recordedBetaHeader = recorded.value(forHTTPHeaderField: "anthropic-beta")
+        #expect(recorded.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        #expect(recordedBetaHeader == "server-side-fallback-2026-07-01")
+        #expect(recordedBody["fallbacks"] as? String == "default")
+    }
+
+    // spectra-scenario: anthropic-provider / Send the fallback setting with an access token
+    /// 驗證以 access token 與 `URLSession` 建立的 client，組出的請求帶 `Authorization: Bearer` 與傳入的備援設定
+    ///
+    /// - Note: 送出請求的測試只能經 `package init` 注入替身，驗不到 `public init` 的轉接，所以直接檢查組出的請求
+    @Test
+    func makeURLRequest_以accessToken與URLSession建立_帶Bearer與備援設定() throws {
+        // Given
+        let client = LKAnthropicClient(
+            accessToken: "test-token",
+            urlSession: URLSession(configuration: .ephemeral),
+            refusalFallback: .automatic
+        )
+
+        // When
+        let request = try client.makeURLRequest(for: LKAnthropicClientTestSupport.validRequest)
+
+        // Then
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        #expect(request.value(forHTTPHeaderField: "x-api-key") == nil)
+        #expect(
+            request.value(forHTTPHeaderField: "anthropic-beta") == "server-side-fallback-2026-07-01"
+        )
+    }
+
+    // spectra-scenario: anthropic-provider / Describe a client created from an access token
+    /// 驗證以 access token 建立的 client，用 `String(describing:)`、`String(reflecting:)` 與 `dump(_:)` 產生的文字都不含 token
+    @Test
+    func description_以accessToken建立的client_三種描述都不含token() {
+        // Given
+        let client = LKAnthropicClient(
+            accessToken: "sk-ant-oat01-secret-123",
+            httpClient: LKAIMockHTTPClient()
+        )
+        var dumpedText = ""
+
+        // When
+        let describedText = String(describing: client)
+        let reflectedText = String(reflecting: client)
+        dump(client, to: &dumpedText)
+
+        // Then
+        #expect(!describedText.contains("sk-ant-oat01-secret-123"))
+        #expect(!reflectedText.contains("sk-ant-oat01-secret-123"))
+        #expect(!dumpedText.contains("sk-ant-oat01-secret-123"))
+    }
 }
 
 // MARK: - Nested Types
@@ -466,6 +639,32 @@ extension LKAnthropicClientTests {
 
         /// 預期送出的 `output_config`，寫成 JSON 文字
         let outputConfigJSON: String
+    }
+
+    /// 憑證標頭範例表的一列：建立方式與憑證，以及預期送出的標頭
+    struct CredentialHeaderCase: Sendable {
+
+        /// 以哪一種憑證建立 client
+        enum Creation: Sendable {
+
+            /// 以 `init(apiKey:httpClient:refusalFallback:)` 建立
+            case apiKey
+
+            /// 以 `init(accessToken:httpClient:refusalFallback:)` 建立
+            case accessToken
+        }
+
+        /// 建立 client 的方式
+        let creation: Creation
+
+        /// 建立時傳入的憑證
+        let credential: String
+
+        /// 預期的 `x-api-key` 標頭；nil 表示不該出現
+        let expectedAPIKeyHeader: String?
+
+        /// 預期的 `Authorization` 標頭；nil 表示不該出現
+        let expectedAuthorizationHeader: String?
     }
 
     /// 備援設定範例表的一列：備援設定，以及預期送出的標頭與欄位

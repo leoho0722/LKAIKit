@@ -13,10 +13,14 @@ import Foundation
 @nonexhaustive
 public enum LKAIError: Error, Equatable, Sendable {
 
-    /// API 金鑰無效或已失效，供應商拒絕驗證身分
+    /// API 金鑰或 access token 無效、過期或已撤銷，供應商拒絕驗證身分
+    ///
+    /// - Note: 以短效的 access token 建立 client 時，換新 token 並重新建立 client 後可能成功
     case invalidAPIKey
 
-    /// API 金鑰有效，但沒有權限使用這項服務
+    /// 沒有權限使用這項服務；Gemini 沒帶 API 金鑰或金鑰是空字串時也是這一種
+    ///
+    /// - Note: 以 access token 建立 client 時，以同樣的設定換新 token 也不會成功
     case permissionDenied
 
     /// 短時間內送出太多請求，被供應商限流

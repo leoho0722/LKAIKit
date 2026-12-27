@@ -210,6 +210,60 @@ struct LKAnthropicClientErrorTests {
         #expect(error == .invalidRequest(message: "Header [REDACTED] is malformed."))
     }
 
+    // spectra-scenario: anthropic-provider / Report an access token that the API rejects
+    // spectra-scenario: anthropic-provider / Report an access token that the API rejects / rejected access tokens
+    /// 驗證服務拒絕 access token 時，錯誤的分類和 API 金鑰相同，而且錯誤的文字不含 token
+    ///
+    /// - Parameter testCase: 一列範例：狀態碼、回顯 token 的回應內容與預期的錯誤
+    @Test(
+        .timeLimit(.minutes(1)),
+        arguments: [
+            ErrorResponseCase(
+                statusCode: 401,
+                extraHeaders: [:],
+                body: #"{"type":"error","error":{"type":"authentication_error","message":"Token sk-ant-oat01-secret-123 has expired."}}"#,
+                expectedError: .invalidAPIKey
+            ),
+            ErrorResponseCase(
+                statusCode: 403,
+                extraHeaders: [:],
+                body: #"{"type":"error","error":{"type":"permission_error","message":"Token sk-ant-oat01-secret-123 has no access."}}"#,
+                expectedError: .permissionDenied
+            ),
+            ErrorResponseCase(
+                statusCode: 400,
+                extraHeaders: [:],
+                body: #"{"type":"error","error":{"type":"invalid_request_error","message":"Token sk-ant-oat01-secret-123 is malformed."}}"#,
+                expectedError: .invalidRequest(message: "Token [REDACTED] is malformed.")
+            ),
+        ] as [ErrorResponseCase]
+    )
+    func invoke_服務拒絕accessToken_依error類型分類且錯誤不含token(
+        testCase: ErrorResponseCase
+    ) async throws {
+        // Given
+        let mock = LKAIMockHTTPClient(
+            statusCode: testCase.statusCode,
+            headers: ["content-type": "application/json"]
+        )
+        mock.yield(testCase.body)
+        mock.finish()
+        let client = LKAnthropicClient(accessToken: "sk-ant-oat01-secret-123", httpClient: mock)
+
+        // When
+        let actualError = await LKAIChatClientProtocolTestSupport.callError(
+            on: client,
+            request: LKAnthropicClientTestSupport.validRequest,
+            mode: .invoke
+        )
+
+        // Then
+        let error = try #require(actualError)
+        #expect(error == testCase.expectedError)
+        #expect(!String(describing: error).contains("sk-ant-oat01-secret-123"))
+        #expect(!String(reflecting: error).contains("sk-ant-oat01-secret-123"))
+    }
+
     // spectra-scenario: anthropic-provider / Report an effort level the API rejects
     /// 驗證服務拒絕 effort 等級時，串流與非串流呼叫都丟出服務原文的無效請求，而且送出的等級原樣保留
     ///

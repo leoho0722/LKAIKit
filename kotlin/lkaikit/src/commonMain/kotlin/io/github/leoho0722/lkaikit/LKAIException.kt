@@ -27,12 +27,18 @@ public abstract class LKAIException internal constructor(
      */
     public abstract val isRetryable: Boolean
 
-    /** API 金鑰無效或已失效，服務拒絕驗證身分；金鑰含有可見 ASCII 以外的字元時，在送出請求前就丟出，不附 `cause`。 */
+    /**
+     * API 金鑰或 access token 無效、過期或已撤銷，服務拒絕驗證身分；憑證含有可見 ASCII 以外的字元時，在送出請求前就丟出，
+     * 不附 `cause`。以短效的 access token 建立 client 時，換新 token 並重新建立 client 後可能成功。
+     */
     public class InvalidApiKey : LKAIException(message = "The API key is invalid.", cause = null) {
         override val isRetryable: Boolean get() = false
     }
 
-    /** API 金鑰有效，但沒有權限使用這項服務。 */
+    /**
+     * 沒有權限使用這項服務；Gemini 沒帶 API 金鑰或金鑰是空字串時也是這一種。
+     * 以 access token 建立 client 時，以同樣的設定換新 token 也不會成功。
+     */
     public class PermissionDenied : LKAIException(message = "You don't have permission to use this service.", cause = null) {
         override val isRetryable: Boolean get() = false
     }

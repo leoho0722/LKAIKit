@@ -111,9 +111,12 @@ do {
 - 釋放串流才會取消底層請求；只用 `break` 離開迴圈而仍持有串流時，請求會繼續進行並計費。
 - 逾時與連線設定由傳入的 `URLSession` 決定。
 - 供應商專屬的設定在建立 client 時傳入，預設值都是關閉：
-  - `LKAnthropicClient(apiKey:urlSession:refusalFallback:)`：拒答時的備援設定。
+  - `LKAnthropicClient(apiKey:urlSession:refusalFallback:)`、`LKAnthropicClient(accessToken:urlSession:refusalFallback:)`：拒答時的備援設定。
   - `LKOpenAIClient(apiKey:urlSession:shouldStoreResponses:)`、`LKGeminiClient(apiKey:urlSession:shouldStoreResponses:)`：是否讓供應商保存回應。
-- API 金鑰不會出現在 client 的 `description`、`debugDescription`、`dump(_:)` 與回報的錯誤裡；錯誤中服務寫的文字若含有完整的金鑰，會換成 `[REDACTED]`。服務自己打碼或編碼過的片段認不出來，訊息也可能引用請求的內容，記錄或顯示前請先評估。
+- Anthropic 也可以用 access token（以 Workload Identity Federation 換到的短效 token）建立：`LKAnthropicClient(accessToken: accessToken, urlSession: .shared)`。
+  - 放在 `Authorization: Bearer`，不是 `x-api-key`。憑證的種類由使用哪一個 init 決定，不從內容判斷，放錯時 client 不會提醒：access token 傳給 `apiKey` 的 init 時服務不接受；API 金鑰傳給 `accessToken` 的 init 時，依官方文件服務仍會接受，長效金鑰可能因此留在 App 裡沒有人發現。
+  - client 不換新 token，也不檢查到期時間：過期前由 App 換新並重新建立 client。服務不接受 token（例如過期、被撤銷或打錯）時是 `LKAIError.invalidAPIKey`，換新後可能成功；`LKAIError.permissionDenied` 是沒有權限，換新也不會成功。
+- API 金鑰與 access token 不會出現在 client 的 `description`、`debugDescription`、`dump(_:)` 與回報的錯誤裡；錯誤中服務寫的文字若含有完整的憑證，會換成 `[REDACTED]`。服務自己打碼或編碼過的片段認不出來，訊息也可能引用請求的內容，記錄或顯示前請先評估。
 - 寫測試替身時，只要實作 `stream(_:)`（可以用 `LKAIChatStream(_:)` 包一個 `AsyncThrowingStream`），`invoke(_:)` 使用預設實作。
 
 ## `lkai` 命令列工具
