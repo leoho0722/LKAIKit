@@ -218,6 +218,7 @@ struct LKAICommandTests {
         for provider in LKAIChatProvider.allCases {
             #expect(message.contains(provider.apiKeyEnvironmentName))
         }
+        #expect(message.contains("LKAI_ANTHROPIC_ACCESS_TOKEN"))
     }
 
     // spectra-scenario: cli-chat / Name the alternatives in the prompt help
@@ -296,7 +297,7 @@ struct LKAICommandTests {
         let input = try #require(inputs.first)
         #expect(inputs.count == 1)
         #expect(input.provider == expectedProvider)
-        #expect(input.apiKey.unredactedValue == expectedKey)
+        #expect(input.credential.value.unredactedValue == expectedKey)
     }
 
     // spectra-scenario: cli-chat / Configure the timeout

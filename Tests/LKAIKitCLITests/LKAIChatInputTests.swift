@@ -12,7 +12,7 @@ import Testing
 @testable import LKAIKitCLI
 
 /// `LKAIChatInput` 與 `LKAIChatInputError` 的單元測試：請求怎麼組、提示詞與金鑰從哪裡來、
-/// 十條輸入規則的檢查順序與訊息，以及逾時設定
+/// 十一條輸入規則的檢查順序與訊息，以及逾時設定
 ///
 /// - Note: 用 `InputArguments` 組出一組合法的輸入，每個測試只改要破壞或要檢查的那幾項
 /// - Note: 需要檔案的測試各自建立暫存資料夾，結束時刪除，所以可以平行執行
@@ -60,7 +60,7 @@ struct LKAIChatInputTests {
         // Then
         #expect(input.request == expectedRequest)
         #expect(input.provider == .anthropic)
-        #expect(input.apiKey.unredactedValue == "sk-test")
+        #expect(input.credential.value.unredactedValue == "sk-test")
         #expect(input.timeout == 60)
     }
 
@@ -274,19 +274,19 @@ struct LKAIChatInputTests {
             apiKey: nil,
             environment: [:],
             expectedKey: nil,
-            expectedError: .missingAPIKey(environmentName: "LKAI_OPENAI_API_KEY")
+            expectedError: .missingAPIKey(environmentNames: ["LKAI_OPENAI_API_KEY"])
         ),
         KeySourceCase(
             apiKey: nil,
             environment: ["LKAI_OPENAI_API_KEY": ""],
             expectedKey: nil,
-            expectedError: .missingAPIKey(environmentName: "LKAI_OPENAI_API_KEY")
+            expectedError: .missingAPIKey(environmentNames: ["LKAI_OPENAI_API_KEY"])
         ),
         KeySourceCase(
             apiKey: nil,
             environment: ["LKAI_ANTHROPIC_API_KEY": "sk-other"],
             expectedKey: nil,
-            expectedError: .missingAPIKey(environmentName: "LKAI_OPENAI_API_KEY")
+            expectedError: .missingAPIKey(environmentNames: ["LKAI_OPENAI_API_KEY"])
         ),
     ])
     func init_金鑰來源_依範例表選出金鑰或回報缺少金鑰(testCase: KeySourceCase) {
@@ -301,7 +301,7 @@ struct LKAIChatInputTests {
 
         // When
         do {
-            actualKey = try makeInput(arguments).apiKey.unredactedValue
+            actualKey = try makeInput(arguments).credential.value.unredactedValue
         } catch {
             actualError = error
         }
@@ -339,7 +339,121 @@ struct LKAIChatInputTests {
         let input = try makeInput(arguments)
 
         // Then
-        #expect(input.apiKey.unredactedValue == expectedKey)
+        #expect(input.credential.value.unredactedValue == expectedKey)
+    }
+
+    // spectra-scenario: cli-chat / Choose the Anthropic credential
+    // spectra-scenario: cli-chat / Choose the Anthropic credential / credential sources for anthropic
+    /// 驗證供應商是 anthropic 時，憑證的種類與值依範例表選出：`--apiKey` 優先，
+    /// 否則由有值的那個環境變數決定種類；兩個都有值時不選，回報衝突
+    ///
+    /// - Parameter testCase: 一列範例：`--apiKey` 與兩個環境變數的值，以及預期的憑證或錯誤
+    /// - Note: 種類對應到哪一個請求標頭由 `LKAIChatProviderTests` 驗證
+    @Test(arguments: [
+        AnthropicCredentialCase(key: "sk-env", expectedKind: .apiKey, expectedValue: "sk-env"),
+        AnthropicCredentialCase(
+            token: "token-env",
+            expectedKind: .accessToken,
+            expectedValue: "token-env"
+        ),
+        AnthropicCredentialCase(
+            key: "",
+            token: "token-env",
+            expectedKind: .accessToken,
+            expectedValue: "token-env"
+        ),
+        AnthropicCredentialCase(
+            key: "sk-env",
+            token: "",
+            expectedKind: .apiKey,
+            expectedValue: "sk-env"
+        ),
+        AnthropicCredentialCase(
+            flag: "sk-flag",
+            key: "sk-env",
+            token: "token-env",
+            expectedKind: .apiKey,
+            expectedValue: "sk-flag"
+        ),
+        AnthropicCredentialCase(
+            key: "sk-env",
+            token: "token-env",
+            expectedError: .conflictingCredentials(
+                environmentNames: ["LKAI_ANTHROPIC_API_KEY", "LKAI_ANTHROPIC_ACCESS_TOKEN"]
+            )
+        ),
+        AnthropicCredentialCase(
+            flag: "",
+            key: "sk-env",
+            token: "token-env",
+            expectedError: .conflictingCredentials(
+                environmentNames: ["LKAI_ANTHROPIC_API_KEY", "LKAI_ANTHROPIC_ACCESS_TOKEN"]
+            )
+        ),
+        AnthropicCredentialCase(
+            expectedError: .missingAPIKey(
+                environmentNames: ["LKAI_ANTHROPIC_API_KEY", "LKAI_ANTHROPIC_ACCESS_TOKEN"]
+            )
+        ),
+    ])
+    func init_anthropic的憑證來源_依範例表選出種類與值或回報錯誤(
+        testCase: AnthropicCredentialCase
+    ) {
+        // Given
+        var environment: [String: String] = [:]
+        environment["LKAI_ANTHROPIC_API_KEY"] = testCase.key
+        environment["LKAI_ANTHROPIC_ACCESS_TOKEN"] = testCase.token
+        let arguments = InputArguments(
+            provider: .anthropic,
+            apiKey: testCase.flag,
+            environment: environment
+        )
+        var actualKind: AnthropicCredentialCase.Kind?
+        var actualValue: String?
+        var actualError: LKAIChatInputError?
+
+        // When
+        do {
+            let credential = try makeInput(arguments).credential
+            actualValue = credential.value.unredactedValue
+            switch credential {
+            case .apiKey:
+                actualKind = .apiKey
+
+            case .accessToken:
+                actualKind = .accessToken
+            }
+        } catch {
+            actualError = error
+        }
+
+        // Then
+        #expect(actualKind == testCase.expectedKind)
+        #expect(actualValue == testCase.expectedValue)
+        #expect(actualError == testCase.expectedError)
+    }
+
+    // spectra-scenario: cli-chat / Another provider ignores the Anthropic access token
+    /// 驗證供應商不是 anthropic 時，不讀 `LKAI_ANTHROPIC_ACCESS_TOKEN`，照樣回報缺少自己的金鑰
+    @Test
+    func init_供應商是openai而只有Anthropic的accessToken_回報缺少金鑰() {
+        // Given
+        let arguments = InputArguments(
+            provider: .openai,
+            apiKey: nil,
+            environment: ["LKAI_ANTHROPIC_ACCESS_TOKEN": "token-env"]
+        )
+        var actualError: LKAIChatInputError?
+
+        // When
+        do {
+            _ = try makeInput(arguments)
+        } catch {
+            actualError = error
+        }
+
+        // Then
+        #expect(actualError == .missingAPIKey(environmentNames: ["LKAI_OPENAI_API_KEY"]))
     }
 
     // spectra-scenario: cli-chat / Configure the timeout
@@ -376,7 +490,7 @@ struct LKAIChatInputTests {
     /// 驗證每條規則被破壞時，丟出該規則的錯誤，訊息在兩種語言都含範例表指定的詞，而且不含 API 金鑰
     ///
     /// - Parameter testCase: 一列範例：只破壞一條規則的輸入、預期的錯誤，以及訊息要含有的詞
-    /// - Note: 範例表的十條規則各有一列；規則的先後由 `init_同時違反多條規則_…` 確認
+    /// - Note: 範例表的十一條規則各有一列；規則的先後由 `init_同時違反多條規則_…` 確認
     /// - Note: 其他是多加的列：空字串的模型、提示詞是空字串時仍算「兩個都給」、
     ///   輸出上限與逾時為負數，以及另外兩家供應商缺少金鑰時，訊息要寫出各自的環境變數
     @Test(arguments: [
@@ -450,17 +564,33 @@ struct LKAIChatInputTests {
         ),
         RuleCase(
             arguments: InputArguments(apiKey: nil),
-            expectedError: .missingAPIKey(environmentName: "LKAI_OPENAI_API_KEY"),
+            expectedError: .missingAPIKey(environmentNames: ["LKAI_OPENAI_API_KEY"]),
             expectedTokens: ["--apiKey", "LKAI_OPENAI_API_KEY"]
         ),
         RuleCase(
             arguments: InputArguments(provider: .anthropic, apiKey: nil),
-            expectedError: .missingAPIKey(environmentName: "LKAI_ANTHROPIC_API_KEY"),
-            expectedTokens: ["--apiKey", "LKAI_ANTHROPIC_API_KEY"]
+            expectedError: .missingAPIKey(
+                environmentNames: ["LKAI_ANTHROPIC_API_KEY", "LKAI_ANTHROPIC_ACCESS_TOKEN"]
+            ),
+            expectedTokens: ["--apiKey", "LKAI_ANTHROPIC_API_KEY", "LKAI_ANTHROPIC_ACCESS_TOKEN"]
+        ),
+        RuleCase(
+            arguments: InputArguments(
+                provider: .anthropic,
+                apiKey: nil,
+                environment: [
+                    "LKAI_ANTHROPIC_API_KEY": InputArguments.defaultAPIKey,
+                    "LKAI_ANTHROPIC_ACCESS_TOKEN": InputArguments.defaultAPIKey,
+                ]
+            ),
+            expectedError: .conflictingCredentials(
+                environmentNames: ["LKAI_ANTHROPIC_API_KEY", "LKAI_ANTHROPIC_ACCESS_TOKEN"]
+            ),
+            expectedTokens: ["LKAI_ANTHROPIC_API_KEY", "LKAI_ANTHROPIC_ACCESS_TOKEN"]
         ),
         RuleCase(
             arguments: InputArguments(provider: .google, apiKey: nil),
-            expectedError: .missingAPIKey(environmentName: "LKAI_GEMINI_API_KEY"),
+            expectedError: .missingAPIKey(environmentNames: ["LKAI_GEMINI_API_KEY"]),
             expectedTokens: ["--apiKey", "LKAI_GEMINI_API_KEY"]
         ),
     ])
@@ -633,6 +763,38 @@ extension LKAIChatInputTests {
 
         /// 預期的錯誤；預期成功時為 nil
         let expectedError: LKAIChatInputError?
+    }
+
+    /// Anthropic 憑證來源的一列範例：`--apiKey` 與兩個環境變數的值，以及預期的憑證或預期的錯誤
+    struct AnthropicCredentialCase: Sendable {
+
+        /// 憑證的種類
+        enum Kind {
+
+            /// API 金鑰
+            case apiKey
+
+            /// access token
+            case accessToken
+        }
+
+        /// `--apiKey` 的值；沒給為 nil
+        var flag: String?
+
+        /// `LKAI_ANTHROPIC_API_KEY` 的值；沒設定為 nil
+        var key: String?
+
+        /// `LKAI_ANTHROPIC_ACCESS_TOKEN` 的值；沒設定為 nil
+        var token: String?
+
+        /// 預期的種類；預期失敗時為 nil
+        var expectedKind: Kind?
+
+        /// 預期選出的值；預期失敗時為 nil
+        var expectedValue: String?
+
+        /// 預期的錯誤；預期成功時為 nil
+        var expectedError: LKAIChatInputError?
     }
 
     /// 一條規則被破壞的一列範例：輸入、預期的錯誤，以及兩種語言的訊息都要含有的詞

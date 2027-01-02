@@ -20,6 +20,7 @@ struct LKAICLITextTests {
         .errorUnsupportedPromptFile,
         .errorUnreadablePromptFile,
         .errorBlankPromptFile,
+        .errorConflictingCredentials,
         .errorMissingAPIKey,
     ]
 

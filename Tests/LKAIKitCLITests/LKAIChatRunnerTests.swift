@@ -827,7 +827,7 @@ private extension LKAIChatRunnerTests {
             client: client,
             output: recorder.output,
             language: language,
-            apiKey: LKAIAPIKey(apiKey)
+            credential: LKAIAPIKey(apiKey)
         )
     }
 

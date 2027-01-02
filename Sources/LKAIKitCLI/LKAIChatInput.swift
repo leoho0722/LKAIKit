@@ -8,7 +8,7 @@
 import Foundation
 import LKAIKit
 
-/// 檢查過的對話輸入：供應商、API 金鑰、要送出的請求，以及等待資料的時間上限
+/// 檢查過的對話輸入：供應商、憑證、要送出的請求，以及等待資料的時間上限
 ///
 /// - Note: 由命令列選項與環境變數建立，建立成功就代表每一條輸入規則都通過
 /// - Note: 請求只有一則使用者訊息，沒有系統指示；`--output-language` 不是輸入的一部分，
@@ -21,8 +21,8 @@ struct LKAIChatInput: Sendable {
     /// 要使用的供應商
     let provider: LKAIChatProvider
 
-    /// 這次使用的 API 金鑰；印出與記錄時只會顯示遮蔽文字
-    let apiKey: LKAIAPIKey
+    /// 這次使用的憑證與它的種類；印出與記錄時，值只會顯示遮蔽文字
+    let credential: LKAIChatCredential
 
     /// 要送出的對話請求
     let request: LKAIChatRequest
@@ -43,17 +43,17 @@ struct LKAIChatInput: Sendable {
     ///   - maxOutputTokens: `--max-output-tokens` 的值
     ///   - effort: `--effort` 的值，已由解析器轉成 `LKAIEffort`；沒給為 nil
     ///   - timeout: `--timeout` 的值，單位為秒
-    ///   - environment: 目前行程的環境變數，只讀取所選供應商讀取金鑰的那一個
+    ///   - environment: 目前行程的環境變數，只讀取所選供應商讀取憑證的那幾個
     /// - Throws: 依下列順序檢查，只丟出第一個不符的規則：供應商、模型、提示詞選項、
-    ///   檔案副檔名、讀檔、空白的提示詞、輸出上限、逾時、金鑰
+    ///   檔案副檔名、讀檔、空白的提示詞、輸出上限、逾時、憑證
     /// - Note: 模型只檢查是否為 nil 或空字串，不修剪空白，和 `LKAIChatRequest.validate()` 相同
     /// - Note: `--prompt` 與 `--prompt-file` 只能給一個；檔案的副檔名不分大小寫，只接受 `txt` 與 `md`，
     ///   內容以 UTF-8 讀取
     /// - Note: 提示詞去掉空白與換行後為空就算空白；送出時不修剪，原樣送出
     /// - Note: `effort` 不是輸入規則：值在解析時就檢查過，這裡不再檢查，原樣放進請求；
     ///   支援哪些等級依供應商與模型而定，交給服務判斷
-    /// - Note: 金鑰先用 `--apiKey`，沒給或是空字串時，改讀所選供應商的環境變數；兩者都沒有值就丟出
-    ///   `missingAPIKey`
+    /// - Note: 憑證先用 `--apiKey`，沒給或是空字串時，改讀所選供應商的環境變數；都沒有值就丟出
+    ///   `missingAPIKey`，API 金鑰與 access token 的變數同時有值就丟出 `conflictingCredentials`
     init(
         provider: LKAIChatProvider?,
         model: String?,
@@ -78,14 +78,14 @@ struct LKAIChatInput: Sendable {
         guard timeout >= 1 else {
             throw .invalidTimeout
         }
-        let resolvedAPIKey = try Self.makeAPIKey(
+        let credential = try Self.makeCredential(
             apiKey: apiKey,
             provider: provider,
             environment: environment
         )
 
         self.provider = provider
-        self.apiKey = resolvedAPIKey
+        self.credential = credential
         self.request = LKAIChatRequest(
             model: model,
             messages: [LKAIMessage(role: .user, text: promptText)],
@@ -173,27 +173,38 @@ private extension LKAIChatInput {
         }
     }
 
-    /// 選出這次使用的 API 金鑰：`--apiKey` 優先，其次是所選供應商的環境變數
+    /// 選出這次使用的憑證：`--apiKey` 優先，其次是所選供應商的環境變數，種類由變數決定
     ///
     /// - Parameters:
     ///   - apiKey: `--apiKey` 的值；沒給為 nil
-    ///   - provider: 所選的供應商，決定讀哪個環境變數
+    ///   - provider: 所選的供應商，決定讀哪些環境變數
     ///   - environment: 目前行程的環境變數
-    /// - Returns: 包成 `LKAIAPIKey` 的金鑰
-    /// - Throws: `--apiKey` 與環境變數都沒有值（nil 或空字串）時丟出 `missingAPIKey`
+    /// - Returns: 憑證與它的種類
+    /// - Throws: 沒有 `--apiKey`，而兩個環境變數同時有值時丟出 `conflictingCredentials`；
+    ///   全部都沒有值（nil 或空字串）時丟出 `missingAPIKey`
     /// - Note: 這是 `static`，原因同 `makePromptText(prompt:promptFile:)`
-    static func makeAPIKey(
+    static func makeCredential(
         apiKey: String?,
         provider: LKAIChatProvider,
         environment: [String: String]
-    ) throws(LKAIChatInputError) -> LKAIAPIKey {
+    ) throws(LKAIChatInputError) -> LKAIChatCredential {
         if let apiKey, !apiKey.isEmpty {
-            return LKAIAPIKey(apiKey)
+            return .apiKey(LKAIAPIKey(apiKey))
         }
-        let environmentName = provider.apiKeyEnvironmentName
-        if let value = environment[environmentName], !value.isEmpty {
-            return LKAIAPIKey(value)
+        let environmentAPIKey = environment[provider.apiKeyEnvironmentName] ?? ""
+        let accessToken = provider.accessTokenEnvironmentName.flatMap { environment[$0] } ?? ""
+        switch (environmentAPIKey.isEmpty, accessToken.isEmpty) {
+        case (false, true):
+            return .apiKey(LKAIAPIKey(environmentAPIKey))
+
+        case (true, false):
+            return .accessToken(LKAIAPIKey(accessToken))
+
+        case (false, false):
+            throw .conflictingCredentials(environmentNames: provider.credentialEnvironmentNames)
+
+        case (true, true):
+            throw .missingAPIKey(environmentNames: provider.credentialEnvironmentNames)
         }
-        throw .missingAPIKey(environmentName: environmentName)
     }
 }

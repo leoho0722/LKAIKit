@@ -21,7 +21,7 @@ enum LKAICLIText: String, CaseIterable {
 
     /// 指令的補充說明，列出環境變數與四個退出碼
     ///
-    /// - Note: 帶一個 `%@`，代入各供應商讀取金鑰的環境變數名稱清單
+    /// - Note: 帶一個 `%@`，代入各供應商讀取憑證的環境變數名稱清單
     case helpDiscussion = "cli.help.discussion"
 
     /// `--provider` 的說明
@@ -94,9 +94,14 @@ enum LKAICLIText: String, CaseIterable {
     /// `--timeout` 小於 1
     case errorInvalidTimeout = "error.cli.invalidTimeout"
 
+    /// 沒有給 `--apiKey`，而所選供應商的兩個憑證環境變數同時有值，無法判斷要用哪一個
+    ///
+    /// - Note: 帶一個 `%@`，代入那兩個環境變數的名稱，以逗號分隔
+    case errorConflictingCredentials = "error.cli.conflictingCredentials"
+
     /// 沒有給 `--apiKey`，所選供應商的環境變數也沒有值
     ///
-    /// - Note: 帶一個 `%@`，代入所選供應商讀取金鑰的環境變數名稱
+    /// - Note: 帶一個 `%@`，代入所選供應商讀取憑證的環境變數名稱，以逗號分隔
     case errorMissingAPIKey = "error.cli.missingAPIKey"
 
     /// 回答無法寫到標準輸出，例如把輸出導向的檔案已經寫滿

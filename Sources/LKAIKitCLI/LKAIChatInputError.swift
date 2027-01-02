@@ -8,7 +8,7 @@
 /// 命令列輸入檢查失敗的原因，case 依檢查的順序排列
 ///
 /// - Note: 每個 case 對應一則 `error.cli.*` 的訊息，兩種輸出語言都一定含有 spec 指定的詞
-/// - Note: 訊息只寫選項名稱、檔案路徑或環境變數名稱，不含 API 金鑰
+/// - Note: 訊息只寫選項名稱、檔案路徑或環境變數名稱，不含憑證
 /// - Note: 不依賴 ArgumentParser，轉成 `ValidationError` 的對接只寫在 `LKAICommand.swift`
 enum LKAIChatInputError: Error, Equatable {
 
@@ -46,10 +46,16 @@ enum LKAIChatInputError: Error, Equatable {
     /// `--timeout` 小於 1
     case invalidTimeout
 
+    /// 沒有給 `--apiKey`，而所選供應商的兩個憑證環境變數同時有值
+    ///
+    /// - Parameter environmentNames: 同時有值的環境變數名稱
+    /// - Note: 不替使用者選：選錯的那個要到服務回報錯誤，或看到帳單時才會發現
+    case conflictingCredentials(environmentNames: [String])
+
     /// 沒有給 `--apiKey`，所選供應商的環境變數也沒有值
     ///
-    /// - Parameter environmentName: 所選供應商讀取金鑰的環境變數名稱
-    case missingAPIKey(environmentName: String)
+    /// - Parameter environmentNames: 所選供應商讀取憑證的環境變數名稱
+    case missingAPIKey(environmentNames: [String])
 }
 
 // MARK: - Internal Method
@@ -93,8 +99,17 @@ extension LKAIChatInputError {
         case .invalidTimeout:
             LKAICLIText.errorInvalidTimeout.string(in: language)
 
-        case .missingAPIKey(let environmentName):
-            LKAICLIText.errorMissingAPIKey.string(in: language, environmentName)
+        case .conflictingCredentials(let environmentNames):
+            LKAICLIText.errorConflictingCredentials.string(
+                in: language,
+                environmentNames.joined(separator: ", ")
+            )
+
+        case .missingAPIKey(let environmentNames):
+            LKAICLIText.errorMissingAPIKey.string(
+                in: language,
+                environmentNames.joined(separator: ", ")
+            )
         }
     }
 }

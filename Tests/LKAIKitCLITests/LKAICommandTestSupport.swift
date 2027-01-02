@@ -60,7 +60,7 @@ extension LKAICommandTestSupport {
 extension LKAICommandTestSupport {
 
     /// 執行 `lkai` 行程時預設使用的環境變數：目前行程的環境變數，移除每個供應商讀取金鑰的
-    /// 環境變數（`LKAIChatProvider.allCases` 每家的 `apiKeyEnvironmentName`），
+    /// 環境變數（`LKAIChatProvider.allCases` 每家的 `credentialEnvironmentNames`），
     /// 並把 `COLUMNS` 設為 `helpColumns`
     ///
     /// - Note: 移除金鑰的理由：跑實際 API 測試時會設定這些變數；行程測試若沿用它們，
@@ -82,11 +82,13 @@ extension LKAICommandTestSupport {
     /// 從環境變數移除每個供應商讀取金鑰的環境變數，其餘的變數原樣保留
     ///
     /// - Parameter environment: 原本的環境變數
-    /// - Returns: 不含 `LKAIChatProvider.allCases` 任何一家的 `apiKeyEnvironmentName` 的環境變數
+    /// - Returns: 不含 `LKAIChatProvider.allCases` 任何一家的 `credentialEnvironmentNames` 的環境變數
     static func removingProviderCredentials(
         from environment: [String: String]
     ) -> [String: String] {
-        let credentialNames = Set(LKAIChatProvider.allCases.map(\.apiKeyEnvironmentName))
+        let credentialNames = Set(
+            LKAIChatProvider.allCases.flatMap(\.credentialEnvironmentNames)
+        )
         return environment.filter { name, _ in
             !credentialNames.contains(name)
         }
