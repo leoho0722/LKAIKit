@@ -74,6 +74,7 @@ bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的 bash 測�
   "$(swift build -c release --product lkai --show-bin-path)/lkai" --provider anthropic -m <模型> -p "<提示詞>"
   ```
 
+- 改到 `Sources/`（`LKAITestSupport` 除外）、`Package.swift`、`Package.resolved`，或 `kotlin/` 中組成函式庫的檔案時，回報完成前用 `verify` skill（`.claude/skills/verify/SKILL.md`）在本機的替身伺服器前實際執行產品；它不呼叫真的 API，也不取代測試。
 - iOS 模擬器建置：`.swiftpm/xcode/package.xcworkspace` 的 `LKAIKit` scheme。
 - 改了 workflow 或 shell script 之後，執行 `actionlint` 與 `shellcheck -x -s bash`。
 - Kotlin 版的指令在 `kotlin/` 執行（需要 JDK 17 以上、Android SDK 與 Xcode 27）：
