@@ -11,7 +11,7 @@
   - 系統的行為以 `docs/spectra/specs/release-automation/spec.md` 為準（tag 與版號的關係見 `docs/spectra/specs/package-distribution/spec.md`）。這份手冊是操作方式；和 spec 不同時，修正這份手冊。
   - 封存的 design（`docs/spectra/changes/archive/`）只記錄當時的決定；和這份手冊不同時，以這份手冊為準。
 - **什麼時候更新**：修改 release-automation spec、`.github/workflows/release.yml` 或 `.github/scripts/release/` 的 change，封存前都要檢查並更新這份手冊。
-- **來源**：本手冊由 `02-add-release-automation` 建立；fallback 供應商（3.5）由 `add-release-fallback-provider` 加上；和 Kotlin 版共用的部分由 `automate-kotlin-release` 加上。
+- **來源**：本手冊由 `02-add-release-automation` 建立；fallback 供應商（3.5）由 `add-release-fallback-provider` 加上；和 Kotlin 版共用的部分由 `automate-kotlin-release` 加上；Anthropic 改用 Workload Identity Federation（3.5）由 `release-workload-identity-federation` 加上。
 
 ## 2. 發版怎麼運作
 
@@ -27,7 +27,7 @@
 
   | 順序 | 步驟 | 做什麼 |
   | --- | --- | --- |
-  | 1 | 解析供應商與模型 | 依 3.5 的優先順序決定供應商與模型；也決定 fallback 的供應商與模型（兩個都沒有設定時不啟用，只設一個時失敗，和主要的完全相同時這次不使用，見 3.5） |
+  | 1 | 解析供應商與模型 | 依 3.5 的優先順序決定供應商與模型；也決定 fallback 的供應商與模型（兩個都沒有設定時不啟用，只設一個時失敗，和主要的完全相同時這次不使用，見 3.5）；會用到 `anthropic` 時，檢查換取 access token 的識別碼與權限都在 |
   | 2 | 讀取版號 | 讀 `HEAD` 的版號，列出版本 tag；版號格式不對、有比目前版號更大的 tag、列不出 tag、版本 tag 沒有指向 commit，或判斷祖先時 git 出錯時失敗 |
   | 3 | 檢查 Release | 目前版號的 tag 已存在時，以 `gh release list` 確認它有沒有 Release |
   | 4 | 補建 Release | 那個 tag 沒有 Release 時，撰寫它的 Release Notes 並建立（試跑只撰寫、不建立）；找不到補建的上一版（版本 tag 沒有指向 commit，或判斷祖先時 git 出錯）時也在這一步失敗 |
@@ -55,7 +55,7 @@
   - Kotlin 版（`kotlin/`）有自己的版號與發佈方式（見 `kotlin/README.md`），任何變更都不影響 Swift 版號。其他檔案觸發的發版也不把 Kotlin 版算進去：`make-prompt.sh` 給 AI 的 `<commits>` 不含只改 `kotlin/` 的 commit、`<stat>` 不含 `kotlin/` 的檔案（`<diff>` 本來就只有會發版的檔案），兩份範本也說明 Kotlin 版不屬於這次發版的公開介面，commit 標題裡描述 Kotlin 版的部分不影響升級等級、不寫進 Release Notes。
   - 會發版的檔案寫在 `release.yml` 的 `paths`（決定要不要開 runner）與 `release.sh` 的 `release_relevant_patterns`（決定要不要發版），兩份清單相同。手動觸發不經過 `paths`，但 `release.sh` 用同一份清單判斷，所以目前版號的 tag 之後只有不發版的檔案的變更時，手動觸發也以「沒有可發佈的變更」結束。要再加路徑時見 5.2。
   - 改了 `release.yml` 或發版 script 的合併也不發版，所以不會立刻執行到新的寫法；想先確認時以 `dry_run` 手動試跑。
-- **手動（`workflow_dispatch`）**：用來在失敗之後重跑，或試跑。這個 workflow 合併進預設分支之後才能使用（GitHub 只在 workflow 檔案已經在預設分支上時才會收到這個事件）。不論從哪個分支觸發，job 取的都是 `main` 最新的 commit。
+- **手動（`workflow_dispatch`）**：用來在失敗之後重跑，或試跑。這個 workflow 合併進預設分支之後才能使用（GitHub 只在 workflow 檔案已經在預設分支上時才會收到這個事件）。一律從 `main` 觸發（預設就是）：job 取的都是 `main` 最新的 commit，而從其他分支觸發時，Anthropic 會拒絕換發 access token（見 3.5）。
   - GitHub 網頁：Actions → Release → Run workflow，填 `provider`、`model` 與 `dry_run`。
   - 命令列：
 
@@ -101,7 +101,7 @@
 - **本機**：
   - 前置條件：
     - `PATH` 上有 `lkai`。例如先建置，再把 `--show-bin-path` 的資料夾加進 `PATH`。
-    - 設定所選供應商的金鑰環境變數（對照見 3.5），例如 `LKAI_ANTHROPIC_API_KEY`。不要把金鑰寫在命令列引數或檔案裡。
+    - 設定所選供應商的金鑰環境變數，例如 `LKAI_ANTHROPIC_API_KEY`（名稱見 [README.md](../README.md) 的「支援的供應商」）。本機不換取 access token，所以 Anthropic 也用 API 金鑰。不要把金鑰寫在命令列引數或檔案裡。
     - `gh` 已登入（`gh auth status`）。版號已經有 tag 時，script 會執行 `gh release list`；沒有登入時，會在「檢查 Release」失敗。
     - 在 repo 的根目錄執行。
   - 本機看的是目前的 `HEAD` 與本機的 tag，不是 GitHub 上的狀態。執行前先切到最新的 `main` 並取回 tag（`git fetch --tags`）。工作目錄中還沒有 commit 的修改不會被讀到，也不會被改。
@@ -135,7 +135,7 @@
   - 供應商：本次的輸入 → repository 的預設值 → `anthropic`。
   - 模型：本次指定了供應商時，只看本次的模型；否則本次的模型 → repository 的預設模型 → 兩個預設值都沒有設定時用 `claude-opus-5-5`。
   - 找不到模型時，在送出請求之前失敗（步驟「解析供應商與模型」），訊息寫出 `LKAI_RELEASE_MODEL` 與 `LKAI_RELEASE_DEFAULT_MODEL`。所以只設定預設供應商、沒有設定預設模型時會失敗；手動觸發時指定了 `provider`，也一定要同時指定 `model`。
-  - script 不檢查供應商的值，也不檢查金鑰，原樣交給 `lkai`；不認得的供應商或缺少金鑰時，`lkai` 在送出請求前就拒絕，這次執行失敗，還沒有改任何東西。啟用 fallback 時，這樣的請求改用 fallback 重送，兩次都失敗才算失敗（見下面的「fallback」）。
+  - script 不檢查供應商的值，也不檢查金鑰，原樣交給 `lkai`（例外是在 GitHub Actions 中用到 `anthropic` 時，先檢查換取 access token 的設定，見下面的「Anthropic 的憑證」）；不認得的供應商或缺少金鑰時，`lkai` 在送出請求前就拒絕，這次執行失敗，還沒有改任何東西。啟用 fallback 時，這樣的請求改用 fallback 重送，兩次都失敗才算失敗（見下面的「fallback」）。
 - **改 repository 的預設值**（push 觸發的正式發版用這組）：
 
   ```bash
@@ -146,15 +146,15 @@
   gh variable delete LKAI_RELEASE_DEFAULT_PROVIDER
   gh variable delete LKAI_RELEASE_DEFAULT_MODEL
   ```
-- **供應商與金鑰**：`--provider` 的值要是 `lkai` 認得的值。每個供應商讀不同的環境變數，在 workflow 中對應同名的 repository secret：
+- **供應商與憑證**：`--provider` 的值要是 `lkai` 認得的值。每個供應商在 workflow 中用到的 repository secret（環境變數同名）：
 
-  | `--provider` 的值 | 金鑰的環境變數（與 repository secret 同名） |
-  | --- | --- |
-  | `anthropic` | `LKAI_ANTHROPIC_API_KEY` |
-  | `openai` | `LKAI_OPENAI_API_KEY` |
-  | `google` | `LKAI_GEMINI_API_KEY` |
+  | `--provider` 的值 | repository secret | 內容 |
+  | --- | --- | --- |
+  | `anthropic` | `ANTHROPIC_FEDERATION_RULE_ID`、`ANTHROPIC_ORGANIZATION_ID` | 換取短期 access token 的識別碼，不是金鑰 |
+  | `openai` | `LKAI_OPENAI_API_KEY` | API 金鑰 |
+  | `google` | `LKAI_GEMINI_API_KEY` | API 金鑰 |
 
-  用到的供應商要先有對應的 secret，secret 與 variables 都由 owner 自己設定。`gh secret set` 從標準輸入讀值，不要把金鑰放在命令列引數：
+  用到的供應商要先有對應的 secret，secret 與 variables 都由 owner 自己設定。`gh secret set` 從標準輸入讀值，不要把值放在命令列引數：
 
   ```bash
   # 互動式輸入，不會顯示
@@ -162,6 +162,35 @@
   # 或從剪貼簿（macOS）
   pbpaste | gh secret set LKAI_OPENAI_API_KEY
   ```
+- **Anthropic 的憑證：Workload Identity Federation**：GitHub Actions 中不存 Anthropic 的 API 金鑰。每次以 `anthropic` 執行 `lkai` 之前，`release-lib.sh` 向 GitHub 取得這個 job 的 OIDC token，換成 Anthropic 的短期 access token，以 `LKAI_ANTHROPIC_ACCESS_TOKEN` 只交給那一次 `lkai`。兩版的發版共用同一條規則與同樣的兩個 secret。
+  - **為什麼每次各換一次**：access token 最長 600 秒，而且不超過 GitHub token 剩餘時間（約 5 分鐘）的兩倍；`--timeout 180` 是閒置逾時、不是總時間，所以一個 token 不保證撐得過全部的請求。GitHub token 只能換一次，所以每次都重新取得，換發也不重試。
+  - **設定**（owner 在 Claude Console 的 [Workload identity](https://platform.claude.com/keys/workload-identity) 做一次；欄位的說明見官方文件 [Use WIF with GitHub Actions](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions)）：
+    1. 建立 issuer：URL 是 `https://token.actions.githubusercontent.com`，金鑰以 discovery 取得。
+    2. 建立 service account，只加進發版用的那一個 workspace。
+    3. 建立 federation rule：
+
+       | 欄位 | 值 |
+       | --- | --- |
+       | audience | `https://api.anthropic.com` |
+       | subject | 下面指令印出的完整字串，結尾不加 `*` |
+       | scope | `workspace:developer` |
+       | 壽命 | 600 秒 |
+       | workspace | 只啟用一個。啟用多個時換發要另外送 workspace 的識別碼，script 沒有送，會被拒絕 |
+
+       ```bash
+       gh api repos/leoho0722/LKAIKit --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id):ref:refs/heads/main"'
+       ```
+
+    4. 設定兩個 secret，值在規則與組織的頁面上：
+
+       ```bash
+       gh secret set ANTHROPIC_FEDERATION_RULE_ID   # <規則的識別碼，fdrl_ 開頭>
+       gh secret set ANTHROPIC_ORGANIZATION_ID      # <組織的識別碼，UUID>
+       ```
+
+  - **規則一定要限定這個 repo 的 `main`**：repo 是公開的，只寫 repo 而不限分支時，fork 的 PR 觸發的執行也可能符合規則、換到 token。所以 subject 要完全比對，不可以為了測試放寬成其他分支。代價是換發只有在 `main` 上才測得到：改了換發的程式之後，合併後以 `dry_run` 手動觸發確認。
+  - **識別碼不寫進公開的地方**：規則、組織與 service account 的識別碼不寫進檔案、commit、issue 或 PR，只以 secret 引用。
+  - **換發失敗時不改用 fallback**：多半是設定錯誤，改用 fallback 會讓它一直沒有人發現。失敗時還沒有改任何東西，處理方式見 4.1。換到 token 之後 `lkai` 的失敗照 fallback 的規則。
 - **fallback：主要供應商沒有回答時改用另一組重送**：啟用之後，三個 AI 請求（補建 Release 的 Release Notes、判斷升級等級、撰寫 Release Notes）在主要供應商沒有回答時，各自改用 fallback 重送一次，讓發版在主要供應商額度不足、被限速或服務異常時仍能完成。fallback 由兩個 repository variables 設定，沒有內建的預設值；沒有設定時不啟用，行為和沒有這個功能時相同。
   - **設定與停用**（`release.yml` 把兩個 variables 原樣傳給 `release.sh`；`workflow_dispatch` 沒有 fallback 的輸入，手動觸發也用這兩個 variables）：
 
@@ -189,11 +218,11 @@
   - **什麼時候重送**：每個請求都先送主要供應商，即使前面的請求已經改用過 fallback。主要的 `lkai` 以 0、2 以外的退出碼結束，而且啟用了 fallback 時，`release.sh` 先印出主要的 `lkai` 的 stderr，再寫一行警告（見 3.6），再以同一個 prompt 與同樣的選項改用 fallback 送一次。第二次的結果就是這個請求的結果，不再試第三次。dry run 與正式發版相同。退出碼的意義：
     - 0：成功，只送一次。
     - 1：服務錯誤，包含額度不足、速率限制、服務過載與逾時，以及拒答、請求被服務拒絕（例如模型不存在）與金鑰無效：重送。拒答、請求被拒絕與金鑰無效也改用 fallback，是明確的決定：換一家可能願意處理那段 diff，金鑰無效也只影響主要的那一家；代價是多一個請求。
-    - 64：輸入錯誤，例如主要供應商的金鑰沒有設定：重送。真正的命令列錯誤在 fallback 也會以 64 失敗，只多花一次本機的檢查。
+    - 64：輸入錯誤，例如主要供應商的金鑰沒有設定（GitHub Actions 中的 `anthropic` 除外，缺少換發的設定時在第一步就失敗）：重送。真正的命令列錯誤在 fallback 也會以 64 失敗，只多花一次本機的檢查。
     - 2：模型已經作答，只是結束原因不是 completed：不重送，照原規則失敗。目前是這兩種：輸出被截斷（達到 `--max-output-tokens`）與超過模型的上下文上限（cli-chat：結束原因不是 completed 都是 2；`LKAIFinishReason` 增加 case 時範圍跟著變，見 5.2）。
   - **警告的意思**：警告只代表「主要供應商沒有回答」，不一定是額度或服務的問題；原因要看警告之前主要供應商的 stderr。
-  - **不重送的情況**：退出碼 2（目前是輸出被截斷、超過上下文上限）；`lkai` 以 0 結束，但升級等級的回答不是 `major`、`minor`、`patch`，或 Release Notes 是空的（回答內容的問題，換一家通常也一樣）。這些都照 4.1 的規則失敗，報告沒有改用 fallback 的那一步。
-- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有五處：`release.yml` 的 `env` 加上這家的 secret、`kotlin-release.yml` 的 `prepare` job 加上同一行（測試是 `test-kotlin-release.sh`）、release-automation spec 中列出 secret 的那一句、`.github/scripts/release/tests/test-release.sh` 的 `test_release_workflow_maps_the_fallback_variables_and_the_api_keys` 與 `test_release_workflow_passes_the_api_keys_only_to_the_release_step`（前者逐一斷言「發版」step 的 secret 對應，後者確認每個金鑰只傳給那個 step，都要加上新的名稱），以及 GitHub 上的 repository secret；不論要當主要供應商或 fallback 用，都需要這五處。不打算用在本 repo 的發版時可以不改這五處，但要在供應商表註明這家沒有接上本 repo 的發版、沒有對應的 repository secret。
+  - **不重送的情況**：退出碼 2（目前是輸出被截斷、超過上下文上限）；`lkai` 以 0 結束，但升級等級的回答不是 `major`、`minor`、`patch`，或 Release Notes 是空的（回答內容的問題，換一家通常也一樣）；在 GitHub Actions 中換取 Anthropic 的 access token 失敗（`lkai` 還沒執行）。這些都照 4.1 的規則失敗，報告沒有改用 fallback 的那一步。
+- **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有五處：`release.yml` 的 `env` 加上這家的 secret、`kotlin-release.yml` 的 `prepare` job 加上同一行（測試是 `test-kotlin-release.sh`）、release-automation spec 中列出 secret 的那一句、`.github/scripts/release/tests/test-release.sh` 的 `test_release_workflow_maps_the_fallback_variables_and_the_credentials` 與 `test_release_workflow_passes_the_credentials_only_to_the_release_step`（前者逐一斷言「發版」step 的 secret 對應，後者確認每個憑證只傳給那個 step，都要加上新的名稱），以及 GitHub 上的 repository secret；不論要當主要供應商或 fallback 用，都需要這五處。不打算用在本 repo 的發版時可以不改這五處，但要在供應商表註明這家沒有接上本 repo 的發版、沒有對應的 repository secret。
 - 供應商與模型的變數（`LKAI_RELEASE_PROVIDER`、`LKAI_RELEASE_MODEL`、`LKAI_RELEASE_DEFAULT_PROVIDER`、`LKAI_RELEASE_DEFAULT_MODEL`，以及 fallback 的 `LKAI_RELEASE_FALLBACK_PROVIDER`、`LKAI_RELEASE_FALLBACK_MODEL`）都原樣傳進 `release.sh`，workflow 不組合也不給預設值。
 
 ### 3.6 看報告
@@ -236,6 +265,16 @@
 
 - 除了最後一列，失敗時 remote 的 `main` 與 tag 都沒有動，重跑是安全的；最後一列重跑時，會先補建那個 Release，再照常判斷之後的計畫。
 - AI 請求失敗（最後一次嘗試的 `lkai` 以非 0 結束，包含逾時、輸出被截斷、不認得的供應商、缺少金鑰）、AI 的升級等級回答不是三個字之一，或 Release Notes 是空的，都算這一步失敗，stderr 會保留每一次嘗試的 `lkai` 的訊息（在 GitHub Actions 中包在標記之間，見 3.6）。
+- **換取 Anthropic 的 access token 失敗**（只在 GitHub Actions 中發生）：這次執行停在第一個用到 `anthropic` 的步驟，`lkai` 沒有執行，也不改用 fallback。依訊息處理，再以 `workflow_dispatch` 從 `main` 重跑：
+
+  | 訊息 | 處理 |
+  | --- | --- |
+  | 缺少環境變數（步驟「解析供應商與模型」） | 訊息列出缺少的名稱。`ANTHROPIC_*` 依 3.5 設定 secret；`ACTIONS_ID_TOKEN_REQUEST_*` 表示 job 沒有 `id-token: write` |
+  | 識別碼的格式不對（步驟「解析供應商與模型」） | 重新設定那個 secret，不要多貼空白、換行或引號 |
+  | 無法取得 GitHub 的 OIDC token | 先確認 job 的權限；沒有問題時是 GitHub 暫時故障，直接重跑 |
+  | 401 | 回應不寫原因，要到 Claude Console 的 [authentication history](https://platform.claude.com/keys/workload-identity?tab=history) 查。常見的是從 `main` 以外的分支觸發、repo 改名或轉移後 subject 不同，或規則、service account 被停用。那裡沒有紀錄時，檢查兩個識別碼是不是填錯 |
+  | 其他狀態碼 | 回應印在訊息後面：400 直接寫出請求的哪裡不對，不會留下紀錄；429 或 5xx 稍後重跑 |
+  | 無法連上 | 重跑 |
 - **fallback 也失敗**：啟用 fallback 時，主要供應商沒有回答的請求會改用 fallback 重送一次（規則見 3.5）；兩次都失敗時，這次執行失敗，repo 的狀態和沒有 fallback 時的 AI 請求失敗相同（上表：判斷升級等級、撰寫 Release Notes 失敗時是第一列，補建 Release 成功之後是第二列；補建 Release 的請求失敗時是第三列）。
   - **怎麼看**：
     - `::error::` 那一行寫出兩組，例如「lkai 的升級等級請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 openai，模型 gpt-6-luna 也失敗）」。
@@ -333,13 +372,13 @@ gh workflow enable release.yml
 - 同一次執行最多建立兩個 Release：補建的那一個，以及這次發佈的版號。
 - `release.sh` 依賴 `lkai` 的介面：它以 `lkai --provider <供應商> --model <模型> --prompt-file <檔案> --timeout 180` 送出請求（Release Notes 另加 `--max-output-tokens 8192`），並只看退出碼判斷成敗：0 是成功，其他都是失敗；另外啟用 fallback 時，退出碼 0、2 以外（1 是服務錯誤，包含拒答、請求被服務拒絕與金鑰無效；64 是輸入錯誤）的請求會改用 fallback 重送，2（目前是輸出被截斷與超過上下文上限；cli-chat：結束原因不是 completed 都是 2）不重送（規則見 3.5）。`lkai` 改了這些選項，或改了退出碼的意義（包括 `LKAIFinishReason` 增減 case：退出碼 2 的範圍跟著變）時，要一起檢查 `release-lib.sh` 的 `ask_lkai`、`run_lkai_attempt`、`ask_bump_level` 與 `ask_release_notes`：重送的判斷在 `ask_lkai`，選項在 `run_lkai_attempt` 與 `ask_release_notes`，兩版的發版都經過它們。bash 測試用的是假的 `lkai`，抓不到這種改變，要到下一次發版才會失敗；失敗時還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）。
 - `--timeout 180`、`--max-output-tokens 8192` 與 diff 的上限 200,000 bytes 都是估計值，輸入比 `lkai` 的實際 API 測試大很多。逾時（`lkai` 以 1 結束）時，啟用 fallback 會改用 fallback（規則見 3.5），沒有啟用或 fallback 也失敗時這次執行失敗；輸出被截斷（以 2 結束）時不改用 fallback，這次執行失敗。兩種情況都不會發出不完整的 Release Notes。調整的地方：`--timeout` 在 `release-lib.sh` 的 `run_lkai_attempt`（主要供應商與 fallback 的每一次嘗試用同一個值），`--max-output-tokens` 在 `release-lib.sh` 的 `ask_release_notes`（撰寫與補建都經過它，Kotlin 版也是），diff 的上限是 `make-prompt.sh` 的預設值（讀 `LKAI_RELEASE_DIFF_LIMIT`，預設 200000；測試以它改小）。
-- 啟用 fallback 時，最壞的耗時是估計值，不是實測：主要供應商連線後一直沒有資料，每次嘗試都等滿 `--timeout 180` 的閒置逾時（它是閒置逾時，不是總時間上限），三個請求 × 兩次 × 180 秒 = 18 分鐘，加上 Setup lkai 約 1.5 分鐘（實測：run 47517006367、47516276663、48060671264 的步驟時間約 65～94 秒）與升版時的重新建置，仍在 `timeout-minutes: 30` 之內，所以沒有調整。額度不足時主要供應商幾乎立刻失敗（實測：run 48060671264 的「發版」step 從開始到失敗約 1.3 秒，含組 prompt），多試一次 fallback 只多一次 fallback 的時間；fallback 一個請求要多久沒有在本 repo 量過。改了 `--timeout` 或 `timeout-minutes` 時，重新檢查這個估計。
+- 啟用 fallback 時，最壞的耗時是估計值，不是實測：主要供應商連線後一直沒有資料，每次嘗試都等滿 `--timeout 180` 的閒置逾時（它是閒置逾時，不是總時間上限），三個請求 × 兩次 × 180 秒 = 18 分鐘，加上 Setup lkai 約 1.5 分鐘（實測：run 47517006367、47516276663、48060671264 的步驟時間約 65～94 秒）與升版時的重新建置，仍在 `timeout-minutes: 30` 之內，所以沒有調整。以 `anthropic` 送出的每次嘗試另外多兩個換取 access token 的請求，正常時各只要幾秒（估計，發版的 log 可以確認）。額度不足時主要供應商幾乎立刻失敗（實測：run 48060671264 的「發版」step 從開始到失敗約 1.3 秒，含組 prompt），多試一次 fallback 只多一次 fallback 的時間；fallback 一個請求要多久沒有在本 repo 量過。改了 `--timeout` 或 `timeout-minutes` 時，重新檢查這個估計。
 - 延後處理的事項：`add-release-fallback-provider` 決定現在不做，各自的觸發條件成立時再評估。處理其中一件（或判斷不再需要）時，把 `docs/adding-a-provider.md` 第 7 章對應的那一列改成已解決。
-  - **AI 憑證在最後一個 AI 請求之後仍在環境中**：API 金鑰以環境變數傳進「發版」step，三個 AI 請求結束之後，子行程（`git`、`gh`、重新建置時的 `swift build`）仍看得到。現在不清掉：
+  - **AI 憑證在最後一個 AI 請求之後仍在環境中**：Anthropic 不在這一項之內，它的 access token 只在執行 `lkai` 的期間匯出，取得 GitHub token 用的變數也不交給子行程。OpenAI 與 Gemini 的 API 金鑰以環境變數傳進「發版」step，三個 AI 請求結束之後，子行程（`git`、`gh`、重新建置時的 `swift build`）仍看得到。現在不清掉：
     - `lkai` 本身就在有憑證的環境執行，而同一批子行程也看得到有寫入權限的 `GH_TOKEN`，只清 AI 憑證減少的風險有限。這一句不能單獨當理由：`GH_TOKEN`（`github.token`）在 job 結束時就失效，API 金鑰長期有效，兩者不等價，所以到時的評估不只看這一句。
     - 要在最後一個 AI 請求之後清掉，有兩個候選做法（見下面的「到時的做法」），各有代價：做法（a）會讓 `release.sh` 知道憑證變數的命名樣式，和 `release.sh` 不維護供應商清單、原樣把供應商與金鑰交給 `lkai` 的做法衝突（見 3.5 與 `docs/adding-a-provider.md` 第 3 章）；做法（b）不需要供應商清單，但會連同 `LKAI_RELEASE_*` 一起清掉，也沒有實測。
     - **觸發條件**：
-      - 依賴（包括升級既有的依賴與間接依賴）讓 `lkai` 的建置用到 build tool plugin 或 macro（`swift build` 會執行第三方程式），算觸發。
+      - 依賴（包括升級既有的依賴與間接依賴）讓 `lkai` 的建置用到 build tool plugin 或 macro（`swift build` 會執行第三方程式），算觸發。這種程式在 Setup lkai step 也會執行，而 job 有 `id-token: write`，它可以自己向 GitHub 取得 token、換成 Anthropic 的 access token；下面的兩個候選做法都擋不住這一點，要改成在沒有這個權限的 job 建置。
       - 一般的 library 依賴不是這一條的觸發條件：它的程式連結進 `lkai`，在 AI 請求期間就在有憑證的行程裡執行，事後清除擋不住；那時要評估的是信不信任這個依賴本身。
       - 依賴的 `Package.swift` 在重新建置時也由 SwiftPM 編譯執行（macOS 上在 sandbox 內），它讀不讀得到環境變數，本 repo 沒有實測。
       - 在「發版」step 內、最後一個 AI 請求之前或之間新增會執行第三方程式的步驟：兩個候選做法都擋不住（那時憑證還在環境中），要另外評估。

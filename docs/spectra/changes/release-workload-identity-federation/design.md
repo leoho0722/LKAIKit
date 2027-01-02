@@ -75,7 +75,7 @@
 
 ### 規則限定這個 repo 的 main
 
-文件要求 `subject_prefix` 用完整的 `sub`（不以 `*` 結尾），另外加上 `ref` 與 `repository_owner`，scope 用 `workspace:inference`，壽命 600 秒。只寫 repo 而不限分支時，fork 的 PR 也可能換到 token。公開文件不寫組織、規則與 service account 的識別碼；`sub` 以 `gh api` 組出。
+owner 已在 2027-01-02 設定好規則與兩個 secret，文件照這個現況寫：`subject_prefix` 是完整的 `sub`（含數字 ID，只限 `main`，不以 `*` 結尾），scope 是 `workspace:developer`，壽命 600 秒，只啟用一個 workspace，不限觸發的事件，所以 push 與手動觸發都能用。`sub` 已經包含 repo 與分支，不必再加其他條件。只寫 repo 而不限分支時，fork 的 PR 也可能換到 token。公開文件不寫組織、規則與 service account 的識別碼；`sub` 以 `gh api` 組出。
 
 ## Implementation Contract
 
@@ -92,14 +92,14 @@
 ## Risks / Trade-offs
 
 - [真正的換發在合併前測不到] → 格式依官方文件，以假的 `curl` 檢查送出的內容；失敗時什麼都還沒改。不為了測試放寬規則的分支。
-- [合併時還沒設定 secret] → 發版在送出請求前失敗，訊息寫出名稱；設定後以 `workflow_dispatch` 重跑。
+- [secret 缺少或填錯] → 發版在送出請求前失敗，訊息寫出名稱；設定後以 `workflow_dispatch` 重跑。
 - [從 `main` 以外的分支手動觸發] → `sub` 不符，換發失敗。文件寫明要從 `main` 觸發。
 - [單一請求超過 600 秒] → 沒有查到服務是否中斷進行中的串流。現有的請求遠小於它（估計，實際時間看發版的 log）；中斷時 `lkai` 以 1 結束，照原規則處理。
 - [任何在 `main` 執行、有 `id-token: write` 的 job 都能換到 token] → 測試限定只有兩個 job 有這個權限。
 
 ## Migration Plan
 
-1. 合併前，owner 在 Claude Console 建立 issuer、service account 與規則，設定兩個 repository secret。
+1. 合併前，owner 在 Claude Console 建立 issuer、service account 與規則，設定兩個 repository secret（已完成）。
 2. 合併。Swift 版自動發版，這就是第一次真正的換發。
 3. 發版成功後刪除 secret `LKAI_ANTHROPIC_API_KEY`，並在 Claude Console 撤銷那把金鑰（本機的實際 API 測試用同一把時除外）。
 

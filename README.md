@@ -124,7 +124,7 @@ export LKAI_ANTHROPIC_API_KEY=...   # 依 --provider 讀取對應的環境變數
 | `-m`、`--model <model>` | 模型識別碼 |
 | `-p`、`--prompt <prompt>` | 提示詞；以 `-` 開頭的文字請改用 `--prompt=<text>` 或 `--prompt-file` |
 | `-f`、`--prompt-file <path>` | 從 `.txt` 或 `.md` 檔讀取提示詞（UTF-8）；和 `--prompt` 二選一 |
-| `--apiKey <key>` | API 金鑰；沒給時讀所選供應商的環境變數 |
+| `--apiKey <key>` | API 金鑰；沒給時讀所選供應商的環境變數。Anthropic 的 access token 只能用環境變數 `LKAI_ANTHROPIC_ACCESS_TOKEN`，和 `LKAI_ANTHROPIC_API_KEY` 同時有值時以退出碼 64 結束 |
 | `--max-output-tokens <n>` | 回答最多使用的 token 數，預設 4096 |
 | `--effort <effort>` | 思考與推理的等級，`none`、`minimal`、`low`、`medium`、`high`、`xhigh` 或 `max`；沒給時使用模型的預設值；支援的等級依供應商與模型而定，服務不接受時以退出碼 1 結束；思考與推理的 token 算在 `--max-output-tokens` 內，等級高時可能先用完上限而以退出碼 2 結束 |
 | `--timeout <seconds>` | 多久沒有收到任何資料就放棄，預設 60 秒 |
@@ -157,6 +157,7 @@ jobs:
           LKAI_ANTHROPIC_API_KEY: ${{ secrets.LKAI_ANTHROPIC_API_KEY }}
 ```
 
+- 不想在 GitHub 存長期金鑰時，以 [Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions) 換到 Anthropic 的短期 access token，改以 `LKAI_ANTHROPIC_ACCESS_TOKEN` 傳入。換發由呼叫端的 workflow 做，`lkai` 不換新也不檢查何時到期。
 - 建置的是 `<ref>` 那個版本的程式碼，不是呼叫端 repo 的程式碼。
 - 輸出：`path`（`lkai` 執行檔的絕對路徑）、`version`（`lkai -v` 印出的版號）。
 - 不是 macOS runner 時，在建置之前就失敗。
