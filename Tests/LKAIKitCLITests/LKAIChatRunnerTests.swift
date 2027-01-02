@@ -486,6 +486,46 @@ struct LKAIChatRunnerTests {
         #expect(outcome == .failed)
     }
 
+    // spectra-scenario: cli-output-language / Explain a rejected access token
+    /// 驗證以 access token 執行而憑證被拒絕時，標準錯誤說明的是 access token，不是 `LKAICore` 的 API 金鑰說明；
+    /// 其他錯誤照樣使用 `LKAICore` 的說明
+    ///
+    /// - Parameter language: 輸出語言
+    @Test(arguments: LKAIOutputLanguage.allCases)
+    func run_accessToken被拒絕_錯誤說明提到accessToken(language: LKAIOutputLanguage) async {
+        // Given
+        let permissionError = LKAIError.permissionDenied
+        let localization = language.localization
+        let expectedDescriptions: [(LKAIError, String)] = [
+            (.invalidAPIKey, LKAICLIText.errorAccessTokenRejected.string(in: language)),
+            (permissionError, permissionError.errorDescription(localization: localization)),
+        ]
+
+        for (error, expectedDescription) in expectedDescriptions {
+            let recorder = ChatRunRecorder()
+            let runner = makeRunner(
+                client: MockChatClient(
+                    invokeResult: .failure(error),
+                    streamEvents: [],
+                    streamError: error
+                ),
+                recorder: recorder,
+                language: language,
+                credential: .accessToken(LKAIAPIKey("token-secret-123"))
+            )
+
+            // When
+            let outcome = await runner.run(makeRequest(), mode: .invoke)
+
+            // Then
+            #expect(recorder.standardError == "Error: \(expectedDescription)\n")
+            #expect(outcome == .failed)
+        }
+        #expect(
+            LKAICLIText.errorAccessTokenRejected.string(in: language).contains("access token")
+        )
+    }
+
     // spectra-scenario: cli-chat / Keep partial streamed text on failure
     /// 驗證 `--stream` 失敗時，標準輸出保留失敗前收到的文字，結尾不是 LF（`\n`）就補一個 LF，
     /// 補的 LF 先寫到標準輸出，再寫標準錯誤，第一行以 `Error: ` 開頭；結果是 `.failed`
@@ -816,18 +856,20 @@ private extension LKAIChatRunnerTests {
     ///   - recorder: 記錄輸出的記錄器
     ///   - language: 輸出語言，預設是 `en-US`
     ///   - apiKey: 這次使用的 API 金鑰，預設是 `sk-secret-123`
+    ///   - credential: 這次使用的憑證；nil 時使用 `apiKey`
     /// - Returns: 受測的執行器
     func makeRunner(
         client: MockChatClient,
         recorder: ChatRunRecorder,
         language: LKAIOutputLanguage = .enUS,
-        apiKey: String = "sk-secret-123"
+        apiKey: String = "sk-secret-123",
+        credential: LKAIChatCredential? = nil
     ) -> LKAIChatRunner {
         LKAIChatRunner(
             client: client,
             output: recorder.output,
             language: language,
-            credential: LKAIAPIKey(apiKey)
+            credential: credential ?? .apiKey(LKAIAPIKey(apiKey))
         )
     }
 

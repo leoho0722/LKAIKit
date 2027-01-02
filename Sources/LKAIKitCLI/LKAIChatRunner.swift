@@ -27,8 +27,8 @@ struct LKAIChatRunner {
     /// 警告與錯誤使用的輸出語言
     let language: LKAIOutputLanguage
 
-    /// 這次使用的憑證（API 金鑰或 access token），只用來遮蔽錯誤細節，不會被寫出去；回答原樣寫出，不遮蔽
-    let credential: LKAIAPIKey
+    /// 這次使用的憑證：值只用來遮蔽錯誤細節，不會被寫出去；種類決定憑證被拒絕時的說明。回答原樣寫出，不遮蔽
+    let credential: LKAIChatCredential
 }
 
 // MARK: - Nested Types
@@ -130,12 +130,24 @@ private extension LKAIChatRunner {
     /// - Note: 細節除了把憑證換成 `[REDACTED]`，都照供應商給的原樣寫出；含 LF（`\n`）或
     ///   CR（`\r`）時，標準錯誤會超過兩行
     func reportFailure(_ error: LKAIError) -> Outcome {
-        var text = "Error: \(error.errorDescription(localization: language.localization))\n"
+        var text = "Error: \(makeDescription(of: error))\n"
         if let details = error.details {
-            text += "Details: \(credential.redactingKey(in: details))\n"
+            text += "Details: \(credential.value.redactingKey(in: details))\n"
         }
         output.writeStandardError(text)
         return .failed
+    }
+
+    /// 組出 `Error: ` 後面的錯誤說明，使用這次的輸出語言
+    ///
+    /// - Parameter error: 對話失敗的錯誤
+    /// - Returns: 一般是 `LKAICore` 的錯誤說明；以 access token 執行而憑證被拒絕時，改用 `lkai` 自己的說明
+    /// - Note: `LKAIError.invalidAPIKey` 不分憑證的種類，說明只提到 API 金鑰，會讓人去找沒有用到的金鑰
+    func makeDescription(of error: LKAIError) -> String {
+        if case .accessToken = credential, case .invalidAPIKey = error {
+            return LKAICLIText.errorAccessTokenRejected.string(in: language)
+        }
+        return error.errorDescription(localization: language.localization)
     }
 
     /// 在標準錯誤寫出寫到標準輸出失敗的原因：一行 `Error: ` 加寫入失敗訊息，一行 `Details: `

@@ -40,6 +40,10 @@
 - `--apiKey` 有值時照舊優先：那是這一次明確指定的憑證。沒有 `--accessToken` 選項：命令列引數會留在程序清單。
 - `lkai` 內以 enum `LKAIChatCredential` 保存種類與值，`LKAIChatProvider.makeClient` 依它選擇建立的方式。
 
+### access token 被拒絕時，lkai 用自己的說明
+
+`LKAIError.invalidAPIKey` 不分憑證的種類，`LKAICore` 的說明只寫 API 金鑰。以 access token 執行時照樣印它，會讓人去找 repo 已經不存放的金鑰，所以 `lkai` 在這種情況改印自己的字串，說明要重新取得 access token。不改 `LKAICore` 的文字：App 也會看到它，而且錯誤本身不知道憑證的種類。
+
 ### 換發由發版 script 做，不放進 lkai
 
 換發只有發版需要，而且一半是 GitHub Actions 的細節。放在 `release-lib.sh`，兩版的發版共用一份，以假的 `curl` 就能測試每一種失敗；放進 `lkai` 要多一個端點、兩種 token 與 GitHub 的環境變數，都會變成公開的命令列介面。

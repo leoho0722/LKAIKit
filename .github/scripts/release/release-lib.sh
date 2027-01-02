@@ -541,7 +541,7 @@ exchange_anthropic_access_token() {
     "$assertion" "$ANTHROPIC_FEDERATION_RULE_ID" "$ANTHROPIC_ORGANIZATION_ID" |
     curl --silent --show-error --proto '=https' --max-time 60 --header 'content-type: application/json' \
       --data-binary @- --write-out '\n%{http_code}' "$anthropic_token_url")" ||
-    fail "無法連上 Anthropic 換發 access token（curl 失敗，原因見上面）；什麼都還沒有改變，重新執行即可"
+    fail "無法連上 Anthropic 換發 access token（curl 失敗，原因見上面）；main 與 tag 都沒有改變，重新執行即可"
   status="${response##*$'\n'}"
   response="${response%$'\n'*}"
   case "$status" in

@@ -10,8 +10,8 @@ import LKAIKit
 
 /// `--provider` 可以選的 AI 服務，負責「供應商 → 讀取憑證的環境變數與 client」的對應
 ///
-/// - Note: 新增供應商時先加 case，編譯器會在 `apiKeyEnvironmentName` 與 `makeClient` 的窮舉 `switch`
-///   提醒要補上對應
+/// - Note: 新增供應商時先加 case，編譯器會在 `apiKeyEnvironmentName`、`accessTokenEnvironmentName` 與
+///   `makeClient` 的窮舉 `switch` 提醒要補上對應
 /// - Note: 測試、spec 等其他要改的地方，清單以 `docs/adding-a-provider.md` 第 3 章為準
 /// - Note: 不依賴 ArgumentParser，與命令列解析的對接只寫在 `LKAICommand.swift`
 enum LKAIChatProvider: String, CaseIterable, Sendable {

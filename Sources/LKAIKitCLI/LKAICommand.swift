@@ -213,7 +213,7 @@ extension LKAICommand {
             client: makeClient(input),
             output: output,
             language: outputLanguage,
-            credential: input.credential.value
+            credential: input.credential
         )
         let outcome = await runner.run(input.request, mode: stream ? .stream : .invoke)
         switch outcome {

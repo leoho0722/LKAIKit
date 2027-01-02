@@ -190,7 +190,7 @@
 
   - **規則一定要限定這個 repo 的 `main`**：repo 是公開的，只寫 repo 而不限分支時，fork 的 PR 觸發的執行也可能符合規則、換到 token。所以 subject 要完全比對，不可以為了測試放寬成其他分支。代價是換發只有在 `main` 上才測得到：改了換發的程式之後，合併後以 `dry_run` 手動觸發確認。
   - **識別碼不寫進公開的地方**：規則、組織與 service account 的識別碼不寫進檔案、commit、issue 或 PR，只以 secret 引用。
-  - **換發失敗時不改用 fallback**：多半是設定錯誤，改用 fallback 會讓它一直沒有人發現。失敗時還沒有改任何東西，處理方式見 4.1。換到 token 之後 `lkai` 的失敗照 fallback 的規則。
+  - **換發失敗時不改用 fallback**：多半是設定錯誤，改用 fallback 會讓它一直沒有人發現。失敗時 `main` 與 tag 都沒有改變，處理方式見 4.1。換到 token 之後 `lkai` 的失敗照 fallback 的規則。
 - **fallback：主要供應商沒有回答時改用另一組重送**：啟用之後，三個 AI 請求（補建 Release 的 Release Notes、判斷升級等級、撰寫 Release Notes）在主要供應商沒有回答時，各自改用 fallback 重送一次，讓發版在主要供應商額度不足、被限速或服務異常時仍能完成。fallback 由兩個 repository variables 設定，沒有內建的預設值；沒有設定時不啟用，行為和沒有這個功能時相同。
   - **設定與停用**（`release.yml` 把兩個 variables 原樣傳給 `release.sh`；`workflow_dispatch` 沒有 fallback 的輸入，手動觸發也用這兩個 variables）：
 
@@ -265,7 +265,7 @@
 
 - 除了最後一列，失敗時 remote 的 `main` 與 tag 都沒有動，重跑是安全的；最後一列重跑時，會先補建那個 Release，再照常判斷之後的計畫。
 - AI 請求失敗（最後一次嘗試的 `lkai` 以非 0 結束，包含逾時、輸出被截斷、不認得的供應商、缺少金鑰）、AI 的升級等級回答不是三個字之一，或 Release Notes 是空的，都算這一步失敗，stderr 會保留每一次嘗試的 `lkai` 的訊息（在 GitHub Actions 中包在標記之間，見 3.6）。
-- **換取 Anthropic 的 access token 失敗**（只在 GitHub Actions 中發生）：這次執行停在第一個用到 `anthropic` 的步驟，`lkai` 沒有執行，也不改用 fallback。依訊息處理，再以 `workflow_dispatch` 從 `main` 重跑：
+- **換取 Anthropic 的 access token 失敗**（只在 GitHub Actions 中發生）：這次執行停在換發失敗的那個 AI 請求，那次的 `lkai` 沒有執行，也不改用 fallback。repo 的狀態同上表：`main` 與 tag 都沒有改變，先前已經補建的 Release 會保留。依訊息處理，再以 `workflow_dispatch` 從 `main` 重跑：
 
   | 訊息 | 處理 |
   | --- | --- |
@@ -275,6 +275,8 @@
   | 401 | 回應不寫原因，要到 Claude Console 的 [authentication history](https://platform.claude.com/keys/workload-identity?tab=history) 查。常見的是從 `main` 以外的分支觸發、repo 改名或轉移後 subject 不同，或規則、service account 被停用。那裡沒有紀錄時，檢查兩個識別碼是不是填錯 |
   | 其他狀態碼 | 回應印在訊息後面：400 直接寫出請求的哪裡不對，不會留下紀錄；429 或 5xx 稍後重跑 |
   | 無法連上 | 重跑 |
+
+  換發成功、`lkai` 卻說 AI 服務不接受 access token 時，是 Messages API 拒絕了剛換到的 token：檢查 service account 還在不在那個 workspace、規則的 scope 是不是 `workspace:developer`。這時照一般的 AI 請求失敗處理，啟用 fallback 時會重送。
 - **fallback 也失敗**：啟用 fallback 時，主要供應商沒有回答的請求會改用 fallback 重送一次（規則見 3.5）；兩次都失敗時，這次執行失敗，repo 的狀態和沒有 fallback 時的 AI 請求失敗相同（上表：判斷升級等級、撰寫 Release Notes 失敗時是第一列，補建 Release 成功之後是第二列；補建 Release 的請求失敗時是第三列）。
   - **怎麼看**：
     - `::error::` 那一行寫出兩組，例如「lkai 的升級等級請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 openai，模型 gpt-6-luna 也失敗）」。

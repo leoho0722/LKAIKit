@@ -325,13 +325,14 @@ struct LKAICommandProcessTests {
 
     // spectra-scenario: cli-chat / Report the first failing rule
     // spectra-scenario: cli-chat / Report the first failing rule / validation rules in order
-    /// 驗證十條輸入規則各自被破壞時，標準錯誤第一行以 `Error: ` 開頭並含範例表指定的詞，
+    /// 驗證範例表的前十條輸入規則各自被破壞時，標準錯誤第一行以 `Error: ` 開頭並含範例表指定的詞，
     /// 標準錯誤有一行以 `Usage: lkai ` 開頭，標準輸出為空，退出碼為 64
     ///
     /// - Parameter testCase: 一列範例：傳給 `lkai` 的引數、錯誤訊息要含有的詞（可以有多個，
     ///   每一個都要含有）
     /// - Note: 用法那一行以 `Usage: lkai ` 開頭，含結尾的空格；2026-11-23 實測，輸入錯誤時標準錯誤的
     ///   第二行是 `Usage: lkai --provider <provider> ...`，說明畫面的 `USAGE:` 是全大寫，不是這一行
+    /// - Note: 第十一條（兩個 Anthropic 憑證的變數同時有值）要另外設定環境變數，由 `LKAIChatInputTests` 檢查
     /// - Note: 行程在新建的空資料夾內執行，第六列的 `missing.txt` 才一定不存在
     /// - Note: 預設的環境沒有任何一家供應商讀取金鑰的環境變數，第十列才會缺少金鑰
     @Test(arguments: [

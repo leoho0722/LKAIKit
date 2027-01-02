@@ -39,7 +39,7 @@ Runs that can publish SHALL share one concurrency group for the whole workflow, 
 - **GIVEN** a `version-bump` in GitHub Actions with the provider `anthropic`
 - **WHEN** `kotlin-release.sh prepare` runs
 - **THEN** it makes one exchange before each of its two `lkai` runs
-- **AND** neither its stdout, apart from the `::add-mask::` lines, nor a job output contains a token
+- **AND** neither its stdout, nor its stderr apart from the `::add-mask::` lines, nor a job output contains a token
 
 #### Scenario: The Kotlin preparation cannot exchange a token
 

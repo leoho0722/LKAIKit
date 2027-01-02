@@ -20,6 +20,7 @@ owner 決定改用 Anthropic 建議的 CI 方式 Workload Identity Federation：
 ### Modified Capabilities
 
 - `cli-chat`: Anthropic 可以用 access token；兩種憑證同時存在時拒絕；說明列出新的環境變數
+- `cli-output-language`: access token 被服務拒絕時，改用 `lkai` 自己的說明
 - `release-automation`: 以 Workload Identity Federation 取得 Anthropic 的憑證、workflow 的權限與 secret、憑證不外洩的範圍、測試隔離
 - `kotlin-release-automation`: `prepare` job 的權限與 Anthropic 的憑證
 - `continuous-integration`: CI 也不定義 access token 的環境變數

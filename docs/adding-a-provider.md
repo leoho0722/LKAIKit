@@ -87,7 +87,7 @@
       - 上面 effort 清單「不會失敗、要自己記得」那一項：新供應商的 spec 有 effort 範例表時，把它算進那一項「三家供應商 spec 的 effort 範例表」的說法，家數跟著改。
     - `LKAICore` 的說明有些點名供應商，新供應商加入後可能不再成立，例如 `LKAIFinishReason.swift` 的「目前只有 Anthropic」。新增供應商的 change 完成前，執行 `grep -rnE 'Anthropic|OpenAI|Gemini' Sources/LKAICore`，逐一確認每一處仍成立，不成立的改說明；樣式只列現有的三個名稱，把新供應商的名稱加進樣式（例如 `'Anthropic|OpenAI|Gemini|<新供應商>'`），否則抓不到點名新供應商的說明；只改說明文字可以，不必另開 change（見「共用型別與 API 演進」的第一條）。（`add-chat-effort` 第二輪審查）
   - 新增供應商時 `lkai` 也要跟著加 `--provider` 的值，要動的既有檔案（`add-cli-chat-command`「新增供應商時 CLI 要跟著加 --provider 的值」）：
-    - `Sources/LKAIKitCLI/LKAIChatProvider.swift`：新的 case、`apiKeyEnvironmentName` 與 `makeClient(apiKey:urlSession:)` 的分支；兩個都是窮舉的 `switch`、不寫 `default`，加了 case 之後編譯器會逐一提醒。`apiKeyEnvironmentName` 的名稱樣式見「供應商讀取憑證的環境變數」那一條。
+    - `Sources/LKAIKitCLI/LKAIChatProvider.swift`：新的 case，以及 `apiKeyEnvironmentName`、`accessTokenEnvironmentName`（沒有短效的 access token 時是 nil）與 `makeClient(credential:urlSession:)` 的分支；三個都是窮舉的 `switch`、不寫 `default`，加了 case 之後編譯器會逐一提醒。`apiKeyEnvironmentName` 的名稱樣式見「供應商讀取憑證的環境變數」那一條。
     - `Tests/LKAIKitCLITests/LKAIChatProviderTests.swift`：client 型別與 `description`、環境變數名稱、`rawValue` 與 `allCases` 的各列；環境變數名稱另有命名樣式的檢查，見「供應商讀取憑證的環境變數」那一條。
     - 其他逐家列出供應商的 CLI 測試（`Tests/LKAIKitCLITests/` 內）：
       - `LKAIChatInputTests` 的 `init_沒給apiKey_讀所選供應商的環境變數`：各家一列，測試內的 `environment` 也要加上新供應商的變數。
@@ -99,7 +99,7 @@
   - 新增供應商時發版流程也要加金鑰，要動下列各處（`02-add-release-automation`「供應商與模型：優先順序由 script 決定，只留一組預設值，驗證交給 lkai」；操作見 `docs/releasing.md` 的 3.5）：
     - `.github/workflows/release.yml`：「發版」那一步的 `env` 加上新供應商的 secret，名稱和 `LKAIChatProvider.apiKeyEnvironmentName` 相同（GitHub 的運算式組不出 secret 名稱，所以每家各寫一行，以同名的環境變數傳入）。`.github/workflows/kotlin-release.yml` 的 `prepare` job 有同一組 `env`，一起加；它和 `release.yml` 用同一組供應商與 fallback 的設定，漏了時 Kotlin 版的發版會缺少金鑰。
     - release-automation spec「Release provider and model selection」最後一句中，列出 repository secret 的那一句。
-    - `.github/scripts/release/tests/test-release.sh` 的 `test_release_workflow_maps_the_fallback_variables_and_the_api_keys` 與 `test_release_workflow_passes_the_api_keys_only_to_the_release_step`：前者逐一斷言「發版」step 的 secret 對應，後者確認每個金鑰只傳給那個 step，都要加上新的名稱；`test-kotlin-release.sh` 的 `test_kotlin_workflow_gives_each_job_only_its_own_credentials` 列出 `prepare` 的全部 secret，也要加上新的名稱。
+    - `.github/scripts/release/tests/test-release.sh` 的 `test_release_workflow_maps_the_fallback_variables_and_the_credentials` 與 `test_release_workflow_passes_the_credentials_only_to_the_release_step`：前者逐一斷言「發版」step 的 secret 對應，後者確認每個金鑰只傳給那個 step，都要加上新的名稱；`test-kotlin-release.sh` 的 `test_kotlin_workflow_gives_each_job_only_its_own_credentials` 列出 `prepare` 的全部 secret，也要加上新的名稱。
     - GitHub 上的 repository secret：以 `gh secret set <名稱>` 設定，值從標準輸入讀，不要把金鑰放在命令列引數。
     - 不必動的：`release.sh` 不維護供應商清單，也不檢查供應商的值與金鑰，原樣交給 `lkai`，由 `lkai` 在送出請求前拒絕不認得的供應商與缺少的金鑰。
     - 可以不接：供應商不一定要接本 repo 的發版流程；不接時不改上面各處，release-automation spec 中和發版流程有關的規則也不改，並在 `docs/releasing.md` 3.5 的供應商表註明這家沒有接上本 repo 的發版、沒有對應的 repository secret。

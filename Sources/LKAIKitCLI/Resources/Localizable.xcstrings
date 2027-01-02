@@ -235,6 +235,24 @@
         }
       }
     },
+    "error.cli.accessTokenRejected" : {
+      "comment" : "服務不接受這次使用的 access token 時，顯示在 Error: 之後；不帶參數，不含環境變數名稱",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI service did not accept the access token. It may have expired or been revoked. Get a new access token and try again."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 服務不接受這個 access token，可能已經過期或被撤銷。請重新取得 access token 再試一次。"
+          }
+        }
+      }
+    },
     "error.cli.answerWriteFailed" : {
       "comment" : "回答無法寫到標準輸出時，顯示在 Error: 之後；不帶參數，不含環境變數名稱",
       "extractionState" : "manual",
@@ -368,13 +386,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No API key is available. Pass --apiKey, or set one of these environment variables: %@."
+            "value" : "No credential is available. Pass an API key with --apiKey, or set one of these environment variables: %@."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有可用的 API 金鑰。請以 --apiKey 傳入，或設定其中一個環境變數：%@。"
+            "value" : "沒有可用的憑證。請以 --apiKey 傳入 API 金鑰，或設定其中一個環境變數：%@。"
           }
         }
       }

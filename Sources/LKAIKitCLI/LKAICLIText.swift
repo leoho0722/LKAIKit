@@ -12,7 +12,8 @@ import LKAIKit
 ///
 /// - Note: 每個 case 在 `en` 與 `zh-Hant` 都要有值，由 `CaseIterable` 讓測試逐一檢查
 /// - Note: 說明的 key 是 `cli.help.<項目>`，警告是 `warning.cli.<case>`；`error.cli.<case>` 用於輸入錯誤，
-///   也用於寫回答到標準輸出失敗的訊息（`error.cli.answerWriteFailed`）
+///   也用於服務不接受 access token（`error.cli.accessTokenRejected`）與寫回答到標準輸出失敗
+///   （`error.cli.answerWriteFailed`）的訊息
 /// - Note: String Catalog 不寫供應商與環境變數的名稱，需要時以 `%@` 代入
 enum LKAICLIText: String, CaseIterable {
 
@@ -103,6 +104,9 @@ enum LKAICLIText: String, CaseIterable {
     ///
     /// - Note: 帶一個 `%@`，代入所選供應商讀取憑證的環境變數名稱，以逗號分隔
     case errorMissingAPIKey = "error.cli.missingAPIKey"
+
+    /// 服務不接受這次使用的 access token，例如已經過期；取代 `LKAICore` 只提到 API 金鑰的說明
+    case errorAccessTokenRejected = "error.cli.accessTokenRejected"
 
     /// 回答無法寫到標準輸出，例如把輸出導向的檔案已經寫滿
     case errorAnswerWriteFailed = "error.cli.answerWriteFailed"

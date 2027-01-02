@@ -4,8 +4,8 @@
 #
 # 1. 查詢 Maven Central（repo1.maven.org）：以 GET 取得一個網址，丟掉內容，印出狀態碼。
 #    必須帶 --output /dev/null 與 --write-out '%{http_code}'：真的 curl 少了它們印的是檔案內容，script 讀不到狀態碼。
-# 2. 取得 GitHub 的 OIDC token（TEST_OIDC_REQUEST_URL 開頭的網址）：標頭從 stdin 讀（--header @-），
-#    必須是 Authorization: Bearer 加上測試設定的請求用 token，網址必須帶 Anthropic 的 audience。每次回不同的 token。
+# 2. 取得 GitHub 的 OIDC token（helpers.sh 的 set_federation_variables 設定的網址，加上 Anthropic 的 audience，
+#    整個網址要完全相同）：必須帶 --header @-，標頭從 stdin 讀。標頭的內容只記錄、不檢查，由測試斷言。每次回不同的 token。
 # 3. 換發 Anthropic 的 access token：內容從 stdin 讀（--data-binary @-）。回應的內容之後接 LF 與狀態碼
 #    （--write-out '\n%{http_code}'）。每次回不同的 token。
 #

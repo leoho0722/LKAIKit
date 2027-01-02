@@ -62,19 +62,20 @@ struct LKAIChatProviderTests {
     /// 驗證 Anthropic 的憑證依種類放進對應的請求標頭，另一個標頭沒有值：
     /// 放錯標頭時服務不接受，而且從 client 的型別與描述看不出來
     ///
-    /// - Parameters:
-    ///   - credential: 要交給 client 的憑證
-    ///   - expectedAPIKeyHeader: 預期的 `x-api-key`；不該有時為 nil
-    ///   - expectedAuthorizationHeader: 預期的 `Authorization`；不該有時為 nil
+    /// - Parameter testCase: 一列範例：憑證與預期的兩個標頭
     @Test(arguments: [
-        (.apiKey(LKAIAPIKey("sk-env")), "sk-env", nil),
-        (.accessToken(LKAIAPIKey("token-env")), nil, "Bearer token-env"),
-    ] as [(LKAIChatCredential, String?, String?)])
-    func makeClient_anthropic的兩種憑證_放進對應的請求標頭(
-        credential: LKAIChatCredential,
-        expectedAPIKeyHeader: String?,
-        expectedAuthorizationHeader: String?
-    ) throws {
+        CredentialHeaderCase(
+            credential: .apiKey(LKAIAPIKey("sk-env")),
+            expectedAPIKeyHeader: "sk-env",
+            expectedAuthorizationHeader: nil
+        ),
+        CredentialHeaderCase(
+            credential: .accessToken(LKAIAPIKey("token-env")),
+            expectedAPIKeyHeader: nil,
+            expectedAuthorizationHeader: "Bearer token-env"
+        ),
+    ])
+    func makeClient_anthropic的兩種憑證_放進對應的請求標頭(testCase: CredentialHeaderCase) throws {
         // Given
         let request = LKAIChatRequest(
             model: "x",
@@ -84,16 +85,19 @@ struct LKAIChatProviderTests {
 
         // When
         let client = LKAIChatProvider.anthropic.makeClient(
-            credential: credential,
+            credential: testCase.credential,
             urlSession: URLSession(configuration: .ephemeral)
         )
 
         // Then
         let anthropicClient = try #require(client as? LKAnthropicClient)
         let urlRequest = try anthropicClient.makeURLRequest(for: request)
-        #expect(urlRequest.value(forHTTPHeaderField: "x-api-key") == expectedAPIKeyHeader)
         #expect(
-            urlRequest.value(forHTTPHeaderField: "Authorization") == expectedAuthorizationHeader
+            urlRequest.value(forHTTPHeaderField: "x-api-key") == testCase.expectedAPIKeyHeader
+        )
+        #expect(
+            urlRequest.value(forHTTPHeaderField: "Authorization")
+                == testCase.expectedAuthorizationHeader
         )
     }
 
@@ -267,6 +271,19 @@ extension LKAIChatProviderTests {
 
         /// 預期的 `String(describing:)` 結果
         let expectedDescription: String
+    }
+
+    /// Anthropic 請求標頭的一列範例：憑證，以及兩個標頭預期的值
+    struct CredentialHeaderCase: Sendable {
+
+        /// 要交給 client 的憑證
+        let credential: LKAIChatCredential
+
+        /// 預期的 `x-api-key`；不該有時為 nil
+        let expectedAPIKeyHeader: String?
+
+        /// 預期的 `Authorization`；不該有時為 nil
+        let expectedAuthorizationHeader: String?
     }
 
     /// `rawValue` 轉換的一列範例：`--provider` 的值，以及預期的供應商
