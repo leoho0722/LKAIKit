@@ -11,9 +11,9 @@
 ///   服務不接受時以 `LKAIError.invalidRequest` 回報，訊息是服務的原文，通常會列出可用的值
 /// - Note: 各家實際送出的值由各家請求內容型別的對應決定，2026-12-05 時都等於 raw value
 /// - Note: 要在換供應商時保留等級，選 `low`、`medium`、`high`：2026-12-05 查證時，Anthropic、
-///   OpenAI、Gemini 與 Codex 都列為可用、也沒有實測被拒絕的只有這三個，其中四家都實測接受的只有 `low`
+///   OpenAI 與 Gemini 都列為可用、也沒有實測被拒絕的只有這三個，其中三家都實測接受的只有 `low`
 /// - Note: 其他等級都有供應商或模型不接受：`none` 被 Anthropic 與 Gemini 拒絕，`minimal` 被
-///   Anthropic 與 `gpt-6-luna`（OpenAI 與 Codex）拒絕，`xhigh` 被 `gemini-3.5-flash-lite` 拒絕，
+///   Anthropic 與 `gpt-6-luna`（OpenAI）拒絕，`xhigh` 被 `gemini-3.5-flash-lite` 拒絕，
 ///   Gemini 的錯誤訊息列出的值不含 `max`
 /// - Note: 各家、各模型的可用值見 `docs/adding-a-provider.md` 第 4 章的「effort」一列
 /// - Note: 之後可能新增 case，App 對它做 `switch` 時必須寫 `@unknown default`

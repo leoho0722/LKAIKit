@@ -45,8 +45,7 @@ struct LKAIChatInput: Sendable {
     ///   - timeout: `--timeout` 的值，單位為秒
     ///   - environment: 目前行程的環境變數，只讀取所選供應商讀取金鑰的那一個
     /// - Throws: 依下列順序檢查，只丟出第一個不符的規則：供應商、模型、提示詞選項、
-    ///   檔案副檔名、讀檔、空白的提示詞、輸出上限、逾時、金鑰、金鑰的檢查（目前是 Codex access token
-    ///   已經到期或 5 分鐘內到期）
+    ///   檔案副檔名、讀檔、空白的提示詞、輸出上限、逾時、金鑰
     /// - Note: 模型只檢查是否為 nil 或空字串，不修剪空白，和 `LKAIChatRequest.validate()` 相同
     /// - Note: `--prompt` 與 `--prompt-file` 只能給一個；檔案的副檔名不分大小寫，只接受 `txt` 與 `md`，
     ///   內容以 UTF-8 讀取
@@ -54,11 +53,7 @@ struct LKAIChatInput: Sendable {
     /// - Note: `effort` 不是輸入規則：值在解析時就檢查過，這裡不再檢查，原樣放進請求；
     ///   支援哪些等級依供應商與模型而定，交給服務判斷
     /// - Note: 金鑰先用 `--apiKey`，沒給或是空字串時，改讀所選供應商的環境變數；兩者都沒有值就丟出
-    ///   `LKAIChatProvider.missingCredentialError`（`codex` 是 `missingCodexAccessToken`，其他供應商是
-    ///   `missingAPIKey`）
-    /// - Note: 金鑰的檢查由 `LKAIChatProvider.validateCredential(_:now:)` 依供應商進行，目前時間
-    ///   用 `Date()`；目前只有 `codex` 檢查到期時間（不晚於目前時間加 5 分鐘就拒絕），
-    ///   其他供應商不檢查
+    ///   `missingAPIKey`
     init(
         provider: LKAIChatProvider?,
         model: String?,
@@ -88,7 +83,6 @@ struct LKAIChatInput: Sendable {
             provider: provider,
             environment: environment
         )
-        try provider.validateCredential(resolvedAPIKey, now: Date())
 
         self.provider = provider
         self.apiKey = resolvedAPIKey
@@ -186,8 +180,7 @@ private extension LKAIChatInput {
     ///   - provider: 所選的供應商，決定讀哪個環境變數
     ///   - environment: 目前行程的環境變數
     /// - Returns: 包成 `LKAIAPIKey` 的金鑰
-    /// - Throws: `--apiKey` 與環境變數都沒有值（nil 或空字串）時，丟出所選供應商的
-    ///   `missingCredentialError`
+    /// - Throws: `--apiKey` 與環境變數都沒有值（nil 或空字串）時丟出 `missingAPIKey`
     /// - Note: 這是 `static`，原因同 `makePromptText(prompt:promptFile:)`
     static func makeAPIKey(
         apiKey: String?,
@@ -201,6 +194,6 @@ private extension LKAIChatInput {
         if let value = environment[environmentName], !value.isEmpty {
             return LKAIAPIKey(value)
         }
-        throw provider.missingCredentialError
+        throw .missingAPIKey(environmentName: environmentName)
     }
 }
