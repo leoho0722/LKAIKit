@@ -113,7 +113,7 @@ fallback_model=""
 plan=""
 bump_level=""
 previous_version=""
-# 上一版是否已知：升版時設定了上一版，或照原樣發佈時找上一版成功，才是 true。
+# 上一版是否已知：升版時設定了上一版，或其他計畫找上一版成功，才是 true。
 # 找上一版失敗時是 false：上一版是未知，不是「沒有上一版」，所以報告不印「上一版：」那一行
 previous_version_known="false"
 next_version=""

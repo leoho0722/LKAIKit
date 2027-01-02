@@ -23,7 +23,8 @@
 #   9. 以 0 結束。
 # AI 的回答、修改版號與重新建置的檢查，都在寫入 remote 之前。
 # 失敗時 repo 的狀態（見 design 的「失敗時的狀態」）：
-# - 推送之前失敗：沒有改變，只有已經補建的 Release 保留。
+# - 推送成功之前失敗：remote 的 branch 與 tag 沒有改變，已經補建的 Release 保留。
+#   建立 commit 之後才失敗時，本機可能留下 commit 或 tag。
 # - 推送之後建立 Release 失敗：remote 已有 commit 與 tag，下一次執行會補建 Release。
 #
 # 報告、fallback、AI 文字的保護、錯誤處理的慣例與環境變數，都和 Kotlin 版的 kotlin-release.sh 相同。
