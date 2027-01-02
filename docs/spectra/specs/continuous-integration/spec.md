@@ -43,15 +43,14 @@ code:
 ---
 ### Requirement: Unit tests without real API keys
 
-The CI job SHALL run `swift test` at the package root. It SHALL NOT define any environment variable whose name starts with `LKAI_` and ends with `_API_KEY`, SHALL NOT define `LKAI_CODEX_ACCESS_TOKEN`, and SHALL NOT reference any repository secret, so the tests that need a real API key or a real Codex access token are reported as skipped through their existing `.enabled(if:)` conditions. The job SHALL fail when `swift test` exits with a non-zero status.
+The CI job SHALL run `swift test` at the package root. It SHALL NOT define any environment variable whose name starts with `LKAI_` and ends with `_API_KEY`, and SHALL NOT reference any repository secret, so the tests that need a real API key are reported as skipped through their existing `.enabled(if:)` conditions. The job SHALL fail when `swift test` exits with a non-zero status.
 
 #### Scenario: Run the unit tests on a pull request
 
-- **GIVEN** a pull request whose code passes every test that does not need a real API key or a real Codex access token
+- **GIVEN** a pull request whose code passes every test that does not need a real API key
 - **WHEN** the CI job runs `swift test`
 - **THEN** `swift test` exits with status 0
-- **AND** every test whose `.enabled(if:)` condition reads an `LKAI_*_API_KEY` environment variable or `LKAI_CODEX_ACCESS_TOKEN` is reported as skipped
-- **AND** the tests in `LKOpenAICodexClientLiveTests` are reported as skipped
+- **AND** every test whose `.enabled(if:)` condition reads an `LKAI_*_API_KEY` environment variable is reported as skipped
 
 #### Scenario: A unit test fails
 
@@ -62,33 +61,29 @@ The CI job SHALL run `swift test` at the package root. It SHALL NOT define any e
 
 
 <!-- @trace
-source: add-codex-provider
-updated: 2026-12-05
+source: remove-codex-provider
+updated: 2027-01-02
 code:
+  - .github/scripts/release/release-lib.sh
   - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
+  - .github/workflows/release.yml
   - AGENTS.md
   - README.md
-  - Sources/LKAICore/Chat/LKAIError.swift
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
   - Sources/LKAICore/Networking/LKAIAPIKey.swift
-  - Sources/LKAIGemini/LKGeminiClient.swift
-  - Sources/LKAIGemini/LKGeminiErrorBody.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
-  - Sources/LKAIOpenAI/LKOpenAIClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexAccessToken.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexErrorBody.swift
   - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
   - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Sources/LKAITestSupport/LKAIMockHTTPClient.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
-  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
-  - Tests/LKAIGeminiTests/LKGeminiClientTestSupport.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
@@ -97,18 +92,16 @@ code:
   - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICommandTests.swift
   - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientTestSupport.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexAccessTokenTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientStreamTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTestSupport.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
-  - Tests/LKAITestSupportTests/LKAIMockHTTPClientTests.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/README.md
 tests:
+  - .github/scripts/release/tests/helpers.sh
   - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
+  - .github/scripts/release/tests/test-release.sh
   - .github/scripts/release/tests/test-run-tests.sh
 -->
 

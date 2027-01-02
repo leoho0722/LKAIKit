@@ -87,9 +87,6 @@ code:
   - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
   - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
   - Tests/LKAIOpenAITests/LKOpenAIClientTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
   - docs/adding-a-provider.md
 -->
 
@@ -1026,45 +1023,49 @@ Every client SHALL replace each occurrence of its credential, the API key or acc
 | ------ | --------------------- | -------------- |
 | Anthropic | HTTP 400 with the body `{"type":"error","error":{"type":"invalid_request_error","message":"Header test-secret-123 is malformed."}}` | invalid request, message `Header [REDACTED] is malformed.` |
 | OpenAI | an `error` event with the data `{"type":"error","error":{"type":"new_type","code":"new_code","message":"Key test-secret-123 was rejected."}}` | invalid response whose description contains `Key [REDACTED] was rejected.` and does not contain `test-secret-123` |
-| Codex | HTTP 400 with the body `{"detail":"Token test-secret-123 is malformed."}` | invalid request, message `Token [REDACTED] is malformed.` |
 | Gemini | HTTP 400 with the body `{"error":{"code":400,"message":"Key test-secret-123 is malformed.","status":"INVALID_ARGUMENT"}}` | invalid request, message `Key [REDACTED] is malformed.` |
 
 <!-- @trace
-source: fix-provider-error-details
-updated: 2026-12-23
+source: remove-codex-provider
+updated: 2027-01-02
 code:
+  - .github/scripts/release/release-lib.sh
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
+  - .github/workflows/release.yml
   - AGENTS.md
-  - Sources/LKAIAnthropic/LKAnthropicClient.swift
-  - Sources/LKAICore/Chat/LKAIError.swift
-  - Sources/LKAICore/Chat/LKAIServerSentEventChatStreaming.swift
+  - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
   - Sources/LKAICore/Networking/LKAIAPIKey.swift
-  - Sources/LKAIGemini/LKGeminiClient.swift
-  - Sources/LKAIGemini/LKGeminiGoogleErrorBody.swift
-  - Sources/LKAIKitCLI/LKAIChatRunner.swift
-  - Sources/LKAIOpenAI/LKOpenAIClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
   - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientErrorTests.swift
-  - Tests/LKAICoreTests/Chat/LKAIServerSentEventChatStreamingTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIAPIKeyTests.swift
-  - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
+  - docs/releasing.md
   - kotlin/README.md
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIJsonObjectReader.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIServerSentEventChatStreaming.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/anthropic/LKAnthropicMessagesApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiGoogleErrorBody.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiInteractionsApi.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIErrorBody.kt
-  - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIResponsesApi.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAIFakeChatClient.kt
 tests:
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/LKAICredentialRedactionTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/gemini/LKGeminiClientErrorTest.kt
-  - kotlin/lkaikit/src/commonTest/kotlin/io/github/leoho0722/lkaikit/openai/LKOpenAIClientErrorTest.kt
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
+  - .github/scripts/release/tests/test-release.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->

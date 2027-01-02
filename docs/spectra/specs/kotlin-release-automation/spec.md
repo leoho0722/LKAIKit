@@ -252,47 +252,55 @@ For a `version-bump`, `kotlin-release.sh prepare` SHALL send two AI requests, on
 
 #### Scenario: The provider fails and the fallback answers a Kotlin request
 
-- **GIVEN** the fallback `codex` / `gpt-6.2-astra`, and `lkai` exits with status 1 for every request sent with the provider `anthropic`
+- **GIVEN** the fallback `openai` / `gpt-6-luna`, and `lkai` exits with status 1 for every request sent with the provider `anthropic`
 - **WHEN** `kotlin-release.sh prepare` runs a `version-bump`
 - **THEN** both requests are sent again with the fallback, and the run succeeds
 - **AND** the report names both requests as run with the fallback
 
 
 <!-- @trace
-source: automate-kotlin-release
-updated: 2026-12-23
+source: remove-codex-provider
+updated: 2027-01-02
 code:
-  - .github/scripts/release/changelog.sh
-  - .github/scripts/release/kotlin-release.sh
-  - .github/scripts/release/make-prompt.sh
-  - .github/scripts/release/package-version.sh
-  - .github/scripts/release/prompts/kotlin-bump-level.md
-  - .github/scripts/release/prompts/kotlin-release-notes.md
   - .github/scripts/release/release-lib.sh
-  - .github/scripts/release/release.sh
   - .github/workflows/ci.yml
   - .github/workflows/kotlin-release.yml
+  - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
-  - kotlin/CHANGELOG.md
   - kotlin/README.md
-  - kotlin/lkaikit/build.gradle.kts
 tests:
-  - .github/scripts/release/tests/fakes/curl
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/gh
-  - .github/scripts/release/tests/fakes/gradlew
   - .github/scripts/release/tests/helpers.sh
   - .github/scripts/release/tests/run-tests.sh
-  - .github/scripts/release/tests/test-changelog.sh
   - .github/scripts/release/tests/test-kotlin-release.sh
-  - .github/scripts/release/tests/test-make-prompt.sh
-  - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
   - .github/scripts/release/tests/test-run-tests.sh
-  - .github/scripts/release/tests/test-script-style.sh
 -->
 
 ---

@@ -99,9 +99,6 @@ code:
   - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
   - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
   - Tests/LKAIOpenAITests/LKOpenAIClientTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientLiveTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientTests.swift
   - docs/adding-a-provider.md
 -->
 
@@ -498,7 +495,6 @@ code:
   - Sources/LKAIGemini/LKGeminiGoogleErrorBody.swift
   - Sources/LKAIKitCLI/LKAIChatRunner.swift
   - Sources/LKAIOpenAI/LKOpenAIClient.swift
-  - Sources/LKAIOpenAI/LKOpenAICodexClient.swift
   - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
   - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
@@ -507,7 +503,6 @@ code:
   - Tests/LKAICoreTests/Networking/LKAIAPIKeyTests.swift
   - Tests/LKAIGeminiTests/LKGeminiClientErrorTests.swift
   - Tests/LKAIOpenAITests/LKOpenAIClientErrorTests.swift
-  - Tests/LKAIOpenAITests/LKOpenAICodexClientErrorTests.swift
   - docs/adding-a-provider.md
   - kotlin/README.md
   - kotlin/lkaikit/src/commonMain/kotlin/io/github/leoho0722/lkaikit/LKAIApiKey.kt
