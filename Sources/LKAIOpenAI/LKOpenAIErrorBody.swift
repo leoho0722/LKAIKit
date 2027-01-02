@@ -15,8 +15,6 @@ import LKAICore
 /// - Note: 放在最外層時，`type` 是事件種類，固定為 `error`，不是錯誤類型；它不等於分類用到的任何錯誤類型，不影響分類
 /// - Note: `response.failed` 的 `response.error` 也解成 `Detail`；文件只寫 `code` 與 `message`，實際也會帶 `type`
 /// - Note: `message`、`type`、`code` 都是 Optional，缺少或為 null 都能解碼，所以缺 `message` 的額度錯誤仍能判斷成額度用完
-/// - Note: `LKOpenAIClient` 與 `LKOpenAICodexClient` 共用，修改前見 `docs/adding-a-provider.md` 第 3 章
-///   「沿用那一家的實作」那一條的反向義務
 struct LKOpenAIErrorBody: Decodable {
 
     // MARK: - Properties
@@ -126,17 +124,6 @@ extension LKOpenAIErrorBody {
             default:
                 return .unrecognizedStreamError(code: code, message: message)
             }
-        }
-
-        /// 把代碼放在 `message` 前面，寫成一段給開發者看的文字，讓錯誤保留服務的代碼
-        ///
-        /// - Parameter label: 放在最前面的代碼，由呼叫端決定取自 `type` 還是 `code`
-        /// - Returns: `<代碼>: <message>`；`message` 沒有、為 null 或只含空白時只有代碼
-        func message(labeledWith label: String) -> String {
-            guard let message, message.contains(where: { !$0.isWhitespace }) else {
-                return label
-            }
-            return "\(label): \(message)"
         }
 
         /// 依 HTTP 狀態碼與錯誤內容對應成錯誤，依序套用第一條符合的規則；都不符合時為 nil，由呼叫端改用預設的狀態碼分類

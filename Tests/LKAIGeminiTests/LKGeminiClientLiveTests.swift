@@ -14,7 +14,7 @@ import Testing
 /// `LKGeminiClient` 對真實 Gemini API 的測試，確認串流與非串流都能得到完成的回答與實際回應的模型
 ///
 /// - Note: 只在設定環境變數 `LKAI_GEMINI_API_KEY` 時執行，沒有設定時顯示為略過
-/// - Note: 會連線到真實的 API 並產生少量費用，由 owner 以自己的金鑰手動執行
+/// - Note: 會連線到真實的 API 並產生少量費用，由 agent 依 `AGENTS.md` 的規則執行
 /// - Note: 金鑰只從環境變數讀取，不寫進程式碼，也不放進任何輸出或斷言訊息
 /// - Note: 以預設設定建立 client，不讓 Gemini 保存這次的回應
 /// - Note: 只確認回應的模型不是 nil 也不是空字串，不比對模型名稱，因為請求的模型可能被換成別的模型

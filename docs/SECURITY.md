@@ -13,7 +13,7 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 
 ## 要保護什麼
 
-- **AI 供應商的憑證**：App 與 `lkai` 傳入的 API 金鑰與 access token，以及發版用的那幾份。外洩會讓別人花擁有者的錢或方案額度。
+- **AI 供應商的憑證**：App 與 `lkai` 傳入的 API 金鑰與 access token，以及發版用的那幾份。外洩會讓別人花擁有者的錢。
 - **對話內容**：可能含有使用者的資料，只送到 App 選的供應商。
 - **發佈的內容**：Swift 版的 tag 與 Kotlin 版的 Maven Central 套件只來自 `main`。Maven Central 上的版本不能覆蓋也不能刪除。
 - **發佈的憑證**：Maven Central 的 token、簽章金鑰，以及能寫入 repo 的 `GITHUB_TOKEN`。
@@ -23,10 +23,10 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 | 項目 | 套件負責 | App（或執行 `lkai` 的人）負責 |
 | --- | --- | --- |
 | 憑證的保存 | 只放在記憶體，不寫進任何檔案 | 從哪裡取得、存在哪裡、何時更換。把金鑰放進 App 套件（例如 `Info.plist`）會被取出 |
-| 憑證的傳遞 | 只放在請求標頭，不放進網址；不檢查 access token 何時到期，也不換新（`lkai` 另外檢查 Codex 的到期時間） | 選對建立 client 的方式，access token 到期前換新並重新建立 client |
+| 憑證的傳遞 | 只放在請求標頭，不放進網址；不檢查 access token 何時到期，也不換新 | 選對建立 client 的方式，access token 到期前換新並重新建立 client |
 | 描述與錯誤 | client 的描述不含憑證；錯誤中供應商寫的文字若含完整的憑證，換成 `[REDACTED]` | 打碼或編碼過的片段認不出來，錯誤的細節也可能引用對話內容，寫進 log 或顯示前先評估 |
 | 連線 | 端點固定是各家的官方網址，不提供自訂端點 | 傳入的 `URLSession` 或 Ktor engine 的逾時、log、重送與轉址設定。Ktor engine 的 log 可能印出憑證與對話 |
-| 供應商端的保存 | OpenAI 與 Gemini 預設要求不保存回應，Codex 一律不保存；Anthropic 的 API 沒有這個參數 | 要不要開啟 `shouldStoreResponses`、哪些資料可以送出 |
+| 供應商端的保存 | OpenAI 與 Gemini 預設要求不保存回應；Anthropic 的 API 沒有這個參數 | 要不要開啟 `shouldStoreResponses`、哪些資料可以送出 |
 | 模型的回答 | 原樣交出，不過濾也不遮蔽 | 當成不可信任的輸入，用在畫面、指令、網址或查詢之前自己檢查 |
 
 依據：憑證與錯誤見 [chat-client spec](spectra/specs/chat-client/spec.md) 的「Credential redaction in errors」、各家 provider spec 的 secrecy 要求，以及 [adding-a-provider.md](adding-a-provider.md) 第 3 章；供應商端的保存見同一份的第 4 章；使用端的注意事項見 [README.md](../README.md) 的「使用方式」，與 [kotlin/README.md](../kotlin/README.md) 的「engine 的設定」和「使用方式」。
@@ -51,7 +51,6 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 ## `lkai` 與 Setup lkai action
 
 - **憑證的來源**：`lkai` 只讀 `--apiKey` 或所選供應商的環境變數。CI 用環境變數，不要把憑證寫在命令列引數。
-- **Codex**：`lkai` 只用 access token，不讀 `auth.json`，也不碰 refresh token。secret 只放 access token，不放整份 `auth.json`。
 - **輸出**：stderr 的錯誤細節會遮蔽使用中的憑證；stdout 是模型的回答，原樣輸出。
 - **action 的來源**：`lkai` 從 `uses:` 指定的那個 ref 的原始碼建置，不下載現成的執行檔，也不使用呼叫端 repo 的程式碼。tag 與分支可以被改指向其他 commit，呼叫端要固定內容時用完整的 commit SHA。
 - **action 不接收憑證**：它沒有輸入。憑證只在之後執行 `lkai` 的 step 以 `env` 傳入。
@@ -72,8 +71,6 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 以下是 repo 擁有者明確接受的。前提沒有改變時，不必為它們增加防護，審查時也不用再提；變更會讓影響變大，或前提不再成立時，才重新討論。
 
 - **Swift 版不限制異常大型回應佔用的記憶體**（2026-11-22）：前提是端點固定為官方 API。依據是封存的 [add-chat-abstraction-anthropic](spectra/changes/archive/2026-11-22-add-chat-abstraction-anthropic/design.md) 的 Risks。
-- **以 Codex CLI 的 token 呼叫沒有公開文件的端點**（2026-12-05）：OpenAI 可能修改或封鎖。只有 `lkai` 能用，App 看不到。依據是封存的 [add-codex-provider](spectra/changes/archive/2026-12-05-add-codex-provider/design.md) 的 Risks。
-- **在公開 repo 的發版使用 Codex token**（2026-12-08）：不符合 Codex 的 CI 文件，而且這個 token 的範圍比 API 金鑰大。前提是只傳給需要它的 step，release workflow 不由 PR 觸發。依據是 [releasing.md](releasing.md) 3.5 的「公開 repo 的風險」。
 - **Kotlin 版發佈前沒有人工核准**（2026-12-22）：錯誤的內容可能直接進到 Maven Central，只能再發一版修正。依據是封存的 [automate-kotlin-release](spectra/changes/archive/2026-12-23-automate-kotlin-release/design.md) 的 Risks。
 
 ## 已知但還沒處理的風險
@@ -81,7 +78,7 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 只收錄其他公開文件已經寫明的項目。它們不是接受，只是延後；相關的變更不可以讓範圍變大，觸發條件成立時要處理。
 
 - **Swift 版會跟隨轉址**，和 Kotlin 版不同：見 [adding-a-provider.md](adding-a-provider.md) 第 7 章「Swift 版要不要也不跟隨轉址」。
-- **發版的 AI 憑證在最後一個 AI 請求之後仍在環境中**：見 [releasing.md](releasing.md) 5.2 的「延後處理的事項」。子行程看得到 Codex token 已包含在上面 2026-12-08 接受的風險中；延後的是要不要清除，以及 API 金鑰的部分。
+- **發版的 AI 憑證在最後一個 AI 請求之後仍在環境中**：見 [releasing.md](releasing.md) 5.2 的「延後處理的事項」。
 
 ## 什麼時候更新
 

@@ -1,6 +1,6 @@
 # LKAIKit（Kotlin）
 
-LKAIKit 的 Kotlin Multiplatform 版：和 Swift 版相同的一組和供應商無關的對話介面，加上 Anthropic、OpenAI 與 Google Gemini 的串流 client。程式全部寫在 common，Android、JVM 與 iOS 的行為相同。OpenAI 與 Gemini 從 `0.1.1` 開始提供，`0.1.0` 只有 Anthropic。Codex 與 `lkai` 只在 Swift 版。
+LKAIKit 的 Kotlin Multiplatform 版：和 Swift 版相同的一組和供應商無關的對話介面，加上 Anthropic、OpenAI 與 Google Gemini 的串流 client。程式全部寫在 common，Android、JVM 與 iOS 的行為相同。OpenAI 與 Gemini 從 `0.1.1` 開始提供，`0.1.0` 只有 Anthropic。`lkai` 只在 Swift 版。
 
 Kotlin 版有自己的版號與發佈方式：版號寫在 `kotlin/gradle.properties` 的 `VERSION_NAME`，合併到 `main` 之後自動發佈到 Maven Central（見「發佈」），和 Swift 版的 `LKAIKitInfo.version` 無關。Kotlin 版的任何變更都不會觸發 Swift 版的發版。
 
@@ -281,7 +281,7 @@ xcrun simctl shutdown <模擬器的 UDID>
   | --- | --- | --- | --- | --- |
   | 共同流程與共用型別 | `Sources/LKAICore` | `chat-client` | `io.github.leoho0722.lkaikit` | `kotlin-chat-client` |
   | Anthropic | `Sources/LKAIAnthropic` | `anthropic-provider` | `io.github.leoho0722.lkaikit.anthropic` | `kotlin-anthropic-provider` |
-  | OpenAI | `Sources/LKAIOpenAI`（Codex 專用的 `LKOpenAICodex*` 除外） | `openai-provider` | `io.github.leoho0722.lkaikit.openai` | `kotlin-openai-provider` |
+  | OpenAI | `Sources/LKAIOpenAI` | `openai-provider` | `io.github.leoho0722.lkaikit.openai` | `kotlin-openai-provider` |
   | Gemini | `Sources/LKAIGemini` | `gemini-provider` | `io.github.leoho0722.lkaikit.gemini` | `kotlin-gemini-provider` |
 
   - 移植基準：四個範圍都移植自 Swift 版 `0.3.1`（tag `0.3.1`，commit `0ac2374`），再加上兩版同時做的修改：`fix-provider-error-details`（OpenAI 的錯誤、Gemini 的錯誤說明、遮蔽錯誤文字中的金鑰）與 `add-anthropic-access-token`（以 access token 建立 `LKAnthropicClient`）。移植 Swift 版變更的 PR，依「發佈」的「合併之前」對帳後更新這一行，寫明對應到 Swift 版的哪一版。

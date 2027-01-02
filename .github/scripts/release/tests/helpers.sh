@@ -355,7 +355,7 @@ assert_wrapped_in_stop_commands() {
   fi
 }
 
-# assert_has_no_credential <檔案> <憑證的值>：檔案存在而且不含這個值（API 金鑰或 Codex 的 access token）。
+# assert_has_no_credential <檔案> <憑證的值>：檔案存在而且不含這個值（例如 API 金鑰）。
 # 檔案不存在也失敗（不能因為讀不到而算通過）；失敗訊息只寫檔案名稱，不印出憑證的值
 assert_has_no_credential() {
   if [ ! -f "$1" ]; then
@@ -441,7 +441,7 @@ args_without_provider_and_model() {
 }
 
 # assert_retried_with_the_fallback <種類>：<種類>（bump-level 或 release-notes）的請求剛好送了兩次（沒有第三次）：
-# 第一次是 anthropic / claude-opus-5-5，第二次是 codex / gpt-6.2-astra；除了這兩個值，兩次的引數相同
+# 第一次是 anthropic / claude-opus-5-5，第二次是 openai / gpt-6-luna；除了這兩個值，兩次的引數相同
 # （--prompt-file 是同一個檔、--timeout 180，Release Notes 另有 --max-output-tokens 8192），兩次收到的 prompt 也相同
 assert_retried_with_the_fallback() {
   local first_args="$FAKE_LOG_DIR/lkai-$1-1.args" second_args="$FAKE_LOG_DIR/lkai-$1-2.args"
@@ -451,8 +451,8 @@ assert_retried_with_the_fallback() {
   fi
   assert_equals "anthropic" "$(args_after_flag "$first_args" "--provider" 1)" "第一次的 --provider"
   assert_equals "claude-opus-5-5" "$(args_after_flag "$first_args" "--model" 1)" "第一次的 --model"
-  assert_equals "codex" "$(args_after_flag "$second_args" "--provider" 1)" "第二次的 --provider"
-  assert_equals "gpt-6.2-astra" "$(args_after_flag "$second_args" "--model" 1)" "第二次的 --model"
+  assert_equals "openai" "$(args_after_flag "$second_args" "--provider" 1)" "第二次的 --provider"
+  assert_equals "gpt-6-luna" "$(args_after_flag "$second_args" "--model" 1)" "第二次的 --model"
   assert_equals "$(args_without_provider_and_model "$first_args")" "$(args_without_provider_and_model "$second_args")" \
     "除了 --provider 與 --model 的值，兩次的引數要相同"
   assert_files_equal "$FAKE_LOG_DIR/lkai-$1-1.prompt" "$FAKE_LOG_DIR/lkai-$1-2.prompt" "兩次收到的 prompt 要相同"

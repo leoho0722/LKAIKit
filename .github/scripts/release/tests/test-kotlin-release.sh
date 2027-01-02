@@ -512,7 +512,7 @@ test_kotlin_notes_that_are_blank_are_rejected() {
 # spectra-scenario: kotlin-release-automation / The provider fails and the fallback answers a Kotlin request
 test_kotlin_requests_use_the_fallback_when_the_provider_fails() {
   fixture_kotlin_version_bump
-  set_fallback_variables codex gpt-6.2-astra
+  set_fallback_variables openai gpt-6-luna
   export FAKE_LKAI_FAIL_PROVIDER=anthropic
 
   run_prepare
@@ -1309,12 +1309,12 @@ test_kotlin_workflow_gives_each_job_only_its_own_credentials() {
   read_workflow_job prepare "$TEST_TMP/prepare.txt"
   read_workflow_job publish "$TEST_TMP/publish.txt"
 
-  assert_equals $'LKAI_ANTHROPIC_API_KEY\nLKAI_CODEX_ACCESS_TOKEN\nLKAI_GEMINI_API_KEY\nLKAI_OPENAI_API_KEY' \
+  assert_equals $'LKAI_ANTHROPIC_API_KEY\nLKAI_GEMINI_API_KEY\nLKAI_OPENAI_API_KEY' \
     "$(job_secrets "$TEST_TMP/prepare.txt")" "prepare 只有 AI 的憑證"
   assert_equals $'MAVEN_CENTRAL_PASSWORD\nMAVEN_CENTRAL_USERNAME\nSIGNING_IN_MEMORY_KEY\nSIGNING_IN_MEMORY_KEY_PASSWORD' \
     "$(job_secrets "$TEST_TMP/publish.txt")" "publish 只有發佈的憑證"
   # 兩個 job 以外沒有 secrets（workflow 層級的 env 會傳給每個 job），也沒有把全部 secrets 一次交出去的寫法
-  assert_equals "8" "$(grep -v '^ *#' "$KOTLIN_WORKFLOW" | grep -c 'secrets')" "整個檔案用到 secrets 的行數"
+  assert_equals "7" "$(grep -v '^ *#' "$KOTLIN_WORKFLOW" | grep -c 'secrets')" "整個檔案用到 secrets 的行數"
 }
 
 # 發佈的憑證是 environment 的 secrets，只有 main 能用：environment 名稱打錯時，GitHub 會自動建立一個空的

@@ -99,7 +99,7 @@ tests:
 ---
 ### Requirement: Release provider and model selection
 
-`release.sh` SHALL read four environment variables: `LKAI_RELEASE_PROVIDER` and `LKAI_RELEASE_MODEL`, the choice for this run, and `LKAI_RELEASE_DEFAULT_PROVIDER` and `LKAI_RELEASE_DEFAULT_MODEL`, the default of the repository. The provider SHALL be the first non-empty value of `LKAI_RELEASE_PROVIDER` and `LKAI_RELEASE_DEFAULT_PROVIDER`, or `anthropic` when both are empty or unset. When `LKAI_RELEASE_PROVIDER` is not empty, the model SHALL be `LKAI_RELEASE_MODEL`; otherwise it SHALL be the first non-empty value of `LKAI_RELEASE_MODEL` and `LKAI_RELEASE_DEFAULT_MODEL`, or `claude-opus-5-5` when both are empty or unset and `LKAI_RELEASE_DEFAULT_PROVIDER` is also empty or unset. When no model results, the run SHALL fail before any AI request, with a message that names `LKAI_RELEASE_MODEL` and `LKAI_RELEASE_DEFAULT_MODEL`. `release.sh` SHALL NOT check the provider value or the presence of an API key itself; it SHALL pass the provider and the model to `lkai` unchanged, and a rejection by `lkai` is handled as described in "Release fallback provider" and "Failed AI request". The fallback provider and model are resolved in the same step, as described in "Release fallback provider". The workflow SHALL set `LKAI_RELEASE_PROVIDER` and `LKAI_RELEASE_MODEL` to the `provider` and `model` inputs of `workflow_dispatch`, which are empty on a push, SHALL set `LKAI_RELEASE_DEFAULT_PROVIDER`, `LKAI_RELEASE_DEFAULT_MODEL`, `LKAI_RELEASE_FALLBACK_PROVIDER` and `LKAI_RELEASE_FALLBACK_MODEL` to the repository variables of the same names, and SHALL pass the repository secrets `LKAI_ANTHROPIC_API_KEY`, `LKAI_OPENAI_API_KEY`, `LKAI_GEMINI_API_KEY` and `LKAI_CODEX_ACCESS_TOKEN` to `release.sh` as environment variables of the same names.
+`release.sh` SHALL read four environment variables: `LKAI_RELEASE_PROVIDER` and `LKAI_RELEASE_MODEL`, the choice for this run, and `LKAI_RELEASE_DEFAULT_PROVIDER` and `LKAI_RELEASE_DEFAULT_MODEL`, the default of the repository. The provider SHALL be the first non-empty value of `LKAI_RELEASE_PROVIDER` and `LKAI_RELEASE_DEFAULT_PROVIDER`, or `anthropic` when both are empty or unset. When `LKAI_RELEASE_PROVIDER` is not empty, the model SHALL be `LKAI_RELEASE_MODEL`; otherwise it SHALL be the first non-empty value of `LKAI_RELEASE_MODEL` and `LKAI_RELEASE_DEFAULT_MODEL`, or `claude-opus-5-5` when both are empty or unset and `LKAI_RELEASE_DEFAULT_PROVIDER` is also empty or unset. When no model results, the run SHALL fail before any AI request, with a message that names `LKAI_RELEASE_MODEL` and `LKAI_RELEASE_DEFAULT_MODEL`. `release.sh` SHALL NOT check the provider value or the presence of an API key itself; it SHALL pass the provider and the model to `lkai` unchanged, and a rejection by `lkai` is handled as described in "Release fallback provider" and "Failed AI request". The fallback provider and model are resolved in the same step, as described in "Release fallback provider". The workflow SHALL set `LKAI_RELEASE_PROVIDER` and `LKAI_RELEASE_MODEL` to the `provider` and `model` inputs of `workflow_dispatch`, which are empty on a push, SHALL set `LKAI_RELEASE_DEFAULT_PROVIDER`, `LKAI_RELEASE_DEFAULT_MODEL`, `LKAI_RELEASE_FALLBACK_PROVIDER` and `LKAI_RELEASE_FALLBACK_MODEL` to the repository variables of the same names, and SHALL pass the repository secrets `LKAI_ANTHROPIC_API_KEY`, `LKAI_OPENAI_API_KEY` and `LKAI_GEMINI_API_KEY` to `release.sh` as environment variables of the same names.
 
 #### Scenario: Resolve the provider and the model
 
@@ -127,12 +127,12 @@ tests:
 - **THEN** `LKAI_RELEASE_PROVIDER` and `LKAI_RELEASE_MODEL` are empty
 - **AND** `LKAI_RELEASE_DEFAULT_PROVIDER` is `openai` and `LKAI_RELEASE_DEFAULT_MODEL` is `gpt-6-luna`
 
-#### Scenario: Map the fallback variables and the Codex token
+#### Scenario: Map the fallback variables and the API keys
 
-- **GIVEN** the repository variables `LKAI_RELEASE_FALLBACK_PROVIDER` set to `codex` and `LKAI_RELEASE_FALLBACK_MODEL` set to `gpt-6.2-astra`, and the repository secret `LKAI_CODEX_ACCESS_TOKEN`
+- **GIVEN** the repository variables `LKAI_RELEASE_FALLBACK_PROVIDER` set to `openai` and `LKAI_RELEASE_FALLBACK_MODEL` set to `gpt-6-luna`, and the repository secrets `LKAI_ANTHROPIC_API_KEY`, `LKAI_OPENAI_API_KEY` and `LKAI_GEMINI_API_KEY`, each with a different value
 - **WHEN** the release workflow sets the environment of `release.sh`
-- **THEN** `LKAI_RELEASE_FALLBACK_PROVIDER` is `codex` and `LKAI_RELEASE_FALLBACK_MODEL` is `gpt-6.2-astra`
-- **AND** `LKAI_CODEX_ACCESS_TOKEN` has the value of the secret of the same name
+- **THEN** `LKAI_RELEASE_FALLBACK_PROVIDER` is `openai` and `LKAI_RELEASE_FALLBACK_MODEL` is `gpt-6-luna`
+- **AND** each of the three API key variables has the value of the secret of the same name
 
 #### Scenario: lkai rejects the provider
 
@@ -144,19 +144,48 @@ tests:
 
 
 <!-- @trace
-source: add-release-fallback-provider
-updated: 2026-12-10
+source: remove-codex-provider
+updated: 2027-01-02
 code:
-  - .github/scripts/release/release.sh
+  - .github/scripts/release/release-lib.sh
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/README.md
 tests:
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
   - .github/scripts/release/tests/test-release.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---
@@ -512,28 +541,57 @@ The result of the bump level request or a release notes request SHALL be the exi
 #### Scenario: The fallback also fails
 
 - **GIVEN** a version bump from the tag `0.1.0`, which has a release
-- **AND** the fallback is `codex` / `gpt-6.2-astra` and the provider and model are `anthropic` / `claude-opus-5-5`
-- **AND** `lkai` exits with status 1 and writes `Error: credit balance is too low` for the bump level request sent with `anthropic`, and exits with status 64 and writes `Error: token expired` for the one sent with `codex`
+- **AND** the fallback is `openai` / `gpt-6-luna` and the provider and model are `anthropic` / `claude-opus-5-5`
+- **AND** `lkai` exits with status 1 and writes `Error: credit balance is too low` for the bump level request sent with `anthropic`, and exits with status 64 and writes `Error: no API key is available` for the one sent with `openai`
 - **WHEN** `release.sh` runs
-- **THEN** it exits with status 1 and its stderr contains `Error: credit balance is too low` and `Error: token expired`
-- **AND** the error message names `anthropic`, `claude-opus-5-5`, `codex` and `gpt-6.2-astra`
+- **THEN** it exits with status 1 and its stderr contains `Error: credit balance is too low` and `Error: no API key is available`
+- **AND** the error message names `anthropic`, `claude-opus-5-5`, `openai` and `gpt-6-luna`
 - **AND** `Sources/LKAICore/LKAIKitInfo.swift` is unchanged, no commit is pushed, and no tag or release is created
 
 
 <!-- @trace
-source: add-release-fallback-provider
-updated: 2026-12-10
+source: remove-codex-provider
+updated: 2027-01-02
 code:
-  - .github/scripts/release/release.sh
+  - .github/scripts/release/release-lib.sh
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/README.md
 tests:
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
   - .github/scripts/release/tests/test-release.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---
@@ -759,34 +817,63 @@ At every exit after the mode is chosen, `release.sh` SHALL print a report to std
 
 #### Scenario: Report the requests that used the fallback
 
-- **GIVEN** a run that releases `0.1.1` in GitHub Actions with the fallback `codex` / `gpt-6.2-astra`
+- **GIVEN** a run that releases `0.1.1` in GitHub Actions with the fallback `openai` / `gpt-6-luna`
 - **AND** the bump level request and the release notes request were both run with the fallback
 - **WHEN** the run ends
-- **THEN** the job summary names the fallback provider `codex` and the fallback model `gpt-6.2-astra`
+- **THEN** the job summary names the fallback provider `openai` and the fallback model `gpt-6-luna`
 - **AND** it names the step of the bump level request before the step of the release notes request as the requests run with the fallback
 
 #### Scenario: Report a run with the fallback enabled but not used
 
-- **GIVEN** a run that releases `0.1.1` with the fallback `codex` / `gpt-6.2-astra`, whose requests all succeed with the provider
+- **GIVEN** a run that releases `0.1.1` with the fallback `openai` / `gpt-6-luna`, whose requests all succeed with the provider
 - **WHEN** the run ends
 - **THEN** the report names the fallback provider and the fallback model
 - **AND** it names no request as run with the fallback
 
 
 <!-- @trace
-source: add-release-fallback-provider
-updated: 2026-12-10
+source: remove-codex-provider
+updated: 2027-01-02
 code:
-  - .github/scripts/release/release.sh
+  - .github/scripts/release/release-lib.sh
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/README.md
 tests:
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
   - .github/scripts/release/tests/test-release.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---
@@ -841,7 +928,7 @@ tests:
 ---
 ### Requirement: API keys stay in the environment
 
-`release.sh` SHALL pass the credential of a provider to `lkai`, an API key or, for the provider `codex`, the Codex access token, only through the environment variable that `lkai` reads for the provider of that attempt. It SHALL NOT pass a credential as a command-line argument, and SHALL NOT write a credential or the whole environment to stdout, stderr, the job summary, a prompt file or the release notes.
+`release.sh` SHALL pass the API key of a provider to `lkai` only through the environment variable that `lkai` reads for the provider of that attempt. It SHALL NOT pass an API key as a command-line argument, and SHALL NOT write an API key or the whole environment to stdout, stderr, the job summary, a prompt file or the release notes.
 
 #### Scenario: Inspect the lkai invocation
 
@@ -852,33 +939,62 @@ tests:
 
 #### Scenario: Inspect the lkai invocation with the fallback
 
-- **GIVEN** `LKAI_ANTHROPIC_API_KEY` is `sk-test-secret` and `LKAI_CODEX_ACCESS_TOKEN` is `codex-test-token`
-- **AND** the fallback is `codex` / `gpt-6.2-astra` and `lkai` exits with status 1 for every request sent with the provider `anthropic`
+- **GIVEN** `LKAI_ANTHROPIC_API_KEY` is `sk-test-secret` and `LKAI_OPENAI_API_KEY` is `sk-fallback-secret`
+- **AND** the fallback is `openai` / `gpt-6-luna` and `lkai` exits with status 1 for every request sent with the provider `anthropic`
 - **WHEN** `release.sh` runs a version bump with a test double of `lkai` that records its arguments
-- **THEN** none of the recorded arguments contains `sk-test-secret` or `codex-test-token`
+- **THEN** none of the recorded arguments contains `sk-test-secret` or `sk-fallback-secret`
 - **AND** stdout, stderr, the job summary and the prompt files contain neither value
 
 
 <!-- @trace
-source: add-release-fallback-provider
-updated: 2026-12-10
+source: remove-codex-provider
+updated: 2027-01-02
 code:
-  - .github/scripts/release/release.sh
+  - .github/scripts/release/release-lib.sh
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/README.md
 tests:
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
   - .github/scripts/release/tests/test-release.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->
 
 ---
 ### Requirement: Release script test isolation
 
-The tests in `.github/scripts/release/tests/`, run by `.github/scripts/release/tests/run-tests.sh`, SHALL replace `lkai`, `gh`, `swift`, `curl` and the Gradle wrapper of the Kotlin project with test doubles and SHALL use temporary git repositories whose git configuration does not depend on the global or system git configuration of the machine. Before each test, `run-tests.sh` SHALL unset `GITHUB_ACTIONS`, `GITHUB_STEP_SUMMARY`, `GITHUB_OUTPUT`, `GH_REPO`, `GH_TOKEN`, `LKAI_CODEX_ACCESS_TOKEN`, every variable whose name starts with `LKAI_RELEASE_`, every variable whose name starts with `ORG_GRADLE_PROJECT_`, and every variable whose name starts with `LKAI_` and ends with `_API_KEY`, so that a test sets each of them itself and the results are the same inside and outside GitHub Actions. The tests SHALL capture the output of the scripts under test, so that no line of it reaches the job log as a workflow command. They send no AI request, change no GitHub repository, do not contact Maven Central and do not build the package or the Kotlin library. `run-tests.sh` SHALL exit with status 0 when every test passes and with a non-zero status otherwise; the CI job that runs it is described in continuous-integration "Release script tests in CI".
+The tests in `.github/scripts/release/tests/`, run by `.github/scripts/release/tests/run-tests.sh`, SHALL replace `lkai`, `gh`, `swift`, `curl` and the Gradle wrapper of the Kotlin project with test doubles and SHALL use temporary git repositories whose git configuration does not depend on the global or system git configuration of the machine. Before each test, `run-tests.sh` SHALL unset `GITHUB_ACTIONS`, `GITHUB_STEP_SUMMARY`, `GITHUB_OUTPUT`, `GH_REPO`, `GH_TOKEN`, every variable whose name starts with `LKAI_RELEASE_`, every variable whose name starts with `ORG_GRADLE_PROJECT_`, and every variable whose name starts with `LKAI_` and ends with `_API_KEY`, so that a test sets each of them itself and the results are the same inside and outside GitHub Actions. The tests SHALL capture the output of the scripts under test, so that no line of it reaches the job log as a workflow command. They send no AI request, change no GitHub repository, do not contact Maven Central and do not build the package or the Kotlin library. `run-tests.sh` SHALL exit with status 0 when every test passes and with a non-zero status otherwise; the CI job that runs it is described in continuous-integration "Release script tests in CI".
 
 #### Scenario: Run the tests inside GitHub Actions
 
@@ -890,46 +1006,54 @@ The tests in `.github/scripts/release/tests/`, run by `.github/scripts/release/t
 
 #### Scenario: Clear the provider credentials before each test
 
-- **GIVEN** `LKAI_OPENAI_API_KEY`, `LKAI_CODEX_ACCESS_TOKEN` and `ORG_GRADLE_PROJECT_signingInMemoryKey` are all set to `stale-value` in the shell that runs `run-tests.sh`
+- **GIVEN** `LKAI_OPENAI_API_KEY` and `ORG_GRADLE_PROJECT_signingInMemoryKey` are both set to `stale-value` in the shell that runs `run-tests.sh`
 - **WHEN** a test function runs
-- **THEN** none of the three variables is set inside that test function
+- **THEN** neither variable is set inside that test function
 
 
 <!-- @trace
-source: automate-kotlin-release
-updated: 2026-12-23
+source: remove-codex-provider
+updated: 2027-01-02
 code:
-  - .github/scripts/release/changelog.sh
-  - .github/scripts/release/kotlin-release.sh
-  - .github/scripts/release/make-prompt.sh
-  - .github/scripts/release/package-version.sh
-  - .github/scripts/release/prompts/kotlin-bump-level.md
-  - .github/scripts/release/prompts/kotlin-release-notes.md
   - .github/scripts/release/release-lib.sh
-  - .github/scripts/release/release.sh
   - .github/workflows/ci.yml
   - .github/workflows/kotlin-release.yml
+  - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
-  - kotlin/CHANGELOG.md
   - kotlin/README.md
-  - kotlin/lkaikit/build.gradle.kts
 tests:
-  - .github/scripts/release/tests/fakes/curl
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/gh
-  - .github/scripts/release/tests/fakes/gradlew
   - .github/scripts/release/tests/helpers.sh
   - .github/scripts/release/tests/run-tests.sh
-  - .github/scripts/release/tests/test-changelog.sh
   - .github/scripts/release/tests/test-kotlin-release.sh
-  - .github/scripts/release/tests/test-make-prompt.sh
-  - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
   - .github/scripts/release/tests/test-run-tests.sh
-  - .github/scripts/release/tests/test-script-style.sh
 -->
 
 ---
@@ -1095,42 +1219,42 @@ When the fallback is enabled and `lkai` exits with a status other than 0 and 2 f
 | -------------------------------- | ----------------------------- | --------------------------- | -------- |
 | not set | not set | `anthropic` / `claude-opus-5-5` | none, no warning |
 | empty string | empty string | `anthropic` / `claude-opus-5-5` | none, no warning |
-| `codex` | `gpt-6.2-astra` | `anthropic` / `claude-opus-5-5` | `codex` / `gpt-6.2-astra` |
+| `openai` | `gpt-6-luna` | `anthropic` / `claude-opus-5-5` | `openai` / `gpt-6-luna` |
 | `anthropic` | `claude-sonnet-5-5` | `anthropic` / `claude-opus-5-5` | `anthropic` / `claude-sonnet-5-5` |
-| `codex` | `gpt-6.2-astra` | `codex` / `gpt-6.2-astra` | none, one warning line |
-| `codex` | not set | `anthropic` / `claude-opus-5-5` | rejected before any AI request, message names both variables |
-| empty string | `gpt-6.2-astra` | `anthropic` / `claude-opus-5-5` | rejected before any AI request, message names both variables |
+| `openai` | `gpt-6-luna` | `openai` / `gpt-6-luna` | none, one warning line |
+| `openai` | not set | `anthropic` / `claude-opus-5-5` | rejected before any AI request, message names both variables |
+| empty string | `gpt-6-luna` | `anthropic` / `claude-opus-5-5` | rejected before any AI request, message names both variables |
 
 #### Scenario: The provider has no credit and the fallback answers
 
 - **GIVEN** a version bump from the tag `0.1.0`, which has a release
-- **AND** the fallback is `codex` / `gpt-6.2-astra` and the provider and model are `anthropic` / `claude-opus-5-5`
-- **AND** `lkai` exits with status 1 and writes `Error: credit balance is too low` to stderr for every request sent with the provider `anthropic`, and answers `patch` and the release notes for the provider `codex`
+- **AND** the fallback is `openai` / `gpt-6-luna` and the provider and model are `anthropic` / `claude-opus-5-5`
+- **AND** `lkai` exits with status 1 and writes `Error: credit balance is too low` to stderr for every request sent with the provider `anthropic`, and answers `patch` and the release notes for the provider `openai`
 - **WHEN** `release.sh` runs as a release
-- **THEN** the bump level request and the release notes request are each run twice, first with `anthropic` / `claude-opus-5-5` and then with `codex` / `gpt-6.2-astra`, with the same prompt and the same other options
+- **THEN** the bump level request and the release notes request are each run twice, first with `anthropic` / `claude-opus-5-5` and then with `openai` / `gpt-6-luna`, with the same prompt and the same other options
 - **AND** stderr has two warning lines, each written after the stderr of the attempt that it names and before the second attempt
 - **AND** the tag `0.1.1` is pushed and its release contains the release notes that the fallback wrote
 
 #### Scenario: A missing key of the provider also uses the fallback
 
-- **GIVEN** the fallback is `codex` / `gpt-6.2-astra`
+- **GIVEN** the fallback is `openai` / `gpt-6-luna`
 - **AND** `lkai` exits with status 64 for every request sent with the provider `anthropic`
 - **WHEN** `release.sh` runs a dry run of a version bump
-- **THEN** each request is run again with `codex` / `gpt-6.2-astra`
+- **THEN** each request is run again with `openai` / `gpt-6-luna`
 - **AND** `release.sh` exits with status 0 when the fallback answers
 
 #### Scenario: Another failure status also uses the fallback
 
-- **GIVEN** the fallback is `codex` / `gpt-6.2-astra`
-- **AND** `lkai` exits with status 70, a status that `lkai` does not document, for every request sent with the provider `anthropic`, and answers for the provider `codex`
+- **GIVEN** the fallback is `openai` / `gpt-6-luna`
+- **AND** `lkai` exits with status 70, a status that `lkai` does not document, for every request sent with the provider `anthropic`, and answers for the provider `openai`
 - **WHEN** `release.sh` runs a dry run of a version bump
-- **THEN** each request is run again with `codex` / `gpt-6.2-astra`
+- **THEN** each request is run again with `openai` / `gpt-6-luna`
 - **AND** `release.sh` exits with status 0
 
 #### Scenario: An incomplete answer does not use the fallback
 
 - **GIVEN** a version bump from the tag `0.1.0`, which has a release
-- **AND** the fallback is `codex` / `gpt-6.2-astra`
+- **AND** the fallback is `openai` / `gpt-6-luna`
 - **AND** `lkai` exits with status 2 for the release notes request sent with the provider `anthropic`
 - **WHEN** `release.sh` runs
 - **THEN** the release notes request is run once, with the provider `anthropic`
@@ -1140,33 +1264,62 @@ When the fallback is enabled and `lkai` exits with a status other than 0 and 2 f
 #### Scenario: The repair request uses the fallback
 
 - **GIVEN** the tag `0.1.1` has no release and no commit was made after it
-- **AND** the fallback is `codex` / `gpt-6.2-astra`
-- **AND** `lkai` exits with status 1 for every request sent with the provider `anthropic` and answers for the provider `codex`
+- **AND** the fallback is `openai` / `gpt-6-luna`
+- **AND** `lkai` exits with status 1 for every request sent with the provider `anthropic` and answers for the provider `openai`
 - **WHEN** `release.sh` runs as a release
-- **THEN** the release notes request of "Release repair" is run with `anthropic` and then with `codex`
+- **THEN** the release notes request of "Release repair" is run with `anthropic` and then with `openai`
 - **AND** a release exists for the tag `0.1.1` with the release notes that the fallback wrote
 
 #### Scenario: A fallback model with a workflow command stays on one line
 
 - **GIVEN** `GITHUB_ACTIONS` is `true`
-- **AND** `LKAI_RELEASE_FALLBACK_PROVIDER` is `codex` and `LKAI_RELEASE_FALLBACK_MODEL` is `m` LF `::error::x`
+- **AND** `LKAI_RELEASE_FALLBACK_PROVIDER` is `openai` and `LKAI_RELEASE_FALLBACK_MODEL` is `m` LF `::error::x`
 - **AND** `lkai` exits with status 1 for the first request sent with the provider `anthropic`
 - **WHEN** `release.sh` writes the warning line and the report
 - **THEN** no line of stdout or stderr is `::error::x`
 - **AND** `lkai` receives the fallback model `m` LF `::error::x` unchanged
 
 <!-- @trace
-source: add-release-fallback-provider
-updated: 2026-12-10
+source: remove-codex-provider
+updated: 2027-01-02
 code:
-  - .github/scripts/release/release.sh
+  - .github/scripts/release/release-lib.sh
+  - .github/workflows/ci.yml
+  - .github/workflows/kotlin-release.yml
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - REVIEW.md
+  - Sources/LKAICore/Chat/LKAIEffort.swift
+  - Sources/LKAICore/Networking/LKAIAPIKey.swift
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
+  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
+  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
+  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
+  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
+  - kotlin/README.md
 tests:
-  - .github/scripts/release/tests/fakes/fake-common.sh
-  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/helpers.sh
+  - .github/scripts/release/tests/run-tests.sh
+  - .github/scripts/release/tests/test-kotlin-release.sh
   - .github/scripts/release/tests/test-release.sh
+  - .github/scripts/release/tests/test-run-tests.sh
 -->

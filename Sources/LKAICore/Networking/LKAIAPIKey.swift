@@ -9,8 +9,7 @@ import Foundation
 
 /// 保管 API 金鑰的包裝型別，印出、記錄或 `dump(_:)` 時一律只顯示 `LKAIAPIKey(redacted)`
 ///
-/// - Note: 只有三種用途可以在這個型別以外讀 `unredactedValue`：組 HTTP 請求、把金鑰交給 client、
-///   讀出憑證內含、本身不是密鑰的資訊（例如 JWT 的 claims），
+/// - Note: 只有兩種用途可以在這個型別以外讀 `unredactedValue`：組 HTTP 請求、把金鑰交給 client，
 ///   不保留原始值，也不保留它的片段；其他地方不要碰原始值
 /// - Note: 要遮蔽文字中的金鑰時呼叫 `redactingKey(in:)`，不必讀原始值
 /// - Note: `description`、`debugDescription` 都是 `LKAIAPIKey(redacted)`，`customMirror` 沒有子項目
@@ -19,8 +18,8 @@ package struct LKAIAPIKey: Sendable {
 
     // MARK: - Properties
 
-    /// 建立時的原始金鑰，只給三種用途讀取：組 HTTP 請求（例如放進請求標頭）、把金鑰交給 client，
-    /// 以及讀出憑證內含、本身不是密鑰的資訊（例如 JWT 的 claims），不保留原始值，也不保留它的片段
+    /// 建立時的原始金鑰，只給兩種用途讀取：組 HTTP 請求（例如放進請求標頭）、把金鑰交給 client，
+    /// 不保留原始值，也不保留它的片段
     package let unredactedValue: String
 
     // MARK: - Init

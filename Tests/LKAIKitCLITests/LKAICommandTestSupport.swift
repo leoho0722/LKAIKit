@@ -63,7 +63,7 @@ extension LKAICommandTestSupport {
     /// 環境變數（`LKAIChatProvider.allCases` 每家的 `apiKeyEnvironmentName`），
     /// 並把 `COLUMNS` 設為 `helpColumns`
     ///
-    /// - Note: 移除金鑰的理由：owner 跑實際 API 測試時會設定這些變數；行程測試若沿用它們，
+    /// - Note: 移除金鑰的理由：跑實際 API 測試時會設定這些變數；行程測試若沿用它們，
     ///   原本應該在檢查階段失敗的情境可能會送出真的請求
     /// - Note: 移除的名稱從 `allCases` 產生，不依名稱的樣式判斷：供應商讀取的變數名稱
     ///   不必符合 `LKAI_*_API_KEY`，新增供應商時不必修改這裡
