@@ -50,7 +50,7 @@ LKAIKit 沒有畫面，這份文件寫的是 App 開發者看得到的介面怎�
 
 ## 破壞性變更：先留餘地，真的要改就從版號看得出來
 
-- **公開之前先想之後怎麼加**：預期會增加的種類，一開始就讓 App 必須處理未知的值；新欄位一律有預設值。Kotlin 的固定值集合（`LKAIFinishReason`、`LKAIEffort`）是例外：照慣例用 `enum class`，新增值時升 MINOR。各語言的寫法見 config.yaml 的「API 演進規則」與 kotlin/README.md 的「開發規範」。
+- **公開之前先想之後怎麼加**：預期會增加的種類，一開始就讓 App 必須處理未知的值；新欄位一律有預設值。Kotlin 的固定值集合（`LKAIFinishReason`、`LKAIEffort`）是例外：照慣例用 `enum class`，新增值算破壞性變更。各語言的寫法見 config.yaml 的「API 演進規則」與 kotlin/README.md 的「開發規範」。
 - **共用型別的修改自成一個 change**：不夾在新增供應商的 change 裡，因為它影響每一個 App。
 - **0.x 期間，破壞性變更升 MINOR，其他升 PATCH**，App 才能只自動取得不破壞的更新。Kotlin 版提高取用端的最低需求也算破壞。
 - **`1.0.0` 之前直接改，不留過渡期**：Release Notes 寫明 App 要怎麼改。
