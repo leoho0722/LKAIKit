@@ -1001,7 +1001,7 @@ test_release_fallback_state_of_one_request_does_not_carry_over_to_the_next() {
   assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：判斷升級等級" "報告只列出升級等級的請求"
 }
 
-# fallback 也失敗：升級等級的請求，主要供應商以 1 結束（額度不足），fallback 以 64 結束（token 到期）。
+# fallback 也失敗：升級等級的請求，主要供應商以 1 結束（額度不足），fallback 以 64 結束（沒有設定金鑰）。
 # 以 1 結束，stderr 保留兩次嘗試的 stderr；錯誤訊息寫出兩組供應商與模型；沒有送 Release Notes 的請求；
 # repo、remote 沒有任何改變，沒有建立 Release（assert_failed_with_step）
 # spectra-scenario: release-automation / The fallback also fails
@@ -1012,13 +1012,13 @@ test_release_fallback_also_failing_fails_the_bump_level_request() {
   export FAKE_LKAI_FAIL_PROVIDER=anthropic
   export FAKE_LKAI_FAIL_STDERR="Error: credit balance is too low"
   export FAKE_LKAI_BUMP_EXIT=64
-  export FAKE_LKAI_BUMP_STDERR="Error: token expired"
+  export FAKE_LKAI_BUMP_STDERR="Error: no API key is available"
 
   run_release
 
   assert_failed_with_step "判斷升級等級"
   assert_has_line "$TEST_STDERR" "Error: credit balance is too low" "要保留主要供應商那一次的 stderr"
-  assert_has_line "$TEST_STDERR" "Error: token expired" "要保留 fallback 那一次的 stderr"
+  assert_has_line "$TEST_STDERR" "Error: no API key is available" "要保留 fallback 那一次的 stderr"
   assert_has_line "$TEST_STDERR" "::error::lkai 的升級等級請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 openai，模型 gpt-6-luna 也失敗）"
   assert_equals "2" "$(call_count "lkai bump-level")" "升級等級的請求送兩次，不送第三次"
   assert_equals "0" "$(call_count "lkai release-notes")" "失敗之後不送 Release Notes"
@@ -1033,12 +1033,12 @@ test_release_fallback_also_failing_fails_the_release_notes_request() {
   set_fallback_variables "openai" "gpt-6-luna"
   export FAKE_LKAI_FAIL_PROVIDER=anthropic
   export FAKE_LKAI_NOTES_EXIT=64
-  export FAKE_LKAI_NOTES_STDERR="Error: token expired"
+  export FAKE_LKAI_NOTES_STDERR="Error: no API key is available"
 
   run_release
 
   assert_failed_with_step "撰寫 Release Notes"
-  assert_has_line "$TEST_STDERR" "Error: token expired" "要保留 fallback 那一次的 stderr"
+  assert_has_line "$TEST_STDERR" "Error: no API key is available" "要保留 fallback 那一次的 stderr"
   assert_has_line "$TEST_STDERR" "Error: lkai 的 Release Notes 請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 openai，模型 gpt-6-luna 也失敗）"
   assert_equals "2" "$(call_count "lkai release-notes")" "Release Notes 的請求送兩次，不送第三次"
 }
@@ -1052,12 +1052,12 @@ test_release_fallback_also_failing_fails_the_repair_request() {
   set_fallback_variables "openai" "gpt-6-luna"
   export FAKE_LKAI_FAIL_PROVIDER=anthropic
   export FAKE_LKAI_NOTES_EXIT=1
-  export FAKE_LKAI_NOTES_STDERR="Error: token expired"
+  export FAKE_LKAI_NOTES_STDERR="Error: rate limit exceeded"
 
   run_release
 
   assert_failed_with_step "補建 Release"
-  assert_has_line "$TEST_STDERR" "Error: token expired" "要保留 fallback 那一次的 stderr"
+  assert_has_line "$TEST_STDERR" "Error: rate limit exceeded" "要保留 fallback 那一次的 stderr"
   assert_has_line "$TEST_STDERR" "::error::lkai 的補建用的 Release Notes 請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 openai，模型 gpt-6-luna 也失敗）"
   assert_equals "2" "$(call_count "lkai release-notes")" "補建用的請求送兩次，不送第三次"
   assert_release_not_recorded 0.1.1
