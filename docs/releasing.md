@@ -384,7 +384,7 @@ Codex 在本 repo 的發版只用過一次（2026-12-11，run 48744515391）：A
 
 之後第一次由 Codex 回答成功的發版（Swift 版或 Kotlin 版），確認並記下：
 
-1. **耗時**：以 log 的時間估計一個 Codex 請求要多久，和 5.2 的耗時估計比較，並記下那次 `<diff>` 的大小。
+1. **耗時**：以 log 的時間估計一個 Codex 請求要多久，和 5.2 的耗時估計比較，並記下那次 `<diff>` 的大小。`<diff>` 遠小於 200,000 bytes 時，第 7 章那一列只更新已確認的部分，大的 `<diff>` 維持「留給之後」。
 2. **內容**：Release Notes 和這次的變更相符，升級等級依 3.2（Kotlin 版依 `kotlin/README.md`「自動發佈怎麼運作」）的定義合理。
 
 結果寫回 3.5 的「公開 repo 的風險」、5.2 的最壞耗時，以及 `docs/adding-a-provider.md` 第 4 章「CI 的使用規則」一列與第 7 章 `add-release-fallback-provider`「`gpt-6.2-astra` 在本 repo 的發版能不能完成回答」那一列。失敗時依 4.1 接手；逾時、輸出被截斷或超過上下文上限時，評估 fallback 的模型（`LKAI_RELEASE_FALLBACK_MODEL`）或 diff 的上限（5.2）。
