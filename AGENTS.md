@@ -139,7 +139,7 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 - 修改 `LKAIOpenAI` 中與 Codex 共用的四個型別（`LKOpenAIResponsesRequestBody`、`LKOpenAIStreamEvent`、`LKOpenAIStreamState`、`LKOpenAIErrorBody`）：開始前讀 `docs/adding-a-provider.md` 第 3 章「沿用那一家的實作」那一條的反向義務，Codex 沒有自己的一份，它們一改，Codex 的行為跟著改。
 - 修改 release-automation spec、`release.yml` 或 `.github/scripts/release/`：開始前讀 `docs/releasing.md`，封存前更新它。修改 kotlin-release-automation spec、`kotlin-release.yml`、`kotlin-release.sh` 或共用的 `release-lib.sh` 時，另外讀 `kotlin/README.md` 的「發佈」並更新它。
 - 在 `Package.swift` 或 `Package.resolved` 加入或升級外部依賴、build tool plugin 或 macro：開始前讀 `docs/releasing.md` 5.2 的「延後處理的事項」，那裡說明哪些情況算觸發（依賴讓 `lkai` 的建置用到 build tool plugin 或 macro 算；一般的 library 依賴不算，要評估的是信不信任它）。發版的 `swift build` 在有 AI 憑證與 `GH_TOKEN` 的「發版」step 執行，這類依賴的第三方程式會看得到它們。
-- 權威順序：spec（`docs/spectra/specs/`）優先於這兩份手冊與 `kotlin/README.md`，它們優先於封存的 design（`docs/spectra/changes/archive/`）。
+- 權威順序：spec（`docs/spectra/specs/`）優先於 `docs/adding-a-provider.md`、`docs/releasing.md` 與 `kotlin/README.md`，它們優先於 `docs/SECURITY.md`（已接受的風險以它為準），再優先於封存的 design（`docs/spectra/changes/archive/`）。
 
 ## 程式碼審查
 
