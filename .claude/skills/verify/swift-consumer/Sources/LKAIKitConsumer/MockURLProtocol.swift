@@ -13,7 +13,7 @@ final class MockURLProtocol: URLProtocol, @unchecked Sendable {
     // MARK: - Properties
 
     /// 替身伺服器的位置，例如 `http://127.0.0.1:12345`
-    static let mockAddress = ProcessInfo.processInfo.environment["LKAI_VERIFY_MOCK"] ?? ""
+    private let mockAddress = ProcessInfo.processInfo.environment["LKAI_VERIFY_MOCK"] ?? ""
 
     /// 實際連到替身伺服器的 `URLSession`
     private var forwardingSession: URLSession?
@@ -42,7 +42,7 @@ extension MockURLProtocol {
     /// 把網址換成替身伺服器再送出，原本的網址放在標頭，讓替身知道是哪一家供應商
     override func startLoading() {
         guard let url = request.url,
-              let mock = URLComponents(string: Self.mockAddress),
+              let mock = URLComponents(string: mockAddress),
               var target = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
@@ -56,7 +56,7 @@ extension MockURLProtocol {
         // URLProtocol 收到的請求只有 httpBodyStream，改回 httpBody 才會帶 content-length
         if let stream = request.httpBodyStream {
             forwarded.httpBodyStream = nil
-            forwarded.httpBody = Self.readAll(stream)
+            forwarded.httpBody = readAll(stream)
         }
         let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
         forwardingSession = session
@@ -128,7 +128,7 @@ private extension MockURLProtocol {
     ///
     /// - Parameter stream: 請求內容的串流
     /// - Returns: 完整的請求內容
-    static func readAll(_ stream: InputStream) -> Data {
+    func readAll(_ stream: InputStream) -> Data {
         stream.open()
         defer { stream.close() }
         var data = Data()
