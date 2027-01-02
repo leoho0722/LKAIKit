@@ -125,6 +125,15 @@ def note_unseen(report, kind, names, label):
 # ---- Swift 與 Kotlin 的使用者程式 ----
 
 
+def parse_result(line, model):
+    """使用者程式印出的一行；不是這個情境的結果時為 None。"""
+    try:
+        result = json.loads(line)
+    except json.JSONDecodeError:
+        return None
+    return result if isinstance(result, dict) and result.get("model") == model else None
+
+
 def run_consumer(target, command, server):
     report = Report(target)
     started_at = time.monotonic()
@@ -145,6 +154,7 @@ def run_consumer(target, command, server):
     stderr_path = report.directory / "stderr.txt"
     results = []
     still_connected = set()
+    extra_output = ""
     with stderr_path.open("w") as stderr:
         process = subprocess.Popen(command, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=stderr, text=True, encoding="utf-8")
@@ -158,22 +168,26 @@ def run_consumer(target, command, server):
                 answer = process.stdout.readline()
                 if not answer:
                     break
-                try:
-                    results.append(json.loads(answer))
-                except json.JSONDecodeError:
-                    # 結果以外的輸出來自函式庫；之後的回答會對不上情境，到這裡為止
-                    report.check("標準輸出只有結果", [f"多出一行 {answer!r}"])
-                    break
                 scenario, _, _, operation = cases[index]
-                if operation == "cancel" and wait_disconnected(server, f"{scenario}.{target}{index}"):
+                model = f"{scenario}.{target}{index}"
+                result = parse_result(answer, model)
+                if result is None:
+                    # 結果以外的輸出來自函式庫；之後的回答會對不上情境，到這裡為止
+                    extra_output = answer
+                    break
+                results.append(result)
+                if operation == "cancel" and wait_disconnected(server, model):
                     still_connected.add(index)
             process.stdin.close()
+            # print 的輸出可能有緩衝，到程式結束時才出現，所以要讀到最後
+            extra_output += process.stdout.read()
             process.wait()
         except BrokenPipeError:
             process.wait()
         finally:
             watchdog.cancel()
     report.write("results.jsonl", "".join(json.dumps(result, ensure_ascii=False) + "\n" for result in results))
+    report.check("標準輸出只有結果", [f"多出 {extra_output[:200]!r}"] if extra_output else [])
     report.check("使用者程式的結束碼（負數是被強制結束，可能是逾時）",
                  compare({"結束碼": process.returncode}, {"結束碼": 0}))
     for index, (scenario, provider, credential, operation) in enumerate(cases):

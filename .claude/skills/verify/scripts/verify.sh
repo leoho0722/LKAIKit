@@ -28,6 +28,17 @@ fail() {
   exit 2
 }
 
+# 只有檢查確實有不符合的項目時以 1 結束；腳本其他步驟失敗（例如磁碟已滿）都換成 2
+found_mismatch=no
+# shellcheck disable=SC2329 # 由下面的 trap 呼叫
+on_exit() {
+  local code=$?
+  if [ "$code" -ne 0 ] && [ "$found_mismatch" = no ]; then
+    exit 2
+  fi
+}
+trap on_exit EXIT
+
 # 同一個工作區同時只跑一個，避免互相覆蓋或刪除建置的輸出；鎖隨程序結束自動放開
 lock_work() {
   exec 9>"$work/lock"
@@ -183,6 +194,9 @@ VERIFY_REPO="$repo" VERIFY_WORK="$work" sandbox-exec -p "$profile" "$python" -B 
 echo "證據：$work/evidence/"
 case "$status" in
   0) exit 0 ;;
-  3) exit 1 ;;
+  3)
+    found_mismatch=yes
+    exit 1
+    ;;
   *) fail "檢查沒有完成（結束碼 ${status}）" ;;
 esac
