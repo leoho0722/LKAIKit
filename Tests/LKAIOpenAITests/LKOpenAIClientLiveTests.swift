@@ -14,7 +14,7 @@ import Testing
 /// `LKOpenAIClient` 對真實 OpenAI API 的測試，確認串流與非串流都能得到完成的回答
 ///
 /// - Note: 只在設定環境變數 `LKAI_OPENAI_API_KEY` 時執行，沒有設定時顯示為略過
-/// - Note: 會連線到真實的 API 並產生少量費用，由 owner 以自己的金鑰手動執行
+/// - Note: 會連線到真實的 API 並產生少量費用，由 agent 依 `AGENTS.md` 的規則執行
 /// - Note: 金鑰只從環境變數讀取，不寫進程式碼，也不放進任何輸出或斷言訊息
 /// - Note: 以預設設定建立 client，不讓 OpenAI 保存這次的回應
 struct LKOpenAIClientLiveTests {

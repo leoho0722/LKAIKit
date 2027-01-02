@@ -61,7 +61,7 @@ bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的 bash 測�
 ```
 
 - 測試使用 Swift Testing，測試函式以中文命名（「受測對象_情境_預期結果」），`--filter` 可以直接給這個名稱。
-- 實際 API 測試只在設定 `LKAI_ANTHROPIC_API_KEY`、`LKAI_OPENAI_API_KEY` 或 `LKAI_GEMINI_API_KEY` 時執行，會產生費用。金鑰存在 Keychain，service 名稱是 `lkai-anthropic-api-key`、`lkai-openai-api-key`、`lkai-gemini-api-key`：
+- 實際 API 測試只在設定 `LKAI_ANTHROPIC_API_KEY`、`LKAI_OPENAI_API_KEY` 或 `LKAI_GEMINI_API_KEY` 時執行，會產生費用。由 agent 執行，不必請 owner 手動跑：只在既有規則或任務要求時跑，只跑受影響的供應商，不印出金鑰。金鑰存在 Keychain，service 名稱是 `lkai-anthropic-api-key`、`lkai-openai-api-key`、`lkai-gemini-api-key`：
 
   ```bash
   LKAI_GEMINI_API_KEY="$(security find-generic-password -s lkai-gemini-api-key -w)" swift test --filter LKGeminiClientLiveTests

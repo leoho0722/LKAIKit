@@ -15,7 +15,7 @@ import Testing
 /// - Note: 只在設定對應的環境變數時執行，沒有設定時顯示為略過：`LKAI_ANTHROPIC_API_KEY`、
 ///   `LKAI_OPENAI_API_KEY`、`LKAI_GEMINI_API_KEY`；三家各一個測試函式，
 ///   每個函式有兩個案例（沒有 `--stream`、有 `--stream`），所以沒有設定任何環境變數時共略過六個案例
-/// - Note: 會連線到真實的 API 並產生少量費用，由 owner 以自己的金鑰手動執行
+/// - Note: 會連線到真實的 API 並產生少量費用，由 agent 依 `AGENTS.md` 的規則執行
 /// - Note: 金鑰只從環境變數讀取，也只以環境變數傳給 `lkai`，不放進命令列引數、斷言訊息與任何輸出；
 ///   判斷標準輸出與標準錯誤有沒有含金鑰時，先算成布林值，失敗時才不會把內容連同金鑰一起印出來
 /// - Note: 不給 `--max-output-tokens` 與 `--timeout`，以預設值執行，同時確認預設的輸出上限三家都接受

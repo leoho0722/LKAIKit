@@ -158,7 +158,7 @@
   - 請求測試：七個等級各一列，檢查送出的 JSON 帶預期的欄位與值（Anthropic、OpenAI、Gemini 都是七列）；另有沒有等級時請求內容沒有該欄位的測試。Anthropic 另外確認沒有 `thinking` 鍵與 `anthropic-beta` 標頭。有自己請求內容型別的供應商，七列的範例表寫成 `private static let effortCases`，另加一個涵蓋測試，斷言範例表的等級集合等於 `Set(LKAIEffort.allCases)`，比照 `LKGeminiClientTests` 的 `effortCases_對照LKAIEffort的每個等級_範例表涵蓋全部等級`：範例表的預期值是字面值、不從 `allCases` 產生，新增 `LKAIEffort` 的 case 時不會自動多一列，涵蓋測試失敗才會提醒補上，所以這個涵蓋測試不能省。
   - 錯誤測試：以實測的 400 本文回應（本文見第 4 章的「effort」一列），串流與非串流都丟出帶服務原文訊息的 `.invalidRequest`，並確認送出的請求帶著原樣的等級，沒有被 client 換掉或擋下。
   - 實際 API 測試：加一個以 `effort: .low` 送出非串流請求的測試函式，檢查以完成結束、文字去掉空白後不為空；等級要選這個模型支援的（`claude-opus-5-5`、`gpt-6-luna`、`gemini-3.5-flash-lite` 都支援 `low`），啟用條件與逾時照同一個檔案既有的測試。
-- 實際 API 測試只在設定供應商的環境變數時執行（`LKAI_<供應商>_API_KEY`），由 owner 手動跑；金鑰存在 Keychain 的 service `lkai-<供應商>-api-key`。超過 128 字元的金鑰要用 `security add-generic-password -s <service> -a "$USER" -w "$(pbpaste)"` 存，`-w` 不帶值時的密碼提示會把超過 128 字元的部分丟掉。（`02-add-openai-provider`「實際 API 測試以 gpt-6-luna 執行，由 owner 手動跑」與任務 4.2 的執行紀錄）
+- 實際 API 測試只在設定供應商的環境變數時執行（`LKAI_<供應商>_API_KEY`），由 agent 跑，不必請 owner 手動執行：只在這份清單、spec 或 change 的任務要求時跑，只跑受影響的供應商；金鑰從 Keychain 的 service `lkai-<供應商>-api-key` 讀取，直接代入那一次指令的環境變數，不印出金鑰，也不寫進檔案（指令見 `AGENTS.md` 的「常用指令」）。超過 128 字元的金鑰要用 `security add-generic-password -s <service> -a "$USER" -w "$(pbpaste)"` 存，`-w` 不帶值時的密碼提示會把超過 128 字元的部分丟掉。（`02-add-openai-provider`「實際 API 測試以 gpt-6-luna 執行，由 owner 手動跑」與任務 4.2 的執行紀錄；由誰跑已改為 agent，見 `remove-codex-provider`「實際 API 測試改由 agent 執行」）
 
 ## 4. 供應商對照表
 
