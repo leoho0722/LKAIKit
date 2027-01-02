@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# test-release.sh：release.sh 的測試，涵蓋流程的第 1 到 9 步與補建 Release：選擇模式、解析供應商與模型、
-# 讀取版號、檢查 Release 與補建、選擇計畫、判斷升級等級、撰寫 Release Notes、dry run、修改版號、重新建置、
-# 建立 commit 與 tag、推送、建立 Release，以及 AI 請求失敗與各步驟失敗時的處理，包含主要供應商沒有回答時改用 fallback 重送。
+# test-release.sh：release.sh 的測試。
+# 涵蓋流程的每一步、補建 Release、各步驟失敗時的處理，以及改用 fallback 重送。
 # 由 run-tests.sh 載入，不單獨執行。
 #
 # 以假的 lkai、gh、swift 與暫存的 git repo 測試（bare repo 作為 origin），不連網、不送 AI 請求。
@@ -25,11 +24,10 @@
 # 沒有可發佈的變更時，報告之後再印一行「沒有可發佈的變更。」。以 0 結束時，報告之後依序接
 # 「補建的 Release Notes（<tag>）：」與補建的文字（有補建時），以及「Release Notes：」與這次的 Release Notes。
 #
-# 失敗時 release.sh 保證：工作目錄沒有改變、沒有新的 commit、remote 沒有新的 commit 與 tag、
-# 假的 gh 沒有收到 release create；失敗類的測試用 assert_failed_with_step（含 assert_repo_untouched 與
-# assert_no_release_created）檢查。兩種例外：補建成功之後才失敗時，補建的 Release 保留；建立 Release 失敗時，
-# remote 已經有版號 commit 與 tag（下一次執行補建 Release）。這幾個測試不用 assert_no_release_created，
-# 改成逐項斷言。
+# 失敗時 release.sh 保證工作目錄、commit 與 remote 都沒有改變，也沒有建立 Release。
+# 這些以 assert_failed_with_step 檢查。下面兩種例外不用 assert_no_release_created，改成逐項斷言：
+# - 補建成功之後才失敗：補建的 Release 保留。
+# - 建立 Release 失敗：remote 已經有版號 commit 與 tag，下一次執行補建 Release。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 
@@ -299,15 +297,15 @@ test_release_unknown_provider_is_passed_to_lkai_and_its_rejection_fails_the_run(
 # Release provider and model selection：release.yml 傳給 release.sh 的環境變數
 # ---------------------------------------------------------------------------
 #
-# release.yml 以「發版」step 的 env 把 inputs、vars 與 secrets 原樣傳給 release.sh 與 lkai。env 的名稱和 release.sh
-# 讀的名稱分別寫在兩個檔案，沒有編譯器把它們綁在一起，所以這裡讀出真正的 release.yml，以情境給的 inputs、vars 與
-# secrets 算出 release.sh 收到的值；release.sh 讀的是這些名稱，由上面與 fallback 的測試以同樣的名稱設定變數來檢查。
+# 「發版」step 的 env 名稱寫在 release.yml，讀取的名稱寫在 release.sh，沒有編譯器把兩邊綁在一起。
+# 所以這一節讀出真正的 release.yml，以情境給的 inputs、vars 與 secrets 算出 release.sh 收到的值。
+# release.sh 有沒有讀這些名稱，由上面與 fallback 的測試檢查，它們以同樣的名稱設定變數。
 #
 # 之後的維護：
-# - read_release_step_env 和 Release-neutral files 一節的 read_workflow_release_patterns 骨架相同（剛好一行的起點、
-#   依縮排找區塊的結尾、略過空行與註解），規則卻不同（區塊中能不能有註解），所以先各寫一份。出現第三個讀 workflow
-#   的檢查時，再抽出共用的區塊讀取，連同這一節搬到獨立的測試檔。test-kotlin-release.sh 的 read_workflow_job
-#   不算：它只取出一整個 job 的文字，不解析清單或 env。
+# - read_release_step_env 和 helpers.sh 的 read_workflow_release_patterns 骨架相同，規則卻不同。
+#   前者的區塊中可以有註解，後者不行，所以先各寫一份。
+#   出現第三個讀 workflow 的檢查時，再抽出共用的區塊讀取，連同這一節搬到獨立的測試檔。
+#   test-kotlin-release.sh 的 read_workflow_job 不算，它只取出一整個 job 的文字，不解析清單或 env。
 # - assert_release_step_env 刻意只認原樣傳入的寫法。之後要檢查 LKAI_RELEASE_DRY_RUN 那一行時，改用字面比對，
 #   不要擴充成會求值 && 與 || 的寫法。
 
@@ -606,11 +604,9 @@ WORKFLOW_EOF
 # assert_fallback_resolved <FALLBACK_PROVIDER> <FALLBACK_MODEL> <PROVIDER> <MODEL> <預期的 fallback 供應商>
 # <預期的 fallback 模型> <預期的警告行數>：<PROVIDER> 與 <MODEL> 是 LKAI_RELEASE_PROVIDER 與 LKAI_RELEASE_MODEL
 # 要設定的值（兩個都是 NOT_SET 時，主要的組合是 anthropic / claude-opus-5-5）。
-# 用沒有可發佈的變更的 repo，所以解析之後的步驟再怎麼增加，結果都不變：退出碼 0，沒有 AI 請求，
-# stderr 以「Warning: 」開頭的行數是預期的（GITHUB_ACTIONS 沒有設定，警告不是 ::warning::）。
-# 預期的 fallback 供應商與模型是空字串（沒有啟用 fallback）時，報告不含任何含「fallback」的行；不是空字串時，
-# 報告要有「fallback 供應商：」與「fallback 模型：」那兩行。兩種情況報告都沒有「改用 fallback 的請求」
-# （解析的測試不送請求）
+# 用沒有可發佈的變更的 repo，不送 AI 請求，所以報告都沒有「改用 fallback 的請求」。
+# - 預期的 fallback 供應商與模型是空字串：沒有啟用，報告不含任何有「fallback」的行。
+# - 不是空字串：報告要有 fallback 的供應商與模型那兩行。
 assert_fallback_resolved() {
   fixture_nothing_to_release
   set_fallback_variables "$1" "$2"
@@ -631,10 +627,9 @@ assert_fallback_resolved() {
   fi
 }
 
-# assert_fallback_rejected <FALLBACK_PROVIDER> <FALLBACK_MODEL>：
-# 用還沒有 tag 的 repo（沒有被擋下的話會送出 AI 請求）：訊息寫出 LKAI_RELEASE_FALLBACK_PROVIDER 與
-# LKAI_RELEASE_FALLBACK_MODEL，沒有 AI 請求，報告的失敗步驟是「解析供應商與模型」（assert_failed_with_step
-# 已經檢查退出碼是 1、stderr 有訊息、沒有任何改變、沒有建立 Release）
+# assert_fallback_rejected <FALLBACK_PROVIDER> <FALLBACK_MODEL>：fallback 的設定不完整時，在「解析供應商與模型」失敗。
+# 訊息寫出兩個 fallback 變數的名稱，沒有 AI 請求。
+# 用還沒有 tag 的 repo，沒有被擋下的話會送出 AI 請求。
 assert_fallback_rejected() {
   fixture_first_release
   set_fallback_variables "$1" "$2"
@@ -698,9 +693,8 @@ test_release_fallback_model_without_a_provider_is_rejected() {
   assert_fallback_rejected "" "gpt-6-luna"
 }
 
-# 和主要相同時的警告也要只佔一行：GITHUB_ACTIONS 是 true、值含 CR、LF 與 ::error::、::warning:: 時，
-# 警告是 stderr 唯一以 ::warning:: 開頭的行，值裡的 CR、LF 顯示成 <CR>、<LF>，
-# 沒有任何一行以 ::error:: 開頭或是 ::warning::x（值裡的內容不會變成另一條 workflow command）
+# fallback 和主要的相同，而且值含 CR、LF、::error:: 與 ::warning::：警告只佔一行。
+# CR、LF 顯示成 <CR>、<LF>，值裡的內容不會變成另一條 workflow command
 # spectra-scenario: release-automation / Resolve the fallback
 test_release_fallback_warning_with_workflow_commands_in_the_values_stays_on_one_line() {
   fixture_nothing_to_release
@@ -801,10 +795,10 @@ assert_nth_line_outside_stop_commands() {
   fi
 }
 
-# 升版，在 GitHub Actions 中正式發版：主要供應商（anthropic）的兩個請求都以 1 結束（額度不足），
-# fallback（openai）照常回答。每個請求各送兩次，每行警告在對應的主要 stderr 之後、fallback 的 stderr 之前
-# （fallback 的兩次各寫一行可辨認的 stderr，順序才看得出警告在第二次嘗試之前）；
-# tag 0.1.1 推上 remote，Release 的內容是 fallback 寫的 Release Notes
+# 在 GitHub Actions 中升版，主要供應商（anthropic）的兩個請求都因為額度不足以 1 結束：
+# - 兩個請求都改用 fallback（openai）重送，Release 的內容是 fallback 寫的。
+# - 每次的警告都在主要供應商的 stderr 之後、第二次嘗試之前。
+#   fallback 的兩次各寫一行可辨認的 stderr，才看得出這個順序。
 # spectra-scenario: release-automation / The provider has no credit and the fallback answers
 test_release_fallback_answers_when_the_provider_has_no_credit() {
   fixture_version_bump
@@ -891,10 +885,9 @@ test_release_fallback_is_used_for_another_failure_status() {
   assert_no_release_created
 }
 
-# 退出碼 2（模型已經作答，只是被截斷）不重送：Release Notes 的請求只送一次，以 anthropic；
-# 升級等級的請求（退出碼 0）也只送一次；stderr 沒有任何提到 fallback 的行；照「Failed AI request」以 1 結束，
-# 錯誤訊息和沒有 fallback 時相同。FAKE_LKAI_NOTES_EXIT 對每個供應商都作用，所以若有重送，
-# Release Notes 的請求就會有兩次，下面的次數斷言就會失敗
+# 退出碼 2（模型已經作答，只是被截斷）：不重送，以 1 結束。
+# 錯誤訊息和沒有 fallback 時相同，stderr 沒有提到 fallback。
+# FAKE_LKAI_NOTES_EXIT 對每個供應商都作用，所以若有重送，Release Notes 的請求會有兩次，次數的斷言就會失敗
 # spectra-scenario: release-automation / An incomplete answer does not use the fallback
 test_release_fallback_is_not_used_when_the_answer_is_incomplete() {
   fixture_version_bump
@@ -983,9 +976,8 @@ test_release_fallback_is_used_for_the_repair_request() {
   assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：補建 Release" "報告要列出補建的請求改用了 fallback"
 }
 
-# 前一個請求改用了 fallback，下一個請求沒有：升版，判斷升級等級的主要供應商以 1 失敗、改用 fallback 成功；
-# 撰寫 Release Notes 的主要供應商以 2 結束（模型已經作答），不改用 fallback，這次執行失敗。失敗訊息只寫主要的一組：
-# ask_lkai 每個請求開始時要重設「這個請求用了 fallback」，否則沿用前一個請求的狀態，會誤寫「fallback … 也失敗」
+# 升級等級的請求改用 fallback 成功，接著 Release Notes 的主要供應商以 2 結束：不重送，失敗訊息只寫主要的一組。
+# ask_lkai 在每個請求開始時要重設「這個請求用了 fallback」，否則會誤寫「fallback … 也失敗」
 test_release_fallback_state_of_one_request_does_not_carry_over_to_the_next() {
   fixture_version_bump
   release_mode
@@ -1005,9 +997,9 @@ test_release_fallback_state_of_one_request_does_not_carry_over_to_the_next() {
   assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：判斷升級等級" "報告只列出升級等級的請求"
 }
 
-# fallback 也失敗：升級等級的請求，主要供應商以 1 結束（額度不足），fallback 以 64 結束（沒有設定金鑰）。
-# 以 1 結束，stderr 保留兩次嘗試的 stderr；錯誤訊息寫出兩組供應商與模型；沒有送 Release Notes 的請求；
-# repo、remote 沒有任何改變，沒有建立 Release（assert_failed_with_step）
+# 升級等級的請求，主要供應商因為額度不足以 1 結束，fallback 因為沒有設定金鑰以 64 結束：
+# - stderr 保留兩次嘗試的 stderr，錯誤訊息寫出兩組供應商與模型。
+# - 不再送 Release Notes 的請求，也沒有任何改變。
 # spectra-scenario: release-automation / The fallback also fails
 test_release_fallback_also_failing_fails_the_bump_level_request() {
   fixture_version_bump
@@ -1128,13 +1120,12 @@ test_release_fallback_model_with_a_workflow_command_stays_on_one_line() {
   assert_has_line "$TEST_STDOUT" "改用 fallback 的請求：撰寫 Release Notes" "報告列出改用 fallback 的請求"
 }
 
-# fallback 也失敗，四個值都含 LF 與各自不同的 workflow command：GITHUB_ACTIONS 是 true，升版，主要供應商與模型
-# （anthropic<LF>::error::p、opus<LF>::error::m）的升級等級請求以 64 結束，fallback（openai<LF>::error::fp、m<LF>::error::x）
-# 以 1 結束。重送警告、兩組都失敗的失敗訊息（lkai_request_description）與報告的各行都只佔一行，LF 顯示成 <LF>；
-# stderr 以 ::error:: 開頭的只有失敗訊息那一行，stdout 與 stderr 都沒有以任何一個值裡的 workflow command 開頭的行。
-# 四個值各不相同，所以任何一處漏了 printable，都會多出一行以那個值的 workflow command 開頭的行。
-# 主要那一次由 FAKE_LKAI_FAIL_PROVIDER（含 LF 的完整值）攔下、以 64 結束；fallback 那一次沒有被攔下，由
-# FAKE_LKAI_BUMP_EXIT=1 失敗。警告的退出碼是 64，分得出主要那一次有沒有被 FAIL_PROVIDER 攔下
+# 主要與 fallback 都失敗，兩組供應商與模型的值都含 LF 與 workflow command：
+# 重送的警告、失敗訊息與報告的各行都只佔一行，LF 顯示成 <LF>。
+# - 四個值的 workflow command 各不相同。任何一處漏了 printable，都會多出一行以那個 workflow command 開頭的行。
+# - 主要那一次由 FAKE_LKAI_FAIL_PROVIDER 攔下，以 64 結束。它的值是含 LF 的完整供應商名稱。
+# - fallback 那一次沒有被攔下，由 FAKE_LKAI_BUMP_EXIT=1 失敗。
+# - 警告寫的退出碼是 64，才看得出主要那一次有被攔下。
 # spectra-scenario: release-automation / The fallback also fails
 # spectra-scenario: release-automation / A fallback model with a workflow command stays on one line
 test_release_fallback_also_failing_shows_every_value_on_one_line() {
@@ -1937,9 +1928,8 @@ test_release_invokes_lkai_with_the_documented_arguments() {
 # Dry run
 # ---------------------------------------------------------------------------
 
-# tag 0.1.0（有 Release）之後有一個改 Sources/ 的 commit，AI 的回答是 patch，dry run：stdout 有計畫、
-# 上一版、新版號、供應商與模型，接著是「Release Notes：」與 Release Notes；工作目錄、remote 的 main、
-# tag 都沒有改變，沒有建立 Release，退出碼 0；報告只印一次。
+# dry run 升版：tag 0.1.0 有 Release，之後有一個改 Sources/ 的 commit，AI 回答 patch。
+# stdout 有報告與 Release Notes，報告只印一次。什麼都沒有改變，退出碼 0。
 # spectra-scenario: release-automation / Dry run a version bump
 test_release_dry_run_of_a_version_bump_prints_the_plan_and_the_release_notes() {
   fixture_version_bump
@@ -1966,8 +1956,8 @@ test_release_dry_run_of_a_version_bump_prints_the_plan_and_the_release_notes() {
 # Run report：job summary
 # ---------------------------------------------------------------------------
 
-# 在 GitHub Actions 中正式發版 0.1.1：job summary 要有模式 release、計畫、上一版、新版號、供應商、模型與
-# Release Notes。summary 是 Markdown，各行寫成清單（前面加「- 」）；Release Notes 原樣接在後面；
+# 在 GitHub Actions 中正式發版 0.1.1：job summary 是 Markdown。
+# 報告的各行前面加「- 」寫成清單，Release Notes 原樣接在後面。
 # job summary 不是 job log，不加 stop-commands 的標記。
 # spectra-scenario: release-automation / Report a release in the job summary
 test_release_job_summary_reports_a_release() {
@@ -2832,9 +2822,10 @@ test_release_repaired_release_notes_with_a_workflow_command_are_wrapped_in_stop_
   assert_file_not_contains "$SUMMARY_FILE" "::stop-commands::" "job summary 不加 stop-commands 的標記"
 }
 
-# 補建時 lkai 的請求失敗：失敗的步驟是「補建 Release」；tag 0.1.1 之後還有一個 Sources/ 的 commit，
-# 所以補建若沒有失敗，下一步會要求升級等級，「沒有升級等級的請求」才有意義。remote 不變、沒有 0.1.1 的
-# Release 紀錄；報告沒有「補建的 Release」那一行（job summary 也是）
+# 補建時 lkai 的請求失敗：失敗的步驟是「補建 Release」，沒有任何改變。
+# 報告與 job summary 都沒有「補建的 Release」那一行。
+# tag 0.1.1 之後還有一個改 Sources/ 的 commit，所以補建若沒有失敗，就會要求升級等級。
+# 這樣「沒有升級等級的請求」的斷言才有意義。
 test_release_repair_notes_request_failure_fails_the_repair_step() {
   build_repair_repo
   commit_change "feat: 0.1.1 之後的變更" "Sources/LKAICore/After.swift"
@@ -2880,9 +2871,8 @@ test_release_repair_release_creation_failure_fails_the_repair_step() {
   assert_file_not_contains "$SUMMARY_FILE" "補建的 Release" "job summary 也不該有這一行"
 }
 
-# 目前版號的 tag（0.1.0）存在，但指向 tree，不是 commit：第 3 步看不到它（以 commit 解析不了），
-# 不能把它當成「沒有 tag」而照原樣發佈，要在「讀取版號」失敗，訊息說這個 tag 沒有指向 commit；
-# 沒有任何 AI 請求、沒有重新建置，沒有任何改變
+# 目前版號的 tag（0.1.0）指向 tree，不是 commit：在「讀取版號」失敗，訊息說這個 tag 沒有指向 commit。
+# 不能當成「沒有 tag」而照原樣發佈。沒有 AI 請求，沒有重新建置，也沒有任何改變
 test_release_fails_when_the_tag_of_the_version_points_to_a_tree() {
   new_release_repo 0.1.0
   repo_git tag 0.1.0 "$(repo_git rev-parse 'HEAD^{tree}')" || fail "無法建立指向 tree 的 tag"
@@ -2925,9 +2915,9 @@ assert_lkai_stderr_is_plain() {
   assert_equals "0" "$(grep -c -E '^::[0-9a-fA-F]{32,}::$' "$TEST_STDERR")" "不該有 ::<token>:: 那一行"
 }
 
-# GITHUB_ACTIONS 是 true，升級等級的請求以 1 結束，stderr 是多行、含 ::add-mask::x：lkai 的 stderr 是 AI 寫的文字
-# （模型的拒答、被截斷的回答等），要保留在 release.sh 自己的 stderr，而且在同一個流以
-# ::stop-commands::<token> 與 ::<token>:: 包起來，GitHub 才不會執行裡面的 workflow command。
+# 在 GitHub Actions 中，升級等級的請求以 1 結束，lkai 的 stderr 有多行，其中一行是 ::add-mask::x：
+# release.sh 的 stderr 保留這段文字，並包在 stop-commands 的標記之間。
+# lkai 的 stderr 可能有模型的拒答，不包起來的話，GitHub 會執行裡面的 workflow command。
 # 依據 spec「AI text in the job log」的「wherever release.sh writes text that comes from an AI answer to stdout or stderr」
 test_release_stderr_of_the_bump_level_request_is_wrapped_in_stop_commands() {
   fixture_version_bump
@@ -2997,9 +2987,10 @@ test_release_signal_during_a_request_reports_the_failed_step() {
   assert_no_release_created
 }
 
-# 供應商與模型是原樣交給 lkai 的值，spec 不允許 release.sh 檢查它們，所以不拒絕；但寫進訊息與報告時，
-# LF 要換成可見的 <LF>，免得值裡的一行變成另一條 workflow command。沒有可發佈的變更（不送請求）：
-# 模型含 LF 與 ::warning::y 時，報告的那一行是「模型：x<LF>::warning::y」，stdout 與 stderr 都沒有以 ::warning:: 開頭的行
+# 模型的值含 LF 與 ::warning::y：不拒絕，但寫進訊息與報告時，LF 顯示成 <LF>。
+# spec 不允許 release.sh 檢查供應商與模型，所以值原樣交給 lkai。
+# 不換掉 LF 的話，值裡的一行會變成另一條 workflow command。
+# 這裡用沒有可發佈的變更的 repo，不送請求。
 test_release_model_with_a_workflow_command_is_shown_on_one_line() {
   fixture_nothing_to_release
   use_github_actions
@@ -3067,10 +3058,10 @@ test_release_commit_failure_restores_the_version_file() {
 # git 指令失敗時的處理、被訊號中止時的 lkai stderr
 # ---------------------------------------------------------------------------
 
-# run_release_with_failing_git <git 的引數的開頭> [<退出碼>]：執行 release.sh，但 PATH 最前面有一個 git 包裝：
-# 引數以 <git 的引數的開頭>（例如 "tag --list"）開頭時，印一行訊息並以 <退出碼>（預設 1）結束，其他情況
-# exec 真正的 git。真正的 git 的路徑在改 PATH 之前記下；包裝只在 release.sh 執行期間生效，
-# fixture 與之後的檢查都用真正的 git
+# run_release_with_failing_git <git 的引數的開頭> [<退出碼>]：執行 release.sh，期間以一個 git 包裝取代 git。
+# - 引數以 <git 的引數的開頭> 開頭時，例如 "tag --list"，印一行訊息並以 <退出碼> 結束，預設是 1。
+# - 其他情況執行真正的 git。
+# fixture 與之後的檢查都用真正的 git。
 run_release_with_failing_git() {
   local real_git wrapper_dir="$TEST_TMP/git-wrapper"
   real_git="$(command -v git)" || fail "找不到 git"
@@ -3152,9 +3143,9 @@ test_release_repair_fails_when_a_version_tag_points_to_a_tree() {
   assert_no_lkai_request
 }
 
-# 升級等級的請求進行中收到 TERM，lkai 已經把 stderr 寫進收 stderr 的檔案（假的 lkai 先送訊號、再寫 stderr，
-# release.sh 的 trap 要等 lkai 結束才執行，所以檔案已經寫完）：那段 AI 的文字不能遺失，要在 GitHub Actions 中
-# 以 ::stop-commands::<token> 與 ::<token>:: 包起來印出；報告仍有失敗的步驟
+# 升級等級的請求進行中收到 TERM：lkai 的 stderr 不能遺失，要包在 stop-commands 的標記之間印出。
+# 報告仍有失敗的步驟。
+# release.sh 的 trap 要等 lkai 結束才執行，所以這時 stderr 已經寫進檔案
 test_release_signal_during_a_request_keeps_the_stderr_of_lkai() {
   fixture_version_bump
   use_github_actions
@@ -3173,10 +3164,11 @@ test_release_signal_during_a_request_keeps_the_stderr_of_lkai() {
   assert_no_release_created
 }
 
-# 訊號在 fallback 那一次嘗試期間到達：GITHUB_ACTIONS 是 true，升版，升級等級的請求主要供應商以 1 結束、改用 fallback；
-# fallback 那一次對 release.sh 送 TERM（FAKE_LKAI_SIGNAL_PROVIDER=openai），並寫一段 stderr。以 1 結束；fallback 的 stderr
-# 由 finish 補印，包在 ::stop-commands::<token> 與 ::<token>:: 之間，只出現一次；報告與 job summary 寫出計畫、fallback 的
-# 供應商與模型、改用 fallback 的請求與失敗的步驟；沒有第三次嘗試，也沒有送 Release Notes；repo 與 remote 沒有改變
+# 升級等級的請求，主要供應商以 1 結束，改用 fallback 的那一次收到 TERM：
+# - fallback 的 stderr 由 finish 補印一次，包在 stop-commands 的標記之間。
+# - 報告與 job summary 仍寫出 fallback 的設定、改用 fallback 的請求與失敗的步驟。
+# - 沒有第三次嘗試，也沒有送 Release Notes 的請求。
+# 訊號由假的 lkai 送給 release.sh，以 FAKE_LKAI_SIGNAL_PROVIDER=openai 限定在 fallback 那一次。
 # spectra-scenario: release-automation / Report a failed run
 # spectra-scenario: release-automation / Report the requests that used the fallback
 test_release_signal_during_the_fallback_attempt_keeps_its_stderr() {

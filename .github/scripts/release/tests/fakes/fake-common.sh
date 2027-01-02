@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # fake-common.sh：假的 lkai、gh、swift、gradlew、curl 共用的函式，由這些假指令載入，不單獨執行。
 #
-# - 假指令把「收到的引數」「收到的 prompt」與「Release 紀錄」寫在 FAKE_LOG_DIR，測試再去檢查。
-# - FAKE_LOG_DIR 只記錄引數（lkai 另外記下引數個數）與 prompt 檔案，不記錄任何環境變數或憑證，
-#   所以 script 若把憑證放進命令列引數，測試在 FAKE_LOG_DIR 裡找得到它，就看得出來。
-# - 換發 Anthropic access token 的測試要看憑證有沒有交到對的地方，所以憑證另外記在 FAKE_LOG_DIR 以外的
-#   FAKE_CREDENTIALS_DIR（都是測試用的假值）。
+# - 假指令把收到的引數、prompt 與 Release 紀錄寫在 FAKE_LOG_DIR，測試再去檢查。
+# - FAKE_LOG_DIR 不記錄任何環境變數或憑證。
+#   在那裡找得到憑證時，就是 script 把它放進了命令列引數、prompt 或 Release 的內容。
+# - 換發 Anthropic access token 的測試要看憑證有沒有交到對的地方。
+#   憑證另外記在 FAKE_LOG_DIR 以外的 FAKE_CREDENTIALS_DIR，都是測試用的假值。
 #
 # FAKE_LOG_DIR 內的檔案：
 #   calls.log                     每次呼叫一行，依先後排列：lkai bump-level、lkai release-notes、lkai -v、
