@@ -63,7 +63,7 @@ def anthropic_events(chunks, stop="end_turn", model="", details=None):
 def anthropic_start(model):
     return [
         sse("message_start", type="message_start",
-            message={"id": "msg_1", "type": "message", "role": "assistant", "content": [], "model": f"{model}-stub",
+            message={"id": "msg_1", "type": "message", "role": "assistant", "content": [], "model": f"{model}-mock",
                      "stop_reason": None, "stop_sequence": None,
                      "usage": {"input_tokens": 10, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 3,
                                "output_tokens": 1}}),
@@ -91,7 +91,7 @@ def openai_delta(text):
 
 
 def openai_end(model, status="completed", reason=None):
-    response = {"id": "resp_1", "object": "response", "status": status, "model": f"{model}-stub", "output": [],
+    response = {"id": "resp_1", "object": "response", "status": status, "model": f"{model}-mock", "output": [],
                 "incomplete_details": {"reason": reason} if reason else None,
                 "usage": {"input_tokens": 15, "input_tokens_details": {"cached_tokens": 3}, "output_tokens": 7,
                           "output_tokens_details": {"reasoning_tokens": 2}}}
@@ -114,7 +114,7 @@ def gemini_end(model, status="completed"):
     return [
         sse("step.stop", event_type="step.stop", index=0),
         sse("interaction.completed", event_type="interaction.completed",
-            interaction={"id": "int_1", "status": status, "model": f"{model}-stub",
+            interaction={"id": "int_1", "status": status, "model": f"{model}-mock",
                          "usage": {"total_input_tokens": 15, "total_cached_tokens": 3, "total_output_tokens": 5,
                                    "total_thought_tokens": 2}}),
     ]
@@ -149,7 +149,7 @@ def stream_error(provider, code, message):
     return sse("error", event_type="error", error={"code": code, "message": message})
 
 
-def http_error(provider, status, code, message="stub error", headers=None):
+def http_error(provider, status, code, message="mock error", headers=None):
     """非 2xx 的回應。"""
     if provider == "anthropic":
         body = {"type": "error", "error": {"type": code, "message": message}}

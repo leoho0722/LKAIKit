@@ -29,28 +29,46 @@ import java.util.concurrent.TimeUnit
 
 /** 從標準輸入讀到的一個情境；欄位和 Swift 版的使用者程式相同。 */
 private class ConsumerCase(
+    /** 供應商，值和 `lkaikit` 的子套件名稱相同，例如 `anthropic`。 */
     val provider: String,
+    /** 憑證的種類，`apiKey` 或 `accessToken`。 */
     val credential: String,
+    /** 明顯是假的憑證。 */
     val key: String,
+    /** 模型名稱，同時是情境的名稱。 */
     val model: String,
+    /** 呼叫方式：`stream`、`invoke`，或收到第一段文字就取消的 `cancel`。 */
     val operation: String,
 )
 
 /** 一個情境交出的結果，以一行 JSON 寫到標準輸出；欄位和 Swift 版的使用者程式相同。 */
 private class ConsumerResult(private val case: ConsumerCase) {
+    /** 收到的文字，依序接起來。 */
     var text = ""
+    /** 收到幾段文字。 */
     var deltas = 0
+    /** 結束原因。 */
     var finish: String? = null
+    /** 錯誤的種類。 */
     var error: String? = null
+    /** 錯誤帶的技術文字。 */
     var detail: String? = null
+    /** 供應商要求等待的秒數。 */
     var retryAfter: Long? = null
+    /** 錯誤帶的 HTTP 狀態碼。 */
     var status: Int? = null
+    /** 原封不動再送一次是否可能成功；沒有錯誤時為 null。 */
     var isRetryable: Boolean? = null
+    /** 輸入、輸出、快取與推理的 token 數。 */
     var usage: List<Int?>? = null
+    /** 實際回答的模型。 */
     var respondingModel: String? = null
+    /** 取消之後等多久才結束，單位為毫秒。 */
     var cancelMilliseconds: Long? = null
+    /** 印出 client、錯誤與結果時，是否出現憑證。 */
     var hasLeakedKey = false
 
+    /** 把結束原因與用量寫進結果。 */
     fun record(completion: LKAIChatCompletion) {
         finish = when (completion.finishReason) {
             LKAIFinishReason.COMPLETED -> "completed"
@@ -64,6 +82,7 @@ private class ConsumerResult(private val case: ConsumerCase) {
         respondingModel = completion.respondingModel
     }
 
+    /** 把錯誤的種類與附帶的資料寫進結果，並檢查印出錯誤時有沒有憑證。 */
     fun record(exception: LKAIException) {
         isRetryable = exception.isRetryable
         when (exception) {
@@ -97,6 +116,7 @@ private class ConsumerResult(private val case: ConsumerCase) {
         hasLeakedKey = hasLeakedKey || case.key in exception.stackTraceToString()
     }
 
+    /** 一行 JSON，寫到標準輸出給檢查腳本讀。 */
     fun toJson(): String {
         val json = buildJsonObject {
             put("provider", case.provider)
@@ -131,14 +151,14 @@ private fun makeClient(case: ConsumerCase, engine: HttpClientEngine): LKAIChatCl
     }
 
 /** 建立 OkHttp engine，以 App 也能使用的 interceptor 把送往官方網址的請求改送到本機的替身伺服器。 */
-private fun makeEngine(stubAddress: String): HttpClientEngine {
-    val stub = stubAddress.toHttpUrl()
+private fun makeEngine(mockAddress: String): HttpClientEngine {
+    val mock = mockAddress.toHttpUrl()
     return OkHttp.create {
         config {
             readTimeout(60, TimeUnit.SECONDS)
             addInterceptor { chain ->
                 val original = chain.request()
-                val url = original.url.newBuilder().scheme(stub.scheme).host(stub.host).port(stub.port).build()
+                val url = original.url.newBuilder().scheme(mock.scheme).host(mock.host).port(mock.port).build()
                 chain.proceed(
                     original.newBuilder().url(url).header("X-Verify-Original-URL", original.url.toString()).build(),
                 )
@@ -210,7 +230,7 @@ private suspend fun run(case: ConsumerCase, engine: HttpClientEngine): ConsumerR
 }
 
 fun main() {
-    val engine = makeEngine(System.getenv("LKAI_VERIFY_STUB"))
+    val engine = makeEngine(System.getenv("LKAI_VERIFY_MOCK"))
     runBlocking {
         generateSequence(::readLine).forEach { line ->
             val fields = Json.parseToJsonElement(line).jsonObject

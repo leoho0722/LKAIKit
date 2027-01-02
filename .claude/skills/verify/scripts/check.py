@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from scenarios import PARTIAL, PROVIDERS, SCENARIOS, TEXT, expected, fake_key, providers_of
-from stub_server import StubServer
+from mock_server import MockServer
 
 REPO = Path(os.environ["VERIFY_REPO"])
 WORK = Path(os.environ["VERIFY_WORK"])
@@ -150,7 +150,7 @@ def run_consumer(target, command, server):
                          "model": f"{scenario}.{target}{index}", "operation": operation})
              for index, (scenario, provider, credential, operation) in enumerate(cases)]
     environment = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR") if name in os.environ}
-    environment["LKAI_VERIFY_STUB"] = server.address
+    environment["LKAI_VERIFY_MOCK"] = server.address
     stderr_path = report.directory / "stderr.txt"
     results = []
     still_connected = set()
@@ -204,7 +204,7 @@ def run_consumer(target, command, server):
             if expectation.get("error"):
                 expectation["text"] = ""
         if expectation.get("finish"):
-            expectation |= {"error": None, "respondingModel": f"{model}-stub"}
+            expectation |= {"error": None, "respondingModel": f"{model}-mock"}
         problems = compare(result, expectation | {"hasLeakedKey": False})
         problems += request_problems(server, model, provider, credential, "哈囉")
         if operation == "cancel":
@@ -255,7 +255,7 @@ class Lkai:
     def start(self, arguments, environment=None):
         self.options |= {argument.split("=")[0] for argument in arguments if argument.startswith("--")}
         variables = {name: os.environ[name] for name in ("HOME", "TMPDIR") if name in os.environ}
-        variables |= {"LKAI_VERIFY_STUB": self.server.address,
+        variables |= {"LKAI_VERIFY_MOCK": self.server.address,
                       "DYLD_INSERT_LIBRARIES": str(WORK / "bin" / "redirect.dylib")}
         return subprocess.Popen([self.binary, *arguments], env=variables | (environment or {}),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -480,11 +480,11 @@ def main(targets):
         print("無法執行：對外連線沒有被擋下，為了不連到真的 API，不執行任何檢查", file=sys.stderr)
         return 2
     if targets[0] == "try":
-        try_lkai(StubServer(), targets[1:])
+        try_lkai(MockServer(), targets[1:])
         return 0
     passed = True
     for target in targets:
-        server = StubServer()
+        server = MockServer()
         if target == "lkai":
             passed &= run_lkai(server)
         else:

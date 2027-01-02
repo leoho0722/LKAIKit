@@ -1,5 +1,5 @@
 //
-//  StubURLProtocol.swift
+//  MockURLProtocol.swift
 //  LKAIKitConsumer
 //
 //  Created by Leo Ho on 2027/1/3.
@@ -8,12 +8,12 @@
 import Foundation
 
 /// 把送往供應商官方網址的請求改送到本機的替身伺服器，由 App 也能使用的 `URLSessionConfiguration.protocolClasses` 安裝
-final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+final class MockURLProtocol: URLProtocol, @unchecked Sendable {
 
     // MARK: - Properties
 
     /// 替身伺服器的位置，例如 `http://127.0.0.1:12345`
-    static let stubAddress = ProcessInfo.processInfo.environment["LKAI_VERIFY_STUB"] ?? ""
+    static let mockAddress = ProcessInfo.processInfo.environment["LKAI_VERIFY_MOCK"] ?? ""
 
     /// 實際連到替身伺服器的 `URLSession`
     private var forwardingSession: URLSession?
@@ -21,7 +21,7 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
 
 // MARK: - URLProtocol
 
-extension StubURLProtocol {
+extension MockURLProtocol {
 
     /// 接手這個 `URLSession` 的每一個請求
     ///
@@ -42,14 +42,14 @@ extension StubURLProtocol {
     /// 把網址換成替身伺服器再送出，原本的網址放在標頭，讓替身知道是哪一家供應商
     override func startLoading() {
         guard let url = request.url,
-              let stub = URLComponents(string: Self.stubAddress),
+              let mock = URLComponents(string: Self.mockAddress),
               var target = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
-        target.scheme = stub.scheme
-        target.host = stub.host
-        target.port = stub.port
+        target.scheme = mock.scheme
+        target.host = mock.host
+        target.port = mock.port
         var forwarded = request
         forwarded.url = target.url
         forwarded.setValue(url.absoluteString, forHTTPHeaderField: "X-Verify-Original-URL")
@@ -72,7 +72,7 @@ extension StubURLProtocol {
 
 // MARK: - URLSessionDataDelegate
 
-extension StubURLProtocol: URLSessionDataDelegate {
+extension MockURLProtocol: URLSessionDataDelegate {
 
     /// 收到回應的狀態與標頭時，交給使用者程式的 `URLSession`
     ///
@@ -122,7 +122,7 @@ extension StubURLProtocol: URLSessionDataDelegate {
 
 // MARK: - Private Method
 
-private extension StubURLProtocol {
+private extension MockURLProtocol {
 
     /// 讀完請求內容
     ///

@@ -18,7 +18,7 @@ GATE_TIMEOUT = 30
 PIECE = 7  # 刻意把內容切成小塊，多位元組的字會被切在兩塊之間
 
 
-class StubServer(ThreadingHTTPServer):
+class MockServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 64
 

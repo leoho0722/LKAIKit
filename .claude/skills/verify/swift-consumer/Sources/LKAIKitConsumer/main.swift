@@ -213,7 +213,7 @@ func run(_ consumerCase: ConsumerCase, session: URLSession) async -> ConsumerRes
 }
 
 let configuration = URLSessionConfiguration.ephemeral
-configuration.protocolClasses = [StubURLProtocol.self]
+configuration.protocolClasses = [MockURLProtocol.self]
 let session = URLSession(configuration: configuration)
 let decoder = JSONDecoder()
 let encoder = JSONEncoder()
