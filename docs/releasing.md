@@ -179,7 +179,7 @@
     把 fallback 改成別家或停用時，下面這些段落寫明本 repo 的 fallback 是 codex，要一起更新（可以用 `grep -n -i 'fallback' AGENTS.md README.md docs/releasing.md docs/adding-a-provider.md .github/workflows/release.yml` 對照；與 Anthropic 拒答備援有關的命中（`refusalFallback`、`LKAnthropicRefusalFallback`、`fallbacks`／`Fallbacks`、Anthropic 回應中的 `fallback` 區塊）和這裡無關；其餘描述 fallback 機制、沒有寫明本 repo 的 fallback 是 codex 的命中，不必隨供應商更新）：
     - `AGENTS.md`：「專案說明」中 `lkai` executable 那一條，以及「架構」的「發版」那一條。
     - `README.md`：「支援的供應商」的 Codex 說明（「一般只用在私有 repo 的 CI」那一條與更新 secret 指令旁的括號）、「GitHub Action：Setup lkai」中 Codex 的說明，以及「發版」一節。
-    - `docs/releasing.md`：第 2 章的「AI 請求與費用」、3.4 的「試跑 fallback」、3.5 的供應商表（codex 那一列）、「設定與停用」的指令、「Codex 的 token」整段，4.1 的「fallback 也失敗」，5.2 的最壞耗時（Codex 一個請求的耗時）與延後處理（子行程看得到 Codex token）兩條，以及 6.1。
+    - `docs/releasing.md`：第 2 章的「AI 請求與費用」、3.4 的「試跑 fallback」、3.5 的供應商表（codex 那一列）、「設定與停用」的指令、「Codex 的 token」整段，4.1 的「fallback 也失敗」，5.2 的最壞耗時（Codex 一個請求的耗時）與延後處理（子行程看得到 Codex token）兩條，以及第 6 章。
     - `docs/adding-a-provider.md`：第 3 章的 Codex 憑證那一條與「可以不接」那一條、第 4 章對照表的「CI 的使用規則」一列、第 5 章的 `add-codex-provider` 發版那一列，以及第 7 章的 `add-codex-provider` 與 `add-release-fallback-provider` 的各列。
     - `.github/workflows/release.yml`：「發版」step 中傳入 `LKAI_CODEX_ACCESS_TOKEN` 的那一行與上方的註解。這段文字不一定含 fallback 這個字，`grep` 可能找不到，要自己看；codex 不再用在發版（主要與 fallback 都不用）時，這一行與註解一起移除，`test-release.sh` 中檢查這一行的兩個測試（`test_release_workflow_maps_the_fallback_variables_and_the_codex_token` 與 `test_release_workflow_passes_the_codex_token_only_to_the_release_step`）也要一起改。傳入 `LKAI_CODEX_ACCESS_TOKEN` 同時是 release-automation spec「Release provider and model selection」的 SHALL（情境「Map the fallback variables and the Codex token」），所以移除這一行不能只改 workflow：要另開 change，修改 spec 中列出 secret 的那一句與那個情境（寫法比照下面「新增一家供應商」列出 spec 的那一句），再改 workflow 與測試。
   - **解析**（步驟「解析供應商與模型」，在送出任何 AI 請求之前）：
@@ -213,7 +213,7 @@
     - 呼叫的端點沒有公開文件，OpenAI 可能不經通知修改或封鎖。被封鎖或額度用完時，fallback 以 1 失敗，結果等同沒有 fallback。
     - token 代表 owner 的 ChatGPT 帳號，範圍比 API 金鑰大。它只傳給「發版」step，release workflow 不由 PR 觸發（只由 push 到 `main` 與有寫入權限的人手動觸發），GitHub 在 log 中遮蔽 secret 的值；但 `release.sh` 的子行程（`git`、`gh`、重新建置時的 `swift build`）和 Anthropic 的金鑰一樣看得到這個環境變數。
     - 和 owner 自己使用 Codex 共用方案額度。
-    - GitHub-hosted runner 呼叫 Codex 端點沒有被擋、`gpt-6.2-astra` 可用，這項實測的出處是另一個 repo（naver-blog-image-downloader）的 run 47524313160，不是本 repo 的 run。
+    - GitHub-hosted runner 呼叫 Codex 端點沒有被擋、`gpt-6.2-astra` 可用，這項實測的出處是另一個 repo（naver-blog-image-downloader）的 run 47524313160。本 repo 的 runner 也呼叫得到端點，但還沒有由 Codex 完成過回答（見第 6 章）。
   - **停用**：刪除兩個 fallback 的 variables（指令見「fallback」的「設定與停用」）；不再需要 token 時，另外執行 `gh secret delete LKAI_CODEX_ACCESS_TOKEN`。
   - **把主要供應商設成 codex**：把預設供應商（`LKAI_RELEASE_DEFAULT_PROVIDER`）或手動觸發的 `provider` 設成 `codex` 現在可行，前提是有這個 secret，而且模型是 ChatGPT 方案可以用的 Codex 模型。fallback 的供應商與模型和主要的完全相同時，這次不使用 fallback（見上面的解析表）。沒有這個 secret 時，`lkai` 在送出前以缺少憑證拒絕（退出碼 64）：啟用了 fallback 就改用 fallback，否則這次執行在第一次呼叫 `lkai` 的步驟失敗，還沒有改任何東西（4.1 的第一列，或需要補建 Release 時的「補建 Release」那一列）；改回其他供應商後重跑即可。
 - **新增一家供應商**：`lkai` 要先支援它（見 `docs/adding-a-provider.md`）。發版這邊要改的有五處：`release.yml` 的 `env` 加上這家的 secret、`kotlin-release.yml` 的 `prepare` job 加上同一行（測試是 `test-kotlin-release.sh`）、release-automation spec 中列出 secret 的那一句、`.github/scripts/release/tests/test-release.sh` 的 `test_release_workflow_maps_the_fallback_variables_and_the_codex_token`（它逐一斷言「發版」step 的 secret 對應，替新的那一行 `env` 加斷言），以及 GitHub 上的 repository secret；不論要當主要供應商或 fallback 用，都需要這五處。不打算用在本 repo 的發版時可以不改這五處，但要在供應商表註明這家沒有接上本 repo 的發版、沒有對應的 repository secret。
@@ -347,7 +347,6 @@ gh workflow enable release.yml
 ### 5.2 其他限制
 
 - 以 `GITHUB_TOKEN` 建立的 Release 不會觸發其他 workflow。
-- 第一個 tag 之後，`docs/spectra/config.yaml` 的「API 演進規則」開始生效。例如公開 enum 的 case 增減 associated value，會破壞 App 建立與比對那個 case 的寫法，第一個 release tag 之後要加資料時，改用 struct 帶資料。
 - 新增組成 Swift Package、`lkai` 或 setup action 的檔案，而且不在會發版的檔案（見 3.1）之內時（例如 `Sources/` 以外的 plugin 資料夾），要加進清單，否則只改它的合併不會發版。一起修改：
   - spec：release-automation「Release-neutral files」的定義，以及它的兩張範例表（「changed files and whether the workflow runs」與「changed file and plan」）。
   - `release.yml` 的 `paths` 與 `release.sh` 的 `release_relevant_patterns`：兩處寫成同樣的清單，順序也相同。只有兩種形狀可以照抄：檔案的完整路徑（不以 `/` 開頭或結尾，不含 `//` 與 `.`、`..` 的路徑片段，也不含 `*`、`?`、`+`、`[`、`]`、`!`），以及以 `/**` 結尾的資料夾。資料夾一律寫成 `<資料夾>/**`：git 把資料夾名稱（例如 `Tests`）或以 `/` 結尾的路徑當成整個資料夾，GitHub 的 pattern 只比對名稱相同的檔案。其他形狀在 GitHub 與 git 的語意不同或沒有查證（例如 GitHub 的 `?` 是「前一個字元出現零或一次」，git 的 `?` 是任意一個字元），要另外換算 `release.sh` 的寫法，並擴充 `test-release.sh` 讀取 `paths` 的規則。
@@ -379,49 +378,13 @@ gh workflow enable release.yml
     - **觸發條件**：核心規則其中一項在任一邊改變，或出現第三個呼叫端。修改本 repo `ask_lkai` 的重送條件就是這種時機。
     - **到時的做法**：評估把重送規則收進 `lkai`；收進去時，bash 測試的假 `lkai`（`.github/scripts/release/tests/fakes/lkai` 的 `FAKE_LKAI_FAIL_*`）與重送的測試搬到 Swift 那一側。
 
-## 6. 第一次發版後的確認
+## 6. 第一次由 fallback 完成的發版之後
 
-合併進 `main` 的那次 push 就是 release workflow 的第一次執行，直接照原樣發佈 `0.1.0`。下列項目在合併前只經過內容審查、`actionlint` 與本機試跑，沒有實際執行過：`GITHUB_TOKEN` 的 push 權限、atomic push、`gh release create`、路徑篩選（當時是 `paths-ignore`）、dispatch 的輸入，以及 push 觸發時 `inputs` 的取值。合併前先確認 repository secret `LKAI_ANTHROPIC_API_KEY` 已經設定（`gh secret list`）；沒有設定時，第一次發版會在送出請求之前失敗，設定後以 `workflow_dispatch` 重跑即可。
+Codex 在本 repo 的發版只用過一次（2026-12-11，run 48744515391）：Anthropic 額度不足，「判斷升級等級」改用 `codex / gpt-6.2-astra` 重送，約 0.7 秒後服務回報額度用完，那次發版失敗，`0.3.1` 由 owner 手動發佈。這次確認了本 repo 的 runner 呼叫得到 Codex 的端點，警告與報告也和 3.6 相同；`gpt-6.2-astra` 能不能回答升級等級、撰寫 Release Notes，以及要多久，還沒有確認。
 
-合併後逐項確認：
+之後第一次由 Codex 回答成功的發版（Swift 版或 Kotlin 版），確認並記下：
 
-1. **tag**：`0.1.0` 指向 release workflow 開始時 `main` 最新的 commit（沒有其他合併時，就是合併後 `main` 的最新 commit）：
+1. **耗時**：以 log 的時間估計一個 Codex 請求要多久，和 5.2 的耗時估計比較，並記下那次 `<diff>` 的大小。`<diff>` 遠小於 200,000 bytes 時，第 7 章那一列只更新已確認的部分，大的 `<diff>` 維持「留給之後」。
+2. **內容**：Release Notes 和這次的變更相符，升級等級依 3.2（Kotlin 版依 `kotlin/README.md`「自動發佈怎麼運作」）的定義合理。
 
-   ```bash
-   git fetch --tags
-   git rev-parse '0.1.0^{commit}'
-   git rev-parse origin/main
-   ```
-2. **Release**：標題是 `0.1.0`，內容是依全部 commit 標題撰寫的 Release Notes：`gh release view 0.1.0`。
-3. **job summary**：Actions 這次 run 的 summary，「模式」是 `release`（這也確認 push 觸發時 `inputs.dry_run` 是空的，模式是正式發版），計畫是 `release-as-is`，上一版是「（無）」，新版號是 `0.1.0`。
-4. **`main` 沒有多出 commit**：照原樣發佈不建立 commit，`git log origin/main` 的最新 commit 還是合併的那一個。
-
-失敗時以 `workflow_dispatch` 重跑；原因在程式時另開 change 修正。
-
-照原樣發佈只推 tag，所以版號 commit 與 atomic push 要到第一次升版才會實際執行。第一次升版之後也確認：`main` 多一個 `chore: 版本號更新為 <版號>` 的 commit，author 與 committer 都是 `github-actions[bot]`，只改 `Sources/LKAICore/LKAIKitInfo.swift` 的版號那一行；新的 tag 指向它；`git show <tag>:Sources/LKAICore/LKAIKitInfo.swift` 中的版號等於 tag；Release 已建立。
-
-### 6.1 第一次改用 fallback 的發版之後
-
-fallback（3.5）合併之後，第一次真的改用 fallback 的發版，是 Codex 與 `gpt-6.2-astra` 在本 repo 的 runner 上的第一次實際呼叫。合併前只有內容審查、`actionlint`、bash 測試與本機試跑：本機試跑（2026-12-09）改用 `openai / gpt-6-luna`，驗證了重送、警告、報告與 Release Notes 的流程，沒有驗證 Codex 本身；GitHub-hosted runner 呼叫 Codex 的端點沒有被擋、`gpt-6.2-astra` 可用，出處是另一個 repo 的 run（見 3.5 的「公開 repo 的風險」）。Anthropic 的額度仍不足時，合併那次 push 的發版就是這一次（計畫是升版）；主要供應商恢復之後，要等到它下一次沒有回答的發版。合併當天先依 3.5 的指令更新 repository secret `LKAI_CODEX_ACCESS_TOKEN`：token 最多約 10 天到期，審查期間拉長時，合併前設定的那一份可能已經過期。
-
-這次發版能確認的是：本 repo 的 runner 能呼叫 Codex 的端點、token 與 `gpt-6.2-astra` 可用、能回答升級等級並撰寫 Release Notes。能不能處理程式碼 diff，要看那次 prompt 的 `<diff>` 是不是空的（`<diff>` 只放哪些路徑見第 2 章「AI 請求與費用」；升版時新版號的 tag 打在請求之後的版號 commit 上，那個 commit 對 `Sources/LKAICore/LKAIKitInfo.swift` 的修改不在 prompt 裡，所以只看範圍內版號 commit 以外的變更，不要拿兩個 tag 直接比較）：第一次改用 fallback 的就是合併那次時，`<diff>` 是空的（`add-release-fallback-provider` 沒有改那些路徑），prompt 只有 commit 標題與變更統計，處理 diff 的能力留給本節最後一段；不是合併那次時，`<diff>` 可能不是空的，那次也一併確認處理 diff 的能力。
-
-這次發版之後逐項確認：
-
-1. **log 的警告**：「發版」step 的 log 中，每個改用 fallback 的請求有一行警告（升版而且兩個請求都改用時是兩行，「判斷升級等級」與「撰寫 Release Notes」各一行），內容是 `<步驟>：主要供應商 <供應商> / <模型> 失敗（退出碼 <N>），改用 fallback codex / gpt-6.2-astra 重送`。每行警告之前是主要供應商的 stderr（失敗的原因看這裡，見 3.5「警告的意思」）。`lkai` 成功時不寫 stderr，所以 Codex 的請求成功時，警告之後通常沒有另一段 stderr，也沒有第二組標記；Codex 失敗或輸出被截斷時才有它的 stderr，接在警告之後、包在另一組標記之間（見 3.6）。
-2. **job summary**：「改用 fallback 的請求」列出「判斷升級等級、撰寫 Release Notes」（需要補建 Release 時還有「補建 Release」），「fallback 供應商」「fallback 模型」是 `codex`、`gpt-6.2-astra`，「供應商」「模型」仍是主要的組合（見 3.6）。
-3. **耗時**：以 log 的時間估計一個 Codex 請求大約要多久（本 repo 還沒有量過，和 5.2 的耗時估計比較），並註明那次 `<diff>` 是不是空的：是空的時候，量到的是小輸入的耗時。
-4. **Release 的內容與升級等級**：`gh release view <新版號>` 的 Release 已建立，Release Notes 不是空的、內容和這次的變更相符；job summary 的「升級等級」依 3.2 的定義判斷合不合理。`<diff>` 是空的時候，這項只確認它能憑 commit 標題與變更統計作答，不確認它處理 diff 的能力。
-
-失敗時依 4.1 接手（Codex 額度用完、端點被封鎖、模型不可用、token 到期），再以 `workflow_dispatch` 重跑；原因在程式時另開 change 修正。
-
-確認之後回頭更新這些文件，把「本 repo 還沒有自己的實測」改成這次 run 的結果：
-
-- `README.md`：「GitHub Action：Setup lkai」中 Codex 的說明裡，呼叫 Codex 端點那一條，目前只留結論（沒有被擋）並指向 `docs/adding-a-provider.md` 第 7 章。結論不變（沒有被擋）時 README 不必改；被擋時才改那一條的結論。README 不寫 run 編號，實測的出處放在 `docs/adding-a-provider.md` 第 7 章。
-- 本檔 3.5 引用的實測出處：「公開 repo 的風險」的最後一條，目前引用另一個 repo 的 run；加上本 repo 的 run。
-- 本檔 5.2 最壞耗時的估計：把「Codex 一個請求要多久沒有在本 repo 量過」改成實測的耗時，並註明那次 `<diff>` 是不是空的。
-- `docs/adding-a-provider.md` 第 4 章「CI 的使用規則」一列與第 7 章：`add-codex-provider` 那一列「本 repo 的 release workflow 還沒有自己的實測」改成本 repo 的實測，`add-release-fallback-provider`「Codex 在本 repo 的 runner 能不能呼叫、token 與 `gpt-6.2-astra` 能不能用，以及小輸入時一個請求的耗時」那一列的狀態改成「已解決」並寫下結果與一個請求的耗時（註明那次 `<diff>` 是不是空的）。「`gpt-6.2-astra` 處理不是空的 `<diff>`（最大 200,000 bytes）的結果與耗時」那一列：那次 `<diff>` 不是空的時一起回填，是空的時留給本節最後一段的那次發版。同一個 change 在第 7 章的另外兩列這次不回填，狀態維持「留給之後」：「子行程看得到 Codex token」與「重送規則在 naver-blog-image-downloader 與本 repo 各寫一份」是留給之後的延後事項（見 5.2）。
-
-這些回填要改的檔案都是不發版的檔案（見 3.1），單獨開 PR 合併也不會再發一次版。
-
-第一次改用 fallback 時 `<diff>` 是空的話，之後第一次 `<diff>` 不是空的、而且改用 fallback 的發版，再記一次：結果（Release Notes 的內容和升級等級合不合理）與一個請求的耗時（同第 3 項），並把 `docs/adding-a-provider.md` 第 7 章「`gpt-6.2-astra` 處理不是空的 `<diff>`（最大 200,000 bytes）的結果與耗時」那一列改成已解決。結果是逾時、輸出被截斷或超過上下文上限時，依 4.1 接手，並評估 fallback 的模型（`LKAI_RELEASE_FALLBACK_MODEL`）或 diff 的上限（5.2）。
+結果寫回 3.5 的「公開 repo 的風險」、5.2 的最壞耗時，以及 `docs/adding-a-provider.md` 第 4 章「CI 的使用規則」一列與第 7 章 `add-release-fallback-provider`「`gpt-6.2-astra` 在本 repo 的發版能不能完成回答」那一列。失敗時依 4.1 接手；逾時、輸出被截斷或超過上下文上限時，評估 fallback 的模型（`LKAI_RELEASE_FALLBACK_MODEL`）或 diff 的上限（5.2）。

@@ -154,18 +154,16 @@ code:
   - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
   - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIHTTPLineSplitterTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIServerSentEventParserTests.swift
   - Tests/LKAIKitTests/ExportsTests.swift
 -->
 
@@ -231,18 +229,16 @@ code:
   - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
   - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIHTTPLineSplitterTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIServerSentEventParserTests.swift
   - Tests/LKAIKitTests/ExportsTests.swift
 -->
 
@@ -302,18 +298,16 @@ code:
   - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
   - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIHTTPLineSplitterTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIServerSentEventParserTests.swift
   - Tests/LKAIKitTests/ExportsTests.swift
 -->
 
@@ -380,18 +374,16 @@ code:
   - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
   - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIHTTPLineSplitterTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIServerSentEventParserTests.swift
   - Tests/LKAIKitTests/ExportsTests.swift
 -->
 
@@ -469,18 +461,16 @@ code:
   - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
   - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIHTTPLineSplitterTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIServerSentEventParserTests.swift
   - Tests/LKAIKitTests/ExportsTests.swift
 -->
 
@@ -609,18 +599,16 @@ code:
   - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
   - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIHTTPLineSplitterTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIServerSentEventParserTests.swift
   - Tests/LKAIKitTests/ExportsTests.swift
 -->
 
@@ -673,18 +661,16 @@ code:
   - Tests/LKAIAnthropicTests/LKAnthropicClientTestSupport.swift
   - Tests/LKAIAnthropicTests/LKAnthropicClientTests.swift
   - Tests/LKAICoreTests
-  - Tests/LKAICoreTests/LKAIChatClientProtocolTests.swift
-  - Tests/LKAICoreTests/LKAIChatRequestTests.swift
-  - Tests/LKAICoreTests/LKAIChatStreamTests.swift
-  - Tests/LKAICoreTests/LKAIErrorTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPClientTests.swift
-  - Tests/LKAICoreTests/LKAIHTTPLineSplitterTests.swift
-  - Tests/LKAICoreTests/LKAIServerSentEventParserTests.swift
-  - Tests/LKAICoreTests/Networking/LKAIHTTPClientTestSupport.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatClientProtocolTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatRequestTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIChatStreamTests.swift
+  - Tests/LKAICoreTests/Chat/LKAIErrorTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPClientTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIHTTPLineSplitterTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTestSupport.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPLinesTests.swift
   - Tests/LKAICoreTests/Networking/LKAIHTTPResponseTests.swift
+  - Tests/LKAICoreTests/Networking/LKAIServerSentEventParserTests.swift
   - Tests/LKAIKitTests/ExportsTests.swift
 -->
 

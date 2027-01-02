@@ -126,6 +126,7 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 - **不可以**：在 public 層級擴充本 package 以外的型別；宣告 public 或 package 層級的頂層函式；在 `LKAICore` 以外讓外部型別遵循本 package 的 public protocol。
 - **API 演進**：預期會新增 case 的公開 enum 標 `@nonexhaustive`；公開 struct 新增欄位時，`public init` 的新參數給預設值；`0.1.0` 已經發佈，之後要替公開 enum 的 case 加資料時改用 struct。供應商的 change 不可以為了自己的格式修改 `LKAICore` 的共用公開型別。
 - **Swift 寫法**：依 ios-dev-kit skill 的規範。
+- **換行字元的用語**：註解、測試名稱與文件指特定的換行字元時寫 CR、LF、CRLF，不寫「回車」，也不用「換行」代表 LF；泛指一行結束或任何換行字元時（例如「去掉前後的空白與換行」）寫「換行」。
 - **測試**：每個測試上方依 spec 加 `// spectra-scenario: <capability> / <情境>`。
 - **shell 與 workflow**：寫法的限制（相容 bash 3.2 等）寫在每支 script 開頭的註解，`test-script-style.sh` 會檢查其中一部分；workflow 的第三方 action 以完整的 commit SHA 固定，`${{ }}` 先以 `env` 傳入再使用。
 - **Spectra 文件**：proposal、design、tasks 以正體中文撰寫；spec 的 Scenario 依序用 `- **GIVEN**`、`- **WHEN**`、`- **THEN**`，額外的條件或結果用 `- **AND**`。

@@ -44,7 +44,7 @@ Codex 是例外，用法不同於其他三家：
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/leoho0722/LKAIKit.git", .upToNextMinor(from: "0.1.0")),
+    .package(url: "https://github.com/leoho0722/LKAIKit.git", .upToNextMinor(from: "0.3.4")),
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -55,7 +55,7 @@ targets: [
 
 也可以在 Xcode 的 File → Add Package Dependencies… 輸入同一個網址。
 
-版號沒有 `v` 前綴。0.x 期間，破壞公開介面的變更升 MINOR，其他變更升 PATCH，所以用 `.upToNextMinor(from:)` 只會自動拿到不破壞的更新。
+範例的版號換成[最新的 Release](https://github.com/leoho0722/LKAIKit/releases/latest)，沒有 `v` 前綴。0.x 期間，破壞公開介面的變更升 MINOR，其他變更升 PATCH，所以用 `.upToNextMinor(from:)` 只會自動拿到不破壞的更新。
 
 ## 使用方式
 

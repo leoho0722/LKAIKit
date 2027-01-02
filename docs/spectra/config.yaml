@@ -13,10 +13,11 @@ context: |
     - 不在 public 層級擴充非本 package 的型別（例如 Data、String、URLRequest）；package 層級的這類擴充只允許寫在 LKAICore。
     - 不宣告 public 或 package 層級的頂層函式。
     - 非本 package 的型別遵循本 package 的 `public` protocol，只能寫在 LKAICore。
+  換行字元的用語：註解、測試名稱與文件指特定的換行字元時寫 CR、LF、CRLF，不寫「回車」，也不用「換行」代表 LF；泛指一行結束或任何換行字元時（例如「去掉前後的空白與換行」）寫「換行」。
   API 演進規則：
     - 公開 enum 預期會新增 case 時標 `@nonexhaustive`，App 的 switch 必須寫 `@unknown default`；在非 resilient 模組日後再加是 API 破壞性變更，拿掉則不會。
     - 公開 struct 之後新增欄位時，`public init` 的新參數一律給預設值，讓 App 建立這些值的程式碼（例如測試替身）不必修改。
-    - 公開 enum 的 case 增減 associated value，會破壞 App 建立與比對這個 case 的寫法（給新的 associated value 預設值只保住建立的寫法，保不住比對的寫法）；第一個 release tag 之後要加資料時，改用 struct 帶資料。
+    - 公開 enum 的 case 增減 associated value，會破壞 App 建立與比對這個 case 的寫法（給新的 associated value 預設值只保住建立的寫法，保不住比對的寫法）；`0.1.0` 已經發佈，之後要加資料時，改用 struct 帶資料。
     - 供應商的 change 不得為了自己的格式修改 LKAICore 的共用公開型別；需要修改時另開 change 修改 `chat-client` spec。
     - 新增供應商的 change 開始前，先讀 `docs/adding-a-provider.md`：逐列核對其中的供應商對照表，遵守其中的規則，並處理其中屬於該供應商的待辦。新增供應商的 change、修改 chat-client spec、任一供應商 spec 或共同流程的 change，以及修改 `LKAIKitCLI`（`lkai`）的 change，封存前都要把新的查證結果與決定更新回這份清單。系統的行為以 spec 為準；封存的 design 只記錄當時的決定，與清單不同時以清單為準。以 SSE 串流回答的供應商一律遵循 `LKAIServerSentEventChatStreaming`，不自行建立 `Task`。
   發版流程：修改發版流程的 change 開始前，先讀 `docs/releasing.md`（觸發、試跑、切換供應商與模型、失敗時怎麼接手、需要知道的限制）。修改 release-automation spec、`.github/workflows/release.yml` 或 `.github/scripts/release/` 的 change，封存前都要把變更更新回這份手冊。系統的行為以 spec 為準，手冊與 spec 不同時修正手冊。在 `Package.swift` 或 `Package.resolved` 加入或升級外部依賴、build tool plugin 或 macro 的 change，開始前也要先讀這份手冊 5.2 的「延後處理的事項」，那裡說明哪些情況算觸發（依賴讓 `lkai` 的建置用到 build tool plugin 或 macro 算；一般的 library 依賴不算，要評估的是信不信任它）：發版的 `swift build` 在有 AI 憑證與 `GH_TOKEN` 的「發版」step 執行。
@@ -31,6 +32,7 @@ rules:
   design:
     - 請使用正體中文進行撰寫
     - 請將長期架構維護列為每次提案設計的優先考量
+    - 決策依賴的技術行為（框架 API、第三方 API 的格式、工具鏈的能力）要先查證再定案：先查官方文件，文件沒有寫清楚就實測，把結果與日期寫進 Context。事前無法查證時，寫明決策是暫定的與查證失敗時的退路，並讓第一個任務先查證
   specs:
     - 使用 Given/When/Then 格式：每個 `#### Scenario:` 依序以 `- **GIVEN**`（前置條件）、`- **WHEN**`（觸發動作）、`- **THEN**`（預期結果）撰寫，額外的條件或結果以 `- **AND**` 接續
   tasks:
