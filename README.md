@@ -184,6 +184,8 @@ Kotlin 版不經過這個流程：它的版號寫在 `kotlin/gradle.properties`�
 
 - [`docs/adding-a-provider.md`](docs/adding-a-provider.md)：新增供應商時要讀的清單，包含必須遵守的規則與供應商對照表。
 - [`docs/releasing.md`](docs/releasing.md)：發版操作手冊。
+- [`docs/PRODUCT.md`](docs/PRODUCT.md)：產品原則，給誰用、取捨的順序與不收進套件的功能。
+- [`docs/DESIGN.md`](docs/DESIGN.md)：公開 API 的設計原則。
 - [`docs/SECURITY.md`](docs/SECURITY.md)：安全原則與威脅模型。
 - [`kotlin/README.md`](kotlin/README.md)：Kotlin 版的取用方式、開發與發佈。
 - [`docs/spectra/specs/`](docs/spectra/specs/)：各項功能的 spec。
