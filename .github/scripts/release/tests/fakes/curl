@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
-# 測試用的假 curl（release-automation「Release script test isolation」）：不連網，只支援 kotlin-release.sh 查詢
-# Maven Central 的那一種呼叫：以 GET 取得一個 repo1.maven.org 的網址，丟掉內容，印出狀態碼。
-# 必須帶 --output /dev/null 與 --write-out '%{http_code}'：真的 curl 少了它們印的是檔案內容，script 讀不到狀態碼。
+# 測試用的假 curl（release-automation「Release script test isolation」）：不連網，只支援發版 script 的三種呼叫，
+# 依網址分辨：
 #
-# 環境變數（都只由測試設定；假指令不讀、也不記錄其他環境變數）：
+# 1. 查詢 Maven Central（repo1.maven.org）：以 GET 取得一個網址，丟掉內容，印出狀態碼。
+#    必須帶 --output /dev/null 與 --write-out '%{http_code}'：真的 curl 少了它們印的是檔案內容，script 讀不到狀態碼。
+# 2. 取得 GitHub 的 OIDC token（TEST_OIDC_REQUEST_URL 開頭的網址）：標頭從 stdin 讀（--header @-），
+#    必須是 Authorization: Bearer 加上測試設定的請求用 token，網址必須帶 Anthropic 的 audience。每次回不同的 token。
+# 3. 換發 Anthropic 的 access token：內容從 stdin 讀（--data-binary @-）。回應的內容之後接 LF 與狀態碼
+#    （--write-out '\n%{http_code}'）。每次回不同的 token。
+#
+# 環境變數（都只由測試設定；除了 fake-common.sh 說明的憑證記錄，假指令不讀、也不記錄其他環境變數）：
 #   FAKE_LOG_DIR      必要：記錄的資料夾，見 fake-common.sh
-#   FAKE_CURL_STATUS  印出的狀態碼，預設 404（這個版本還沒有發佈）
-#   FAKE_CURL_EXIT    退出碼，預設 0；不是 0 時模擬連不上：狀態碼印 000（和真的 curl 一樣），以它結束
+#   FAKE_CURL_STATUS  查詢 Maven Central 印出的狀態碼，預設 404（這個版本還沒有發佈）
+#   FAKE_CURL_EXIT    查詢 Maven Central 的退出碼，預設 0；不是 0 時模擬連不上：狀態碼印 000（和真的 curl 一樣），以它結束
+#   FAKE_OIDC_BODY    GitHub 的回應，預設是一個 token
+#   FAKE_OIDC_EXIT    取得 GitHub 的 OIDC token 的退出碼，預設 0；不是 0 時不印回應
+#   FAKE_TOKEN_STATUS 換發的狀態碼，預設 200
+#   FAKE_TOKEN_BODY   換發的回應，預設是一個 access token；其中的 <assertion> 換成收到的 GitHub token
+#   FAKE_TOKEN_EXIT   換發的退出碼，預設 0；不是 0 時模擬連不上：狀態碼印 000
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 
@@ -14,40 +25,101 @@
 # shellcheck source=fake-common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fake-common.sh"
 fake_require_log_dir curl
+fake_log_visible_credentials curl
 
 index="$(fake_next_index curl)"
 fake_write_args_file "$FAKE_LOG_DIR/curl-$index.args" "$@"
-fake_log_call "curl"
 
 output=""
 write_out=""
 url=""
+header=""
+data=""
 previous=""
 for arg in "$@"; do
   case "$previous" in
     --output) output="$arg" ;;
     --write-out) write_out="$arg" ;;
+    --header)
+      if [ "$arg" = "@-" ]; then
+        header="$arg"
+      fi
+      ;;
+    --data-binary) data="$arg" ;;
   esac
   case "$arg" in
     https://*) url="$arg" ;;
   esac
   previous="$arg"
 done
-if [ "$output" != "/dev/null" ] || [ "$write_out" != "%{http_code}" ]; then
-  echo "測試用的 curl：要帶 --output /dev/null 與 --write-out '%{http_code}'" >&2
+
+# fake_curl_reject <訊息>：呼叫的方式不對，印出訊息並以 2 結束
+fake_curl_reject() {
+  echo "測試用的 curl：$1" >&2
   exit 2
-fi
+}
+
+# 下一個序號：這一種呼叫的第幾次
+fake_credential_index() {
+  local n=1
+  while [ -e "$FAKE_CREDENTIALS_DIR/$1-$n.stdin" ]; do
+    n=$((n + 1))
+  done
+  printf '%s\n' "$n"
+}
+
 case "$url" in
-  https://repo1.maven.org/maven2/*) ;;
+  https://repo1.maven.org/maven2/*)
+    fake_log_call "curl"
+    if [ "$output" != "/dev/null" ] || [ "$write_out" != "%{http_code}" ]; then
+      fake_curl_reject "要帶 --output /dev/null 與 --write-out '%{http_code}'"
+    fi
+    if [ "${FAKE_CURL_EXIT:-0}" != "0" ]; then
+      echo "測試用的 curl：無法連線" >&2
+      printf '000'
+      exit "$FAKE_CURL_EXIT"
+    fi
+    printf '%s' "${FAKE_CURL_STATUS:-404}"
+    ;;
+  "https://oidc.example.invalid/token?api-version=2.0&audience=https%3A%2F%2Fapi.anthropic.com")
+    fake_log_call "curl github-oidc"
+    if [ "$header" != "@-" ]; then
+      fake_curl_reject "Authorization 標頭要從 stdin 傳入（--header @-）"
+    fi
+    number="$(fake_credential_index github-oidc)"
+    cat >"$FAKE_CREDENTIALS_DIR/github-oidc-$number.stdin"
+    if [ "${FAKE_OIDC_EXIT:-0}" != "0" ]; then
+      echo "測試用的 curl：GitHub 沒有回應" >&2
+      exit "$FAKE_OIDC_EXIT"
+    fi
+    if [ "${FAKE_OIDC_BODY+x}" = "x" ]; then
+      printf '%s' "$FAKE_OIDC_BODY"
+    else
+      printf '{"count":1,"value":"header%s.test-oidc-token.signature%s"}' "$number" "$number"
+    fi
+    ;;
+  https://api.anthropic.com/v1/oauth/token)
+    fake_log_call "curl anthropic-token"
+    if [ "$data" != "@-" ] || [ "$write_out" != '\n%{http_code}' ]; then
+      fake_curl_reject "要帶 --data-binary @- 與 --write-out '\\n%{http_code}'"
+    fi
+    number="$(fake_credential_index anthropic-token)"
+    request="$(cat)"
+    printf '%s' "$request" >"$FAKE_CREDENTIALS_DIR/anthropic-token-$number.stdin"
+    if [ "${FAKE_TOKEN_EXIT:-0}" != "0" ]; then
+      echo "測試用的 curl：無法連線" >&2
+      printf '\n000'
+      exit "$FAKE_TOKEN_EXIT"
+    fi
+    if [ "${FAKE_TOKEN_BODY+x}" = "x" ]; then
+      assertion="$(printf '%s' "$request" | jq -r '.assertion')"
+      body="${FAKE_TOKEN_BODY//<assertion>/$assertion}"
+    else
+      body="{\"access_token\":\"sk-ant-oat01-test-access-token-$number\",\"token_type\":\"Bearer\",\"expires_in\":600}"
+    fi
+    printf '%s\n%s' "$body" "${FAKE_TOKEN_STATUS:-200}"
+    ;;
   *)
-    echo "測試用的 curl 不支援這個網址：$url" >&2
-    exit 2
+    fake_curl_reject "不支援這個網址：$url"
     ;;
 esac
-
-if [ "${FAKE_CURL_EXIT:-0}" != "0" ]; then
-  echo "測試用的 curl：無法連線" >&2
-  printf '000'
-  exit "$FAKE_CURL_EXIT"
-fi
-printf '%s' "${FAKE_CURL_STATUS:-404}"

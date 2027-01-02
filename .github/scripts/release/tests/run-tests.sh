@@ -40,15 +40,19 @@ results_dir="$(mktemp -d "${TMPDIR:-/tmp}/lkai-release-tests.XXXXXX")" || {
 }
 trap 'rm -rf "$results_dir"' EXIT
 
-# 清掉會影響測試結果的環境變數。LKAI_RELEASE_*、ORG_GRADLE_PROJECT_* 與 LKAI_*_API_KEY 以樣式比對 env 列出的名稱，
-# 不逐一列出：環境變數符合 LKAI_<名稱>_API_KEY 的供應商不必修改這裡，不符合的要加在這裡。
+# 清掉會影響測試結果的環境變數。LKAI_RELEASE_*、ORG_GRADLE_PROJECT_*、LKAI_*_API_KEY、LKAI_*_ACCESS_TOKEN、
+# ANTHROPIC_* 與 ACTIONS_ID_TOKEN_REQUEST_* 以樣式比對 env 列出的名稱，不逐一列出：環境變數符合
+# LKAI_<名稱>_API_KEY 或 LKAI_<名稱>_ACCESS_TOKEN 的供應商不必修改這裡，不符合的要加在這裡。
 clear_test_environment() {
   local name
   unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY GITHUB_OUTPUT GH_REPO GH_TOKEN
   for name in $(env | sed -n \
     -e 's/^\(LKAI_RELEASE_[A-Za-z0-9_]*\)=.*$/\1/p' \
     -e 's/^\(ORG_GRADLE_PROJECT_[A-Za-z0-9_]*\)=.*$/\1/p' \
-    -e 's/^\(LKAI_[A-Za-z0-9_]*_API_KEY\)=.*$/\1/p'); do
+    -e 's/^\(LKAI_[A-Za-z0-9_]*_API_KEY\)=.*$/\1/p' \
+    -e 's/^\(LKAI_[A-Za-z0-9_]*_ACCESS_TOKEN\)=.*$/\1/p' \
+    -e 's/^\(ANTHROPIC_[A-Za-z0-9_]*\)=.*$/\1/p' \
+    -e 's/^\(ACTIONS_ID_TOKEN_REQUEST_[A-Za-z0-9_]*\)=.*$/\1/p'); do
     unset "$name"
   done
 }
