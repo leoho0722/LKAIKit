@@ -2,8 +2,8 @@
 
 LKAIKit 是 Leo Ho 個人專案使用的 AI 服務套件，以一組和供應商無關的 Swift 對話介面整合 Anthropic Claude、OpenAI GPT 與 Google Gemini。App 只要依賴 `LKAICore` 的介面撰寫呼叫端，換供應商時只改建立 client 的那一行。
 
-- **`LKAIKit` library**：給 iOS／macOS App 整合，`import LKAIKit` 一個模組就能使用 Anthropic、OpenAI、Gemini 三家（Codex 只給 `lkai`）。
-- **`lkai` 命令列工具**：給 CI/CD 使用，送出一次對話請求，把回答印到 stdout，並以退出碼回報結果。除了三家供應商，還支援只給 `lkai` 使用的 Codex（見「支援的供應商」）。
+- **`LKAIKit` library**：給 iOS／macOS App 整合，`import LKAIKit` 一個模組就能使用 Anthropic、OpenAI、Gemini 三家。
+- **`lkai` 命令列工具**：給 CI/CD 使用，送出一次對話請求，把回答印到 stdout，並以退出碼回報結果。
 - **Setup lkai GitHub Action**：在 macOS runner 上建置 `lkai` 並加進 `PATH`。
 - **Kotlin 版（`kotlin/`）**：給 Android 與 Kotlin Multiplatform 專案使用的 Kotlin 函式庫，Maven Central 的座標是 `io.github.leoho0722:lkaikit`，提供 Android、JVM、`iosArm64` 與 `iosSimulatorArm64`。同樣支援 Anthropic、OpenAI 與 Gemini 三家，版號與發佈和 Swift 版分開；需求、用法與和 Swift 版的差異見 [`kotlin/README.md`](kotlin/README.md)。
 
@@ -20,23 +20,8 @@ LKAIKit 是 Leo Ho 個人專案使用的 AI 服務套件，以一組和供應商
 | Anthropic | `LKAnthropicClient` | Messages API | `anthropic` | `LKAI_ANTHROPIC_API_KEY` |
 | OpenAI | `LKOpenAIClient` | Responses API | `openai` | `LKAI_OPENAI_API_KEY` |
 | Google Gemini | `LKGeminiClient` | Interactions API | `google` | `LKAI_GEMINI_API_KEY` |
-| Codex（只給 `lkai`） | `LKOpenAICodexClient` | Codex 的 Responses 端點 | `codex` | `LKAI_CODEX_ACCESS_TOKEN` |
 
-四家都以 SSE 串流接收回答；端點都是固定的、不讓呼叫端指定。思考與推理的等級可以用 `LKAIChatRequest` 的 `effort` 指定，沒指定時使用模型的預設值；取樣參數一律使用 API 的預設值。
-
-Codex 是例外，用法不同於其他三家：
-
-- **只給 `lkai`**：`LKOpenAICodexClient` 是 `package` 存取層級，`import LKAIKit` 的 App 看不到，也不能建立它。
-- **一般只用在私有 repo 的 CI**：Codex 的 CI 文件要求 ChatGPT 登入不要用在公開或開源的 repo。本 repo 的發版是例外：owner 接受風險，只在主要供應商失敗時以 Codex 作為 fallback（設定與風險見 [`docs/releasing.md`](docs/releasing.md) 3.5）；其他用途請照文件的要求，只用在私有 repo。
-- **憑證是 access token**：值是 Codex CLI 的 `~/.codex/auth.json` 中的 `tokens.access_token`，不是 API 金鑰；`lkai` 不讀 `auth.json`，也不更新 token。
-- **最多約 10 天就到期**：從 Codex 發出 token 起算最多約 10 天，複製時剩下的天數可能更少。token 已經到期或 5 分鐘內到期時，`lkai` 在送出前以退出碼 64 拒絕，訊息寫出到期時間與更新方式。在登入 Codex 的電腦先執行 `codex`，讓它更新 `~/.codex/auth.json`，再到要使用它的 repo 的資料夾更新 repository secret（不在那個資料夾時加 `--repo <owner>/<repo>`；LKAIKit 自己的發版 fallback 也用同名的 secret，在 LKAIKit 的資料夾執行會更新那一個，見 [`docs/releasing.md`](docs/releasing.md) 3.5）：
-
-  ```bash
-  jq -r .tokens.access_token ~/.codex/auth.json | gh secret set LKAI_CODEX_ACCESS_TOKEN
-  ```
-
-- **用的是 ChatGPT 方案的額度**：不另外計費，但和自己使用 Codex 共用額度；額度用完時 `lkai` 回報額度用完的錯誤。
-- **端點沒有公開文件**：呼叫的是 `https://chatgpt.com/backend-api/codex/responses`，OpenAI 可能不經通知修改或封鎖第三方的呼叫。
+三家都以 SSE 串流接收回答；端點都是固定的、不讓呼叫端指定。思考與推理的等級可以用 `LKAIChatRequest` 的 `effort` 指定，沒指定時使用模型的預設值；取樣參數一律使用 API 的預設值。
 
 ## 安裝
 
@@ -135,11 +120,11 @@ export LKAI_ANTHROPIC_API_KEY=...   # 依 --provider 讀取對應的環境變數
 
 | 選項 | 說明 |
 | --- | --- |
-| `--provider <provider>` | `anthropic`、`openai`、`google` 或 `codex` |
+| `--provider <provider>` | `anthropic`、`openai` 或 `google` |
 | `-m`、`--model <model>` | 模型識別碼 |
 | `-p`、`--prompt <prompt>` | 提示詞；以 `-` 開頭的文字請改用 `--prompt=<text>` 或 `--prompt-file` |
 | `-f`、`--prompt-file <path>` | 從 `.txt` 或 `.md` 檔讀取提示詞（UTF-8）；和 `--prompt` 二選一 |
-| `--apiKey <key>` | API 金鑰；沒給時讀所選供應商的環境變數。`codex` 的值是 access token（`tokens.access_token`） |
+| `--apiKey <key>` | API 金鑰；沒給時讀所選供應商的環境變數 |
 | `--max-output-tokens <n>` | 回答最多使用的 token 數，預設 4096 |
 | `--effort <effort>` | 思考與推理的等級，`none`、`minimal`、`low`、`medium`、`high`、`xhigh` 或 `max`；沒給時使用模型的預設值；支援的等級依供應商與模型而定，服務不接受時以退出碼 1 結束；思考與推理的 token 算在 `--max-output-tokens` 內，等級高時可能先用完上限而以退出碼 2 結束 |
 | `--timeout <seconds>` | 多久沒有收到任何資料就放棄，預設 60 秒 |
@@ -176,19 +161,6 @@ jobs:
 - 輸出：`path`（`lkai` 執行檔的絕對路徑）、`version`（`lkai -v` 印出的版號）。
 - 不是 macOS runner 時，在建置之前就失敗。
 
-用 Codex 時，建議只在私有 repo 的 workflow 使用（理由與本 repo 發版的例外見「支援的供應商」的 Codex 說明）。先把 access token 存成 repository secret（更新方式見「支援的供應商」），在 setup action 之後的 step 以 `env` 傳入：
-
-```yaml
-      - run: lkai --provider codex --model <模型> --prompt "Hello"
-        env:
-          LKAI_CODEX_ACCESS_TOKEN: ${{ secrets.LKAI_CODEX_ACCESS_TOKEN }}
-```
-
-- 模型要是你的 ChatGPT 方案可以用的 Codex 模型；不支援的模型會得到服務回報的錯誤。
-- token 最多約 10 天就到期（從 Codex 發出起算，複製時剩下的可能更少）：到期前 5 分鐘起 `lkai` 就以退出碼 64 拒絕，這個 step 失敗，要重新執行上面的更新指令。
-- CI 和你自己使用 Codex 共用同一份方案額度。
-- 從 GitHub-hosted runner 呼叫 Codex 的端點：沒有被擋（實測的出處與限制見 [`docs/adding-a-provider.md`](docs/adding-a-provider.md) 第 7 章）；OpenAI 仍可能不經通知修改或封鎖，被擋時改用 self-hosted runner。
-
 ## 開發
 
 ```bash
@@ -198,13 +170,13 @@ swift test --filter LKAIOpenAITests               # 只跑一個測試 target �
 bash .github/scripts/release/tests/run-tests.sh   # 發版 script 的測試
 ```
 
-- 實際呼叫 API 的測試只在設定對應的環境變數（金鑰；Codex 是 `LKAI_CODEX_ACCESS_TOKEN`）時執行，會產生費用（Codex 用的是方案額度，不另外計費）；沒有設定時顯示為略過。CI 不提供任何金鑰。
+- 實際呼叫 API 的測試只在設定對應的金鑰環境變數時執行，會產生費用；沒有設定時顯示為略過。CI 不提供任何金鑰。
 - 開發流程採用 Spectra 的 Spec-Driven Development：系統的行為以 `docs/spectra/specs/` 的 spec 為準，每次變更都在 `docs/spectra/changes/` 提案，完成後封存到 `docs/spectra/changes/archive/`。
 - 給 coding agent 的說明在 `AGENTS.md`，`CLAUDE.md` 匯入同一份內容。
 
 ## 發版
 
-合併到 `main` 之後，release workflow 會自動判斷要不要發版：版號的唯一來源是 `LKAIKitInfo.version`，由 `lkai` 請 AI 判斷升級等級並撰寫 Release Notes，再由 script 算出新版號、建立 commit、tag 與 GitHub Release。只有改到 `Sources/`、`Package.swift`、`Package.resolved` 或 `action.yml` 的合併才會發版（見 `docs/releasing.md` 3.1）。主要供應商沒有回答（額度不足、被限速、服務異常等）時，請求可以改用 repository variables 設定的 fallback 供應商與模型重送一次，本 repo 設定成 Codex；設定與風險見 [`docs/releasing.md`](docs/releasing.md) 3.5。觸發、試跑、切換供應商與模型、失敗時怎麼接手，見 [`docs/releasing.md`](docs/releasing.md)。
+合併到 `main` 之後，release workflow 會自動判斷要不要發版：版號的唯一來源是 `LKAIKitInfo.version`，由 `lkai` 請 AI 判斷升級等級並撰寫 Release Notes，再由 script 算出新版號、建立 commit、tag 與 GitHub Release。只有改到 `Sources/`、`Package.swift`、`Package.resolved` 或 `action.yml` 的合併才會發版（見 `docs/releasing.md` 3.1）。主要供應商沒有回答（額度不足、被限速、服務異常等）時，請求可以改用 repository variables 設定的 fallback 供應商與模型重送一次；設定見 [`docs/releasing.md`](docs/releasing.md) 3.5。觸發、試跑、切換供應商與模型、失敗時怎麼接手，見 [`docs/releasing.md`](docs/releasing.md)。
 
 Kotlin 版不經過這個流程：它的版號寫在 `kotlin/gradle.properties`，合併改到 Kotlin 函式庫的 PR 之後，由另一個 workflow（`.github/workflows/kotlin-release.yml`）自動發佈到 Maven Central，並建立 `kmp-<版號>` tag 與 GitHub Release，任何變更都不影響 Swift 版號；說明見 [`kotlin/README.md`](kotlin/README.md) 的「發佈」。
 
