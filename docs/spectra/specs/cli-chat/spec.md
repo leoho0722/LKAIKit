@@ -242,7 +242,7 @@ code:
 ---
 ### Requirement: API key resolution
 
-`lkai` SHALL use the `--apiKey` value as the API key when it is not empty. Otherwise it SHALL use the value of the environment variable listed for the selected provider when that value is not empty. When neither is available, the input SHALL be rejected with a message that names both `--apiKey` and that environment variable. The help of `lkai` SHALL list the environment variable of every provider in both output languages. The text that `lkai` writes itself, namely the help, the messages of the input validation failures, the warnings, and the `Error: ` and `Details: ` lines it writes for service failures and answer write failures, SHALL NOT contain the API key. The error messages that swift-argument-parser generates repeat an argument it cannot parse as given, so a key passed as a stray argument appears in that message. The answer text SHALL be written as received, without redaction, so an answer that repeats a key contained in the prompt reaches stdout unchanged.
+`lkai` SHALL use the `--apiKey` value as the API key when it is not empty. Otherwise it SHALL use the value of the environment variable listed for the selected provider when that value is not empty. For the provider `anthropic`, `lkai` SHALL also read `LKAI_ANTHROPIC_ACCESS_TOKEN`, a short-lived access token, which it SHALL send as an access token and not as an API key; the variable that holds a credential SHALL decide its kind, never the text of the credential. When `--apiKey` is not given or empty and both `LKAI_ANTHROPIC_API_KEY` and `LKAI_ANTHROPIC_ACCESS_TOKEN` are not empty, the input SHALL be rejected with a message that names both variables, because `lkai` cannot know which one is meant. The other providers SHALL NOT read `LKAI_ANTHROPIC_ACCESS_TOKEN`. When no credential is available, the input SHALL be rejected with a message that names `--apiKey` and every environment variable that `lkai` reads for the selected provider. The help of `lkai` SHALL list the environment variables of every provider in both output languages. The text that `lkai` writes itself, namely the help, the messages of the input validation failures, the warnings, and the `Error: ` and `Details: ` lines it writes for service failures and answer write failures, SHALL NOT contain the API key or the access token. The error messages that swift-argument-parser generates repeat an argument it cannot parse as given, so a key passed as a stray argument appears in that message. The answer text SHALL be written as received, without redaction, so an answer that repeats a key contained in the prompt reaches stdout unchanged.
 
 #### Scenario: Choose the API key source
 
@@ -280,6 +280,7 @@ code:
 - **GIVEN** the output language `en-US` or `zh-TW`
 - **WHEN** the help of `lkai` is generated
 - **THEN** it contains the environment variable of every `--provider` value listed in "environment variables"
+- **AND** it contains `LKAI_ANTHROPIC_ACCESS_TOKEN`
 
 #### Scenario: Keep the key out of error output
 
@@ -297,9 +298,34 @@ code:
 - **THEN** stdout is exactly `key: sk-secret-123` followed by an LF
 - **AND** stderr is empty
 
+#### Scenario: Choose the Anthropic credential
+
+- **GIVEN** the provider `anthropic`
+- **WHEN** `lkai` resolves the credential from the inputs listed
+- **THEN** the credential and the request header that carries it are the ones listed
+
+##### Example: credential sources for anthropic
+
+| `--apiKey` | `LKAI_ANTHROPIC_API_KEY` | `LKAI_ANTHROPIC_ACCESS_TOKEN` | Credential | Request header |
+| ---------- | ------------------------ | ----------------------------- | ---------- | -------------- |
+| not given | `sk-env` | not set | `sk-env` | `x-api-key` |
+| not given | not set | `token-env` | `token-env` | `Authorization: Bearer` |
+| not given | empty string | `token-env` | `token-env` | `Authorization: Bearer` |
+| not given | `sk-env` | empty string | `sk-env` | `x-api-key` |
+| `sk-flag` | `sk-env` | `token-env` | `sk-flag` | `x-api-key` |
+| not given | `sk-env` | `token-env` | rejected, message names both variables | none |
+| empty string | `sk-env` | `token-env` | rejected, message names both variables | none |
+| not given | not set | not set | rejected, message names `--apiKey` and both variables | none |
+
+#### Scenario: Another provider ignores the Anthropic access token
+
+- **GIVEN** `LKAI_ANTHROPIC_ACCESS_TOKEN` is set and `LKAI_OPENAI_API_KEY` is not set
+- **WHEN** `lkai` runs with `--provider openai` and without `--apiKey`
+- **THEN** the input is rejected with a message that names `--apiKey` and `LKAI_OPENAI_API_KEY`
+
 
 <!-- @trace
-source: remove-codex-provider
+source: release-workload-identity-federation
 updated: 2027-01-02
 code:
   - .github/scripts/release/release-lib.sh
@@ -308,34 +334,30 @@ code:
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
-  - REVIEW.md
-  - Sources/LKAICore/Chat/LKAIEffort.swift
-  - Sources/LKAICore/Networking/LKAIAPIKey.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatCredential.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
+  - Sources/LKAIKitCLI/LKAICommand.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
-  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
-  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
-  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatRunnerTests.swift
   - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
   - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
   - kotlin/README.md
 tests:
+  - .github/scripts/release/tests/fakes/curl
+  - .github/scripts/release/tests/fakes/fake-common.sh
+  - .github/scripts/release/tests/fakes/gh
+  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/fakes/swift
   - .github/scripts/release/tests/helpers.sh
   - .github/scripts/release/tests/run-tests.sh
   - .github/scripts/release/tests/test-kotlin-release.sh
@@ -413,7 +435,7 @@ When at least one chat option is given and the input is invalid, `lkai` SHALL ch
 
 #### Scenario: Report the first failing rule
 
-- **GIVEN** the `lkai` executable built on macOS 26 or later and none of the environment variables listed in "environment variables" set
+- **GIVEN** the `lkai` executable built on macOS 26 or later and, unless the rule says otherwise, no credential environment variable set
 - **WHEN** `lkai` runs with input that breaks a rule listed below
 - **THEN** stderr's first line starts with `Error: ` and contains the named token
 - **AND** stdout is empty
@@ -433,6 +455,7 @@ When at least one chat option is given and the input is invalid, `lkai` SHALL ch
 | 8 | `--max-output-tokens` is less than 1 | `--provider openai -m x -p hi --max-output-tokens 0` | `--max-output-tokens` |
 | 9 | `--timeout` is less than 1 | `--provider openai -m x -p hi --timeout 0` | `--timeout` |
 | 10 | no API key is available | `--provider openai -m x -p hi` | `LKAI_OPENAI_API_KEY` |
+| 11 | both Anthropic credential variables are set | `--provider anthropic -m x -p hi` with `LKAI_ANTHROPIC_API_KEY` and `LKAI_ANTHROPIC_ACCESS_TOKEN` set | `LKAI_ANTHROPIC_ACCESS_TOKEN` |
 
 #### Scenario: Reject a value the parser does not accept
 
@@ -444,7 +467,7 @@ When at least one chat option is given and the input is invalid, `lkai` SHALL ch
 
 
 <!-- @trace
-source: remove-codex-provider
+source: release-workload-identity-federation
 updated: 2027-01-02
 code:
   - .github/scripts/release/release-lib.sh
@@ -453,34 +476,30 @@ code:
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
-  - REVIEW.md
-  - Sources/LKAICore/Chat/LKAIEffort.swift
-  - Sources/LKAICore/Networking/LKAIAPIKey.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatCredential.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
+  - Sources/LKAIKitCLI/LKAICommand.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
-  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
-  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
-  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatRunnerTests.swift
   - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
   - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
   - kotlin/README.md
 tests:
+  - .github/scripts/release/tests/fakes/curl
+  - .github/scripts/release/tests/fakes/fake-common.sh
+  - .github/scripts/release/tests/fakes/gh
+  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/fakes/swift
   - .github/scripts/release/tests/helpers.sh
   - .github/scripts/release/tests/run-tests.sh
   - .github/scripts/release/tests/test-kotlin-release.sh

@@ -43,7 +43,7 @@ code:
 ---
 ### Requirement: Unit tests without real API keys
 
-The CI job SHALL run `swift test` at the package root. It SHALL NOT define any environment variable whose name starts with `LKAI_` and ends with `_API_KEY`, and SHALL NOT reference any repository secret, so the tests that need a real API key are reported as skipped through their existing `.enabled(if:)` conditions. The job SHALL fail when `swift test` exits with a non-zero status.
+The CI job SHALL run `swift test` at the package root. It SHALL NOT define any environment variable whose name starts with `LKAI_` and ends with `_API_KEY` or `_ACCESS_TOKEN`, and SHALL NOT reference any repository secret, so the tests that need a real API key are reported as skipped through their existing `.enabled(if:)` conditions. The job SHALL fail when `swift test` exits with a non-zero status.
 
 #### Scenario: Run the unit tests on a pull request
 
@@ -61,7 +61,7 @@ The CI job SHALL run `swift test` at the package root. It SHALL NOT define any e
 
 
 <!-- @trace
-source: remove-codex-provider
+source: release-workload-identity-federation
 updated: 2027-01-02
 code:
   - .github/scripts/release/release-lib.sh
@@ -70,34 +70,30 @@ code:
   - .github/workflows/release.yml
   - AGENTS.md
   - README.md
-  - REVIEW.md
-  - Sources/LKAICore/Chat/LKAIEffort.swift
-  - Sources/LKAICore/Networking/LKAIAPIKey.swift
   - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatCredential.swift
   - Sources/LKAIKitCLI/LKAIChatInput.swift
   - Sources/LKAIKitCLI/LKAIChatInputError.swift
   - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
+  - Sources/LKAIKitCLI/LKAICommand.swift
   - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
-  - Sources/LKAIOpenAI/LKOpenAIErrorBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIResponsesRequestBody.swift
-  - Sources/LKAIOpenAI/LKOpenAIStreamEvent.swift
-  - Sources/LKAIOpenAI/LKOpenAIStreamState.swift
-  - Tests/LKAIAnthropicTests/LKAnthropicClientLiveTests.swift
-  - Tests/LKAIGeminiTests/LKGeminiClientLiveTests.swift
   - Tests/LKAIKitCLITests/LKAICLITextTests.swift
   - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
   - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandLiveTests.swift
-  - Tests/LKAIKitCLITests/LKAICommandProcessTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatRunnerTests.swift
   - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
   - Tests/LKAIKitCLITests/LKAICommandTests.swift
-  - Tests/LKAIOpenAITests/LKAIServerSentEvent+OpenAIEvents.swift
-  - Tests/LKAIOpenAITests/LKOpenAIClientLiveTests.swift
   - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
   - kotlin/README.md
 tests:
+  - .github/scripts/release/tests/fakes/curl
+  - .github/scripts/release/tests/fakes/fake-common.sh
+  - .github/scripts/release/tests/fakes/gh
+  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/fakes/swift
   - .github/scripts/release/tests/helpers.sh
   - .github/scripts/release/tests/run-tests.sh
   - .github/scripts/release/tests/test-kotlin-release.sh
