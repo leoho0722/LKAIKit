@@ -28,12 +28,18 @@ fail() {
   exit 2
 }
 
+# 同一個工作區同時只跑一個，避免互相覆蓋或刪除建置的輸出；鎖隨程序結束自動放開
+lock_work() {
+  exec 9>"$work/lock"
+  lockf -s -t 0 9 || fail "這個工作區有另一個 verify 正在執行"
+}
+
 # 印出改到的檔案需要驗證的部分，一行一個
 targets_for_changes() {
   local base file
   base="$(git -C "$repo" merge-base origin/main HEAD)" || fail "找不到 origin/main，請直接指定要驗證的部分"
   {
-    git -C "$repo" -c core.quotePath=false diff --name-only "$base"
+    git -C "$repo" -c core.quotePath=false diff --name-only --no-renames "$base"
     git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard
   } | while IFS= read -r file; do
     case "$file" in
@@ -123,6 +129,7 @@ for argument in "$@"; do
     all) selected="$selected lkai swift kotlin" ;;
     lkai | swift | kotlin) selected="$selected $argument" ;;
     clean)
+      [ ! -d "$work" ] || lock_work
       rm -rf "$work"
       echo "已刪除 $work"
       exit 0
@@ -150,9 +157,7 @@ for tool in uv sandbox-exec lockf rsync; do
 done
 mkdir -p "$work/log" "$work/bin" "$work/evidence"
 
-# 同一個工作區同時只跑一個，避免互相覆蓋建置的輸出；鎖隨程序結束自動放開
-exec 9>"$work/lock"
-lockf -s -t 0 9 || fail "這個工作區有另一個 verify 正在執行"
+lock_work
 
 # 建置依序執行，不同時進行，避免佔滿電腦
 for target in "${targets[@]}"; do

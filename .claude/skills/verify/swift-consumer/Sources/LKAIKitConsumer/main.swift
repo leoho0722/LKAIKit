@@ -8,8 +8,16 @@
 import Foundation
 import LKAIKit
 
-/// 依供應商建立 client；新增供應商時在這裡加一段，沒有加時檢查腳本會把它列為未驗證
-func makeClient(for consumerCase: ConsumerCase, session: URLSession) -> (any LKAIChatClientProtocol)? {
+/// 依供應商建立 client；`scenarios.py` 加了供應商而這裡沒有加時，它的每個情境都會失敗
+///
+/// - Parameters:
+///   - consumerCase: 要執行的情境
+///   - session: 已經改送到替身伺服器的 `URLSession`
+/// - Returns: 對應的 client；這裡還沒有的供應商為 nil
+func makeClient(
+    for consumerCase: ConsumerCase,
+    session: URLSession
+) -> (any LKAIChatClientProtocol)? {
     switch (consumerCase.provider, consumerCase.credential) {
     case ("anthropic", "apiKey"):
         LKAnthropicClient(apiKey: consumerCase.key, urlSession: session)
@@ -28,9 +36,16 @@ func makeClient(for consumerCase: ConsumerCase, session: URLSession) -> (any LKA
     }
 }
 
-/// 把錯誤的種類與附帶的資料寫進結果
-func record(_ error: LKAIError, in result: inout ConsumerResult) {
+/// 把錯誤的種類與附帶的資料寫進結果，並檢查印出錯誤時有沒有憑證
+///
+/// - Parameters:
+///   - error: 對話失敗的錯誤
+///   - key: 這個情境使用的假憑證
+///   - result: 要寫入的結果
+func record(_ error: LKAIError, key: String, in result: inout ConsumerResult) {
     result.retryable = error.isRetryable
+    let printed = "\(error) \(String(reflecting: error)) \(error.localizedDescription)"
+    result.leaksKey = result.leaksKey || printed.contains(key)
     switch error {
     case .invalidAPIKey:
         result.error = "invalidApiKey"
@@ -74,6 +89,10 @@ func record(_ error: LKAIError, in result: inout ConsumerResult) {
 }
 
 /// 把結束原因與用量寫進結果
+///
+/// - Parameters:
+///   - completion: 回答結束時的資料
+///   - result: 要寫入的結果
 func record(_ completion: LKAIChatCompletion, in result: inout ConsumerResult) {
     switch completion.finishReason {
     case .completed:
@@ -96,9 +115,15 @@ func record(_ completion: LKAIChatCompletion, in result: inout ConsumerResult) {
 
 /// 讀完串流，把收到的事件寫進結果
 ///
-/// - Parameter onFirstDelta: 收到第一段文字時執行一次
+/// - Parameters:
+///   - stream: 要讀取的串流
+///   - key: 這個情境使用的假憑證
+///   - initial: 還沒有結果的紀錄
+///   - onFirstDelta: 收到第一段文字時執行一次
+/// - Returns: 讀完之後的結果
 func consume(
     _ stream: LKAIChatStream,
+    key: String,
     startingWith initial: ConsumerResult,
     onFirstDelta: @Sendable () -> Void = {}
 ) async -> ConsumerResult {
@@ -121,12 +146,17 @@ func consume(
             }
         }
     } catch {
-        record(error, in: &result)
+        record(error, key: key, in: &result)
     }
     return result
 }
 
 /// 執行一個情境
+///
+/// - Parameters:
+///   - consumerCase: 要執行的情境
+///   - session: 已經改送到替身伺服器的 `URLSession`
+/// - Returns: 使用者程式看到的結果
 func run(_ consumerCase: ConsumerCase, session: URLSession) async -> ConsumerResult {
     var result = ConsumerResult(consumerCase)
     guard let client = makeClient(for: consumerCase, session: session) else {
@@ -146,14 +176,18 @@ func run(_ consumerCase: ConsumerCase, session: URLSession) async -> ConsumerRes
             result.text = response.text
             record(response.completion, in: &result)
         } catch {
-            record(error, in: &result)
+            record(error, key: consumerCase.key, in: &result)
         }
 
     case "cancel":
         let (firstDelta, continuation) = AsyncStream<Void>.makeStream()
         let initial = result
         let task = Task {
-            let consumed = await consume(client.stream(request), startingWith: initial) {
+            let consumed = await consume(
+                client.stream(request),
+                key: consumerCase.key,
+                startingWith: initial
+            ) {
                 continuation.finish()
             }
             continuation.finish()
@@ -171,10 +205,14 @@ func run(_ consumerCase: ConsumerCase, session: URLSession) async -> ConsumerRes
         result.cancelMilliseconds = Int((clock.now - start) / .milliseconds(1))
 
     default:
-        result = await consume(client.stream(request), startingWith: result)
+        result = await consume(
+            client.stream(request),
+            key: consumerCase.key,
+            startingWith: result
+        )
     }
     let printed = "\(client) \(String(reflecting: client)) \(result)"
-    result.leaksKey = printed.contains(consumerCase.key)
+    result.leaksKey = result.leaksKey || printed.contains(consumerCase.key)
     return result
 }
 

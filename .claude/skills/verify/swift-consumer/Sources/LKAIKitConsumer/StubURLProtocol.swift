@@ -17,17 +17,29 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
 
     /// 實際連到替身伺服器的 `URLSession`
     private var forwardingSession: URLSession?
+}
 
-    // MARK: - URLProtocol
+// MARK: - URLProtocol
 
+extension StubURLProtocol {
+
+    /// 接手這個 `URLSession` 的每一個請求
+    ///
+    /// - Parameter request: 即將送出的請求
+    /// - Returns: 一律為 `true`
     override class func canInit(with request: URLRequest) -> Bool {
         true
     }
 
+    /// 不改寫請求；網址在開始載入時才換
+    ///
+    /// - Parameter request: 即將送出的請求
+    /// - Returns: 傳入的請求本身
     override class func canonicalRequest(for request: URLRequest) -> URLRequest {
         request
     }
 
+    /// 把網址換成替身伺服器再送出，原本的網址放在標頭，讓替身知道是哪一家供應商
     override func startLoading() {
         guard let url = request.url,
               let stub = URLComponents(string: Self.stubAddress),
@@ -51,6 +63,7 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         session.dataTask(with: forwarded).resume()
     }
 
+    /// 中斷和替身伺服器的連線；呼叫端取消或離開時由系統呼叫
     override func stopLoading() {
         forwardingSession?.invalidateAndCancel()
         forwardingSession = nil
@@ -61,6 +74,13 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
 
 extension StubURLProtocol: URLSessionDataDelegate {
 
+    /// 收到回應的狀態與標頭時，交給使用者程式的 `URLSession`
+    ///
+    /// - Parameters:
+    ///   - session: 連到替身伺服器的 `URLSession`
+    ///   - dataTask: 收到回應的傳輸
+    ///   - response: 替身伺服器的回應
+    /// - Returns: 一律繼續接收內容
     func urlSession(
         _ session: URLSession,
         dataTask: URLSessionDataTask,
@@ -70,11 +90,27 @@ extension StubURLProtocol: URLSessionDataDelegate {
         return .allow
     }
 
+    /// 收到一段內容時，立刻交給使用者程式的 `URLSession`
+    ///
+    /// - Parameters:
+    ///   - session: 連到替身伺服器的 `URLSession`
+    ///   - dataTask: 收到內容的傳輸
+    ///   - data: 這一段內容
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         client?.urlProtocol(self, didLoad: data)
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+    /// 傳輸結束時，把成功或錯誤交給使用者程式的 `URLSession`
+    ///
+    /// - Parameters:
+    ///   - session: 連到替身伺服器的 `URLSession`
+    ///   - task: 結束的傳輸
+    ///   - error: 失敗的原因；正常結束時為 nil
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: (any Error)?
+    ) {
         if let error {
             client?.urlProtocol(self, didFailWithError: error)
         } else {

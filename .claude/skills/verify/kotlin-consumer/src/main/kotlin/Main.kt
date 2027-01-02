@@ -120,7 +120,7 @@ private class ConsumerResult(private val case: ConsumerCase) {
     }
 }
 
-/** 依供應商建立 client；新增供應商時在這裡加一行，沒有加時檢查腳本會把它列為未驗證。 */
+/** 依供應商建立 client；`scenarios.py` 加了供應商而這裡沒有加時，它的每個情境都會失敗。 */
 private fun makeClient(case: ConsumerCase, engine: HttpClientEngine): LKAIChatClient? =
     when (case.provider to case.credential) {
         "anthropic" to "apiKey" -> LKAnthropicClient(apiKey = case.key, engine = engine)

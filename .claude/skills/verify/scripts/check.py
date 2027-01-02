@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 from scenarios import PARTIAL, PROVIDERS, SCENARIOS, TEXT, expected, fake_key, providers_of
@@ -475,4 +476,10 @@ def main(targets):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # 以 & 放到背景時會繼承「忽略 SIGINT」，還原後 lkai 才收得到 Ctrl-C
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception:  # 檢查腳本自己出錯時不是產品不符合，以 2 回報無法執行
+        traceback.print_exc()
+        sys.exit(2)

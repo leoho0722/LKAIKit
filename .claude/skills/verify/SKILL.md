@@ -59,5 +59,5 @@ description: 在本機把 LKAIKit 真的跑起來驗證：以替身伺服器回�
 ## 新增供應商或情境
 
 - **情境**：在 `scripts/scenarios.py` 的 `SCENARIOS` 加一筆，三個部分都會跑到。
-- **供應商**：在 `scripts/scenarios.py` 的 `PROVIDERS` 與各情境的回應加上它的格式，再到兩個使用者程式的 `makeClient` 各加一行。沒有加之前，檢查會把它列為「未驗證」。
+- **供應商**：在 `scripts/scenarios.py` 的 `PROVIDERS` 與各情境的回應加上它的格式，再到兩個使用者程式的 `makeClient` 各加一行。`PROVIDERS` 還沒有它時，檢查把它列為「未驗證」；`PROVIDERS` 有而 `makeClient` 沒有時，它的每個情境都會失敗。
 - 改了檢查之後，故意改壞一處產品程式，確認檢查會失敗，再還原。
