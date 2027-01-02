@@ -487,43 +487,47 @@ struct LKAIChatRunnerTests {
     }
 
     // spectra-scenario: cli-output-language / Explain a rejected access token
-    /// 驗證以 access token 執行而憑證被拒絕時，標準錯誤說明的是 access token，不是 `LKAICore` 的 API 金鑰說明；
-    /// 其他錯誤照樣使用 `LKAICore` 的說明
+    /// 驗證以 access token 執行而憑證被拒絕時，標準錯誤說明的是 access token，
+    /// 不是 `LKAICore` 的 API 金鑰說明
     ///
     /// - Parameter language: 輸出語言
     @Test(arguments: LKAIOutputLanguage.allCases)
     func run_accessToken被拒絕_錯誤說明提到accessToken(language: LKAIOutputLanguage) async {
         // Given
-        let permissionError = LKAIError.permissionDenied
-        let localization = language.localization
-        let expectedDescriptions: [(LKAIError, String)] = [
-            (.invalidAPIKey, LKAICLIText.errorAccessTokenRejected.string(in: language)),
-            (permissionError, permissionError.errorDescription(localization: localization)),
-        ]
-
-        for (error, expectedDescription) in expectedDescriptions {
-            let recorder = ChatRunRecorder()
-            let runner = makeRunner(
-                client: MockChatClient(
-                    invokeResult: .failure(error),
-                    streamEvents: [],
-                    streamError: error
-                ),
-                recorder: recorder,
-                language: language,
-                credential: .accessToken(LKAIAPIKey("token-secret-123"))
-            )
-
-            // When
-            let outcome = await runner.run(makeRequest(), mode: .invoke)
-
-            // Then
-            #expect(recorder.standardError == "Error: \(expectedDescription)\n")
-            #expect(outcome == .failed)
-        }
-        #expect(
-            LKAICLIText.errorAccessTokenRejected.string(in: language).contains("access token")
+        let recorder = ChatRunRecorder()
+        let runner = makeAccessTokenRunner(
+            error: .invalidAPIKey,
+            recorder: recorder,
+            language: language
         )
+        let expectedDescription = LKAICLIText.errorAccessTokenRejected.string(in: language)
+
+        // When
+        let outcome = await runner.run(makeRequest(), mode: .invoke)
+
+        // Then
+        #expect(recorder.standardError == "Error: \(expectedDescription)\n")
+        #expect(expectedDescription.contains("access token"))
+        #expect(outcome == .failed)
+    }
+
+    /// 驗證以 access token 執行而發生其他錯誤時，照樣使用 `LKAICore` 的說明
+    ///
+    /// - Parameter language: 輸出語言
+    @Test(arguments: LKAIOutputLanguage.allCases)
+    func run_accessToken遇到其他錯誤_使用LKAICore的說明(language: LKAIOutputLanguage) async {
+        // Given
+        let recorder = ChatRunRecorder()
+        let error = LKAIError.permissionDenied
+        let runner = makeAccessTokenRunner(error: error, recorder: recorder, language: language)
+        let expectedDescription = error.errorDescription(localization: language.localization)
+
+        // When
+        let outcome = await runner.run(makeRequest(), mode: .invoke)
+
+        // Then
+        #expect(recorder.standardError == "Error: \(expectedDescription)\n")
+        #expect(outcome == .failed)
     }
 
     // spectra-scenario: cli-chat / Keep partial streamed text on failure
@@ -870,6 +874,30 @@ private extension LKAIChatRunnerTests {
             output: recorder.output,
             language: language,
             credential: credential ?? .apiKey(LKAIAPIKey(apiKey))
+        )
+    }
+
+    /// 組出以 access token 執行、對話以指定的錯誤失敗的執行器
+    ///
+    /// - Parameters:
+    ///   - error: 對話失敗的錯誤
+    ///   - recorder: 記錄輸出的記錄器
+    ///   - language: 輸出語言
+    /// - Returns: 受測的執行器
+    func makeAccessTokenRunner(
+        error: LKAIError,
+        recorder: ChatRunRecorder,
+        language: LKAIOutputLanguage
+    ) -> LKAIChatRunner {
+        makeRunner(
+            client: MockChatClient(
+                invokeResult: .failure(error),
+                streamEvents: [],
+                streamError: error
+            ),
+            recorder: recorder,
+            language: language,
+            credential: .accessToken(LKAIAPIKey("token-secret-123"))
         )
     }
 
