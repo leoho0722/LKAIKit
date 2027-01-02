@@ -132,6 +132,7 @@ LKAICore ← LKAITestSupport（測試共用，不屬於任何 product）
 
 ## 改之前先讀
 
+- 修改或審查憑證、端點、送給供應商的內容、模型輸出的處理、`lkai`、`action.yml`、CI 或發版流程：先讀 `docs/SECURITY.md`（要保護什麼、不能信任的來源、已接受的風險），它的「什麼時候更新」成立時在同一個 PR 更新它。
 - 新增供應商，或修改 chat-client spec、任一供應商 spec、`LKAICore` 的共同流程、`lkai`：開始前讀 `docs/adding-a-provider.md`，封存前把新的查證結果與決定更新回去。
 - 修改 chat-client 或任一供應商的 spec，或 `Sources/LKAICore` 共同流程、任一供應商 target 的行為（不改 spec 的修正也算）：依 `kotlin/README.md`「開發規範」中「和 Swift 版同步」的對照表，檢查 Kotlin 版對應的 spec 與程式要不要跟著改（表中沒有的不用，例如 Codex）。反過來，修改 Kotlin 版的行為或查到某一家 API 的新事實時，檢查 Swift 版的 spec 與 `docs/adding-a-provider.md` 第 4 章那一家的欄位。Kotlin 版是 Swift 版的移植，兩版各以自己的 spec 為準，一邊改了另一邊不會自動跟著改；決定不跟時在 proposal 寫明。
 - 修改 `kotlin/`：開始前讀 `kotlin/README.md` 的「開發規範」與「延後處理的事項」（有幾項的觸發條件在 `kotlin/` 以外，例如 Swift 版新增結束原因）；改了 Gradle、AGP、Kotlin 或依賴的版本時，確認 `kotlin/README.md` 的需求與安裝兩節；升級 Gradle plugin 或 wrapper 時依「開發規範」特別審查，發佈時它們在有簽章金鑰的 job 中執行。
