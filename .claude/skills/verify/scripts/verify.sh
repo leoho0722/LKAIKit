@@ -129,8 +129,12 @@ for argument in "$@"; do
     all) selected="$selected lkai swift kotlin" ;;
     lkai | swift | kotlin) selected="$selected $argument" ;;
     clean)
-      [ ! -d "$work" ] || lock_work
-      rm -rf "$work"
+      if [ -d "$work" ]; then
+        # 先改名再刪除：刪除途中啟動的 verify 會用新的資料夾，不會被刪到
+        lock_work
+        mv "$work" "$work.deleting.$$"
+      fi
+      rm -rf "$work".deleting.*
       echo "已刪除 $work"
       exit 0
       ;;
@@ -178,6 +182,7 @@ VERIFY_REPO="$repo" VERIFY_WORK="$work" sandbox-exec -p "$profile" "$python" -B 
   "${check_arguments[@]}" || status=$?
 echo "證據：$work/evidence/"
 case "$status" in
-  0 | 1) exit "$status" ;;
+  0) exit 0 ;;
+  3) exit 1 ;;
   *) fail "檢查沒有完成（結束碼 ${status}）" ;;
 esac

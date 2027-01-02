@@ -43,8 +43,8 @@ struct ConsumerResult: Encodable {
     /// 錯誤帶的 HTTP 狀態碼
     var status: Int?
 
-    /// 原封不動再送一次是否可能成功
-    var retryable: Bool?
+    /// 原封不動再送一次是否可能成功；沒有錯誤時為 nil
+    var isRetryable: Bool?
 
     /// 輸入、輸出、快取與推理的 token 數
     var usage: [Int?]?
@@ -56,7 +56,7 @@ struct ConsumerResult: Encodable {
     var cancelMilliseconds: Int?
 
     /// 印出 client、錯誤與結果時，是否出現憑證
-    var leaksKey = false
+    var hasLeakedKey = false
 
     // MARK: - Init
 

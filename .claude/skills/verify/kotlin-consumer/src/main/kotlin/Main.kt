@@ -45,11 +45,11 @@ private class ConsumerResult(private val case: ConsumerCase) {
     var detail: String? = null
     var retryAfter: Long? = null
     var status: Int? = null
-    var retryable: Boolean? = null
+    var isRetryable: Boolean? = null
     var usage: List<Int?>? = null
     var respondingModel: String? = null
     var cancelMilliseconds: Long? = null
-    var leaksKey = false
+    var hasLeakedKey = false
 
     fun record(completion: LKAIChatCompletion) {
         finish = when (completion.finishReason) {
@@ -65,7 +65,7 @@ private class ConsumerResult(private val case: ConsumerCase) {
     }
 
     fun record(exception: LKAIException) {
-        retryable = exception.isRetryable
+        isRetryable = exception.isRetryable
         when (exception) {
             is LKAIException.InvalidApiKey -> error = "invalidApiKey"
             is LKAIException.PermissionDenied -> error = "permissionDenied"
@@ -94,7 +94,7 @@ private class ConsumerResult(private val case: ConsumerCase) {
             }
             else -> error = "unknown"
         }
-        leaksKey = leaksKey || case.key in exception.stackTraceToString()
+        hasLeakedKey = hasLeakedKey || case.key in exception.stackTraceToString()
     }
 
     fun toJson(): String {
@@ -110,11 +110,11 @@ private class ConsumerResult(private val case: ConsumerCase) {
             put("detail", detail)
             put("retryAfter", retryAfter)
             put("status", status)
-            put("retryable", retryable)
+            put("isRetryable", isRetryable)
             usage?.let { counts -> put("usage", buildJsonArray { counts.forEach { add(JsonPrimitive(it)) } }) }
             put("respondingModel", respondingModel)
             put("cancelMilliseconds", cancelMilliseconds)
-            put("leaksKey", leaksKey || case.key in listOf(text, detail).joinToString())
+            put("hasLeakedKey", hasLeakedKey || case.key in listOf(text, detail).joinToString())
         }
         return json.toString()
     }
@@ -155,7 +155,7 @@ private suspend fun run(case: ConsumerCase, engine: HttpClientEngine): ConsumerR
         result.error = "unsupportedByConsumer"
         return result
     }
-    result.leaksKey = case.key in client.toString()
+    result.hasLeakedKey = case.key in client.toString()
     val request = LKAIChatRequest(
         model = case.model,
         messages = listOf(LKAIMessage(role = LKAIMessageRole.USER, text = "哈囉")),

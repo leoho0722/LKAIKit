@@ -1,6 +1,6 @@
 """在替身伺服器前執行已經建置好的 lkai 與使用者程式，逐項比對結果。由 verify.sh 呼叫，不單獨執行。
 
-結束碼：0 全部符合，1 有不符合的項目，2 無法執行。
+結束碼：0 全部符合，3 有不符合的項目；其他（包含腳本自己出錯時的 1）都是無法執行，由 verify.sh 換成 2。
 """
 
 import concurrent.futures
@@ -13,7 +13,6 @@ import subprocess
 import sys
 import threading
 import time
-import traceback
 from pathlib import Path
 
 from scenarios import PARTIAL, PROVIDERS, SCENARIOS, TEXT, expected, fake_key, providers_of
@@ -21,6 +20,7 @@ from stub_server import StubServer
 
 REPO = Path(os.environ["VERIFY_REPO"])
 WORK = Path(os.environ["VERIFY_WORK"])
+FAILED = 3
 PROCESS_TIMEOUT = 60
 DISCONNECT_TIMEOUT = 5
 NOT_DISCONNECTED = f"取消後 {DISCONNECT_TIMEOUT} 秒內，替身伺服器沒有看到連線中斷"
@@ -158,7 +158,12 @@ def run_consumer(target, command, server):
                 answer = process.stdout.readline()
                 if not answer:
                     break
-                results.append(json.loads(answer))
+                try:
+                    results.append(json.loads(answer))
+                except json.JSONDecodeError:
+                    # 結果以外的輸出來自函式庫；之後的回答會對不上情境，到這裡為止
+                    report.check("標準輸出只有結果", [f"多出一行 {answer!r}"])
+                    break
                 scenario, _, _, operation = cases[index]
                 if operation == "cancel" and wait_disconnected(server, f"{scenario}.{target}{index}"):
                     still_connected.add(index)
@@ -186,7 +191,7 @@ def run_consumer(target, command, server):
                 expectation["text"] = ""
         if expectation.get("finish"):
             expectation |= {"error": None, "respondingModel": f"{model}-stub"}
-        problems = compare(result, expectation | {"leaksKey": False})
+        problems = compare(result, expectation | {"hasLeakedKey": False})
         problems += request_problems(server, model, provider, credential, "哈囉")
         if operation == "cancel":
             if index in still_connected:
@@ -472,14 +477,10 @@ def main(targets):
             command = json.loads((WORK / "bin" / f"{target}-command.json").read_text())
             passed &= run_consumer(target, command, server)
         server.shutdown()
-    return 0 if passed else 1
+    return 0 if passed else FAILED
 
 
 if __name__ == "__main__":
     # 以 & 放到背景時會繼承「忽略 SIGINT」，還原後 lkai 才收得到 Ctrl-C
     signal.signal(signal.SIGINT, signal.default_int_handler)
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except Exception:  # 檢查腳本自己出錯時不是產品不符合，以 2 回報無法執行
-        traceback.print_exc()
-        sys.exit(2)
+    sys.exit(main(sys.argv[1:]))

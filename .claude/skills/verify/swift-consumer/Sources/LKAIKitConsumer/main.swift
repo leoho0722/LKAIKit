@@ -43,9 +43,9 @@ func makeClient(
 ///   - key: 這個情境使用的假憑證
 ///   - result: 要寫入的結果
 func record(_ error: LKAIError, key: String, in result: inout ConsumerResult) {
-    result.retryable = error.isRetryable
+    result.isRetryable = error.isRetryable
     let printed = "\(error) \(String(reflecting: error)) \(error.localizedDescription)"
-    result.leaksKey = result.leaksKey || printed.contains(key)
+    result.hasLeakedKey = result.hasLeakedKey || printed.contains(key)
     switch error {
     case .invalidAPIKey:
         result.error = "invalidApiKey"
@@ -205,14 +205,10 @@ func run(_ consumerCase: ConsumerCase, session: URLSession) async -> ConsumerRes
         result.cancelMilliseconds = Int((clock.now - start) / .milliseconds(1))
 
     default:
-        result = await consume(
-            client.stream(request),
-            key: consumerCase.key,
-            startingWith: result
-        )
+        result = await consume(client.stream(request), key: consumerCase.key, startingWith: result)
     }
     let printed = "\(client) \(String(reflecting: client)) \(result)"
-    result.leaksKey = result.leaksKey || printed.contains(consumerCase.key)
+    result.hasLeakedKey = result.hasLeakedKey || printed.contains(consumerCase.key)
     return result
 }
 

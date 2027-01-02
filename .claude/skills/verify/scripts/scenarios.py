@@ -189,41 +189,41 @@ SCENARIOS = {
         "respond": lambda p, m, k: http_error(
             p, 401, {"anthropic": "authentication_error", "openai": "invalid_api_key", "gemini": "authentication"}[p],
             ECHO.format(key=k)),
-        "expect": {"text": "", "error": "invalidApiKey", "retryable": False},
+        "expect": {"text": "", "error": "invalidApiKey", "isRetryable": False},
     },
     "permission-denied": {
         "respond": lambda p, m, k: http_error(
             p, 403, {"anthropic": "permission_error", "openai": "forbidden", "gemini": "permission_denied"}[p]),
-        "expect": {"error": "permissionDenied", "retryable": False},
+        "expect": {"error": "permissionDenied", "isRetryable": False},
     },
     "rate-limited": {
         "respond": lambda p, m, k: http_error(
             p, 429, {"anthropic": "rate_limit_error", "openai": "rate_limit_exceeded", "gemini": "rate_limit_exceeded"}[p],
             headers={"retry-after": "7"}),
-        "expect": {"error": "rateLimited", "retryAfter": 7, "retryable": True},
+        "expect": {"error": "rateLimited", "retryAfter": 7, "isRetryable": True},
     },
     "quota-exceeded": {
         "respond": lambda p, m, k: http_error(
             p, 402 if p == "anthropic" else 429,
             {"anthropic": "billing_error", "openai": "insufficient_quota", "gemini": "quota_exceeded"}[p]),
-        "expect": {"error": "quotaExceeded", "retryable": False},
+        "expect": {"error": "quotaExceeded", "isRetryable": False},
     },
     "overloaded": {
         "respond": lambda p, m, k: http_error(
             p, 529 if p == "anthropic" else 503,
             {"anthropic": "overloaded_error", "openai": "server_is_overloaded", "gemini": "service_unavailable"}[p]),
-        "expect": {"error": "serviceUnavailable", "retryAfter": None, "retryable": True,
+        "expect": {"error": "serviceUnavailable", "retryAfter": None, "isRetryable": True,
                    "status": per_provider(anthropic=529, openai=503, gemini=503)},
     },
     "key-in-http-error": {
         "respond": lambda p, m, k: http_error(
             p, 400, "invalid_request_error" if p != "gemini" else "invalid_request", ECHO.format(key=k)),
-        "expect": {"error": "invalidRequest", "detail": ECHO.format(key="[REDACTED]"), "retryable": False},
+        "expect": {"error": "invalidRequest", "detail": ECHO.format(key="[REDACTED]"), "isRetryable": False},
     },
     "key-in-stream-error": {
         "operations": ["stream", "invoke"],
         "respond": lambda p, m, k: started(p, m, PARTIAL) + [stream_error(p, "verify_unknown", ECHO.format(key=k))],
-        "expect": {"text": PARTIAL[0], "error": "invalidResponse", "retryable": False,
+        "expect": {"text": PARTIAL[0], "error": "invalidResponse", "isRetryable": False,
                    "detail": "Unrecognized stream error code verify_unknown: " + ECHO.format(key="[REDACTED]")},
     },
     "refused": {
@@ -234,28 +234,28 @@ SCENARIOS = {
                     content_index=0, delta="我不能回答", sequence_number=3)] + openai_end(m),
             "gemini": lambda: started(p, m, PARTIAL) + [stream_error(p, "safety", "blocked")],
         }[p](),
-        "expect": {"text": PARTIAL[0], "error": "refused", "retryable": False,
+        "expect": {"text": PARTIAL[0], "error": "refused", "isRetryable": False,
                    "detail": per_provider(anthropic="cyber", openai="我不能回答", gemini="safety")},
     },
     "overloaded-midway": {
         "respond": lambda p, m, k: started(p, m, PARTIAL) + [stream_error(
             p, {"anthropic": "overloaded_error", "openai": "server_error", "gemini": "api_error"}[p], "busy")],
-        "expect": {"text": PARTIAL[0], "error": "serviceUnavailable", "retryable": True,
+        "expect": {"text": PARTIAL[0], "error": "serviceUnavailable", "isRetryable": True,
                    "status": per_provider(anthropic=529, openai=500, gemini=500)},
     },
     "disconnected": {
         # 先等到使用端收到文字才中斷，避免中斷的訊號比文字先到
         "operations": ["stream", "invoke"],
         "respond": lambda p, m, k: started(p, m, PARTIAL) + [("pause", 0.3), ("abort", "")],
-        "expect": {"text": PARTIAL[0], "error": "transport", "retryable": True},
+        "expect": {"text": PARTIAL[0], "error": "transport", "isRetryable": True},
     },
     "ended-early": {
         "respond": lambda p, m, k: started(p, m, PARTIAL),
-        "expect": {"text": PARTIAL[0], "error": "invalidResponse", "retryable": False},
+        "expect": {"text": PARTIAL[0], "error": "invalidResponse", "isRetryable": False},
     },
     "malformed": {
         "respond": lambda p, m, k: started(p, m, PARTIAL) + [("sse", "event: message_stop\ndata: {not json\n\n")],
-        "expect": {"text": PARTIAL[0], "error": "invalidResponse", "retryable": False},
+        "expect": {"text": PARTIAL[0], "error": "invalidResponse", "isRetryable": False},
     },
     "cancelled": {
         "operations": ["cancel"],
