@@ -1,6 +1,6 @@
 # 產品原則
 
-這份文件說明 LKAIKit 為誰而做、取捨時什麼優先，以及什麼不收進套件。要不要加功能、供應商或平台時先看這裡。系統的行為以 `docs/spectra/specs/` 的 spec 為準；公開 API 怎麼設計見 [DESIGN.md](DESIGN.md)，安全的取捨見 [SECURITY.md](SECURITY.md)。
+這份文件說明 LKAIKit 為誰而做、取捨時什麼優先，以及什麼不收進套件。要不要加功能、供應商或平台時先看這裡。和 spec、手冊（`adding-a-provider.md`、`releasing.md`、`kotlin/README.md`）或 SECURITY.md 不同時，以它們為準，並修正這份文件；公開 API 怎麼設計見 [DESIGN.md](DESIGN.md)，安全的取捨見 [SECURITY.md](SECURITY.md)。
 
 ## 給誰用、解決什麼問題
 
@@ -12,7 +12,7 @@ LKAIKit 給 Leo Ho 個人專案的開發使用：
 
 沒有它時，每個 App 都要自己寫各家的請求、串流解析與錯誤分類，換供應商時再改一次。有了它，App 只面對一組對話介面，換供應商時只改建立 client 的地方與模型名稱。
 
-支援 Anthropic、OpenAI 與 Google Gemini，這是專案定位選定的三家。共用的介面一開始就對照三家 API 的實際格式設計，不是先照一家做、再讓另外兩家遷就。
+目前支援 Anthropic、OpenAI 與 Google Gemini；專案定位是整合多家供應商，不限於這三家。共用的介面一開始就對照三家 API 的實際格式設計，因為只照一家設計，接下一家時就得改動公開型別、影響所有 App。
 
 依據：[config.yaml](spectra/config.yaml) 的專案定位與使用方式、[add-chat-abstraction-anthropic](spectra/changes/archive/2026-11-22-add-chat-abstraction-anthropic/design.md)「共用型別依三家 API 的實際格式設計」。
 
