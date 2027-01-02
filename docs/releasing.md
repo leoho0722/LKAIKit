@@ -276,7 +276,7 @@
   | 其他狀態碼 | 回應印在訊息後面：400 直接寫出請求的哪裡不對，不會留下紀錄；429 或 5xx 稍後重跑 |
   | 無法連上 | 重跑 |
 
-  換發成功、`lkai` 卻失敗時，照一般的 AI 請求失敗處理，啟用 fallback 時會重送。和憑證有關的有兩種訊息：「沒有使用這項服務的權限」要檢查規則的 scope 是不是 `workspace:developer`；「不接受這個 access token」是 token 過期或被撤銷，重跑會換新的。
+  換發成功、`lkai` 卻失敗時，照一般的 AI 請求失敗處理，啟用 fallback 時會重送。和憑證有關的有兩種訊息：`You don't have permission to use this service.` 要檢查規則的 scope 是不是 `workspace:developer`；`The AI service did not accept the access token.` 是 token 過期或被撤銷，重跑會換新的。
 - **fallback 也失敗**：啟用 fallback 時，主要供應商沒有回答的請求會改用 fallback 重送一次（規則見 3.5）；兩次都失敗時，這次執行失敗，repo 的狀態和沒有 fallback 時的 AI 請求失敗相同（上表：判斷升級等級、撰寫 Release Notes 失敗時是第一列，補建 Release 成功之後是第二列；補建 Release 的請求失敗時是第三列）。
   - **怎麼看**：
     - `::error::` 那一行寫出兩組，例如「lkai 的升級等級請求失敗（供應商 anthropic，模型 claude-opus-5-5；fallback 供應商 openai，模型 gpt-6-luna 也失敗）」。
