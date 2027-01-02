@@ -53,6 +53,8 @@ LKAIKit 沒有畫面，這份文件寫的是 App 開發者看得到的介面怎�
 - **公開之前先想之後怎麼加**：預期會增加的種類，一開始就讓 App 必須處理未知的值；新欄位一律有預設值。Kotlin 的固定值集合（`LKAIFinishReason`、`LKAIEffort`）是例外：照慣例用 `enum class`，新增值時升 MINOR。各語言的寫法見 config.yaml 的「API 演進規則」與 kotlin/README.md 的「開發規範」。
 - **共用型別的修改自成一個 change**：不夾在新增供應商的 change 裡，因為它影響每一個 App。
 - **0.x 期間，破壞性變更升 MINOR，其他升 PATCH**，App 才能只自動取得不破壞的更新。Kotlin 版提高取用端的最低需求也算破壞。
+- **`1.0.0` 之前直接改，不留過渡期**：Release Notes 寫明 App 要怎麼改。
+- **`1.0.0` 之後先標示棄用，下一個 MAJOR 才移除**：App 有時間在升級 MAJOR 之前改完。
 - **`1.0.0` 代表公開介面穩定，由人決定**，不由發版流程自動升上去。
 
-依據：[config.yaml](spectra/config.yaml) 的 API 演進規則、[add-release-automation](spectra/changes/archive/2026-11-24-02-add-release-automation/design.md)「1.0.0 之前 major 只升 MINOR、minor 與 patch 升 PATCH」、[kotlin/README.md](../kotlin/README.md) 的「自動發佈怎麼運作」。
+依據：[config.yaml](spectra/config.yaml) 的 API 演進規則、[add-release-automation](spectra/changes/archive/2026-11-24-02-add-release-automation/design.md)「1.0.0 之前 major 只升 MINOR、minor 與 patch 升 PATCH」、[kotlin/README.md](../kotlin/README.md) 的「自動發佈怎麼運作」。過渡期的規則是使用者 2027-01-02 的決定。

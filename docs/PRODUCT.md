@@ -12,7 +12,7 @@ LKAIKit 給 Leo Ho 個人專案的開發使用：
 
 沒有它時，每個 App 都要自己寫各家的請求、串流解析與錯誤分類，換供應商時再改一次。有了它，App 只面對一組對話介面，換供應商時只改建立 client 的地方與模型名稱。
 
-目前支援 Anthropic、OpenAI 與 Google Gemini；專案定位是整合多家供應商，不限於這三家。共用的介面一開始就對照三家 API 的實際格式設計，因為只照一家設計，接下一家時就得改動公開型別、影響所有 App。
+目前支援 Anthropic、OpenAI 與 Google Gemini；專案定位是整合多家供應商，不限於這三家，新增的條件見「什麼值得加」。共用的介面一開始就對照三家 API 的實際格式設計，因為只照一家設計，接下一家時就得改動公開型別、影響所有 App。
 
 依據：[config.yaml](spectra/config.yaml) 的專案定位與使用方式、[add-chat-abstraction-anthropic](spectra/changes/archive/2026-11-22-add-chat-abstraction-anthropic/design.md)「共用型別依三家 API 的實際格式設計」。
 
@@ -54,6 +54,8 @@ LKAIKit 給 Leo Ho 個人專案的開發使用：
 2. **行為查證過**：先看官方文件，文件沒寫清楚就實測。文件和實際回應不同時，以實際回應為準。
 3. **兩版都想過**：Swift 與 Kotlin 版一起做，或在 proposal 寫明另一版為什麼不跟。
 
-新的 library product、平台或組裝層，等到有專案需要時才加：之後再加不會破壞既有的 App，太早公開就成了要維護的承諾。
+只有一家供應商有的功能，以及新的 library product、平台或組裝層，等到有專案要用時才加：之後再加不會破壞既有的 App，太早公開就成了要維護的承諾。
 
-依據：[config.yaml](spectra/config.yaml) 的 design 規則、[adding-a-provider.md](adding-a-provider.md) 第 2、3 章、[kotlin/README.md](../kotlin/README.md) 的「和 Swift 版同步」、[add-swift-package-foundation](spectra/changes/archive/2026-11-21-add-swift-package-foundation/design.md)「對外只提供 LKAIKit 一個 library product」、[add-android-library](spectra/changes/archive/2026-12-22-add-android-library/design.md) 的 Non-Goals。
+新的供應商要三項都成立才加：使用者自己的專案要用、有公開文件的官方 API、憑證不必經常手動更新。缺少任何一項就不加，即使它是主流的供應商。
+
+依據：[config.yaml](spectra/config.yaml) 的 design 規則、[adding-a-provider.md](adding-a-provider.md) 第 2、3 章、[kotlin/README.md](../kotlin/README.md) 的「和 Swift 版同步」、[add-swift-package-foundation](spectra/changes/archive/2026-11-21-add-swift-package-foundation/design.md)「對外只提供 LKAIKit 一個 library product」、[add-android-library](spectra/changes/archive/2026-12-22-add-android-library/design.md) 的 Non-Goals。供應商的條件，以及只有一家有的功能何時加，是使用者 2027-01-02 的決定。
