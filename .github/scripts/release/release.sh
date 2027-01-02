@@ -3,34 +3,26 @@
 # 退出碼 0 表示已發佈、沒有可發佈的變更或 dry run 完成，1 表示失敗。
 #
 # 流程：
-#   1. 選擇模式，解析供應商與模型，以及 fallback 的供應商與模型（兩個都沒有設定時不啟用；只設一個時失敗；
-#      和主要的相同時這次不使用）。
+#   1. 選擇模式，解析供應商與模型，以及 fallback 的供應商與模型。
 #   2. 讀取 HEAD 的版號，列出版本 tag，版號不合格式或有更大的 tag 時失敗。
-#   3. 目前版號的 tag 存在時：
-#      - 以 gh release list 檢查它有沒有 Release，沒有就補建：請 AI 撰寫那個 tag 的 Release Notes
-#        （範圍是比它小、而且是它祖先的最高版本 tag 到它），release 模式以 --verify-tag 建立 Release，
-#        dry run 只保留文字給報告。
-#      - 沒有新的 commit，或 tag 之後沒有會發版的檔案（release_relevant_patterns）的變更，就沒有可發佈的變更，
-#        以 0 結束；
-#        否則是升版。
-#      tag 不存在時照原樣發佈。
+#   3. 目前版號的 tag 不存在時，照原樣發佈。存在時：
+#      - 先檢查它有沒有 Release，沒有就補建：請 AI 撰寫那個 tag 的 Release Notes（範圍是比它小、而且是它祖先的
+#        最高版本 tag 到它），release 模式才建立 Release，dry run 只保留文字給報告。
+#      - tag 之後沒有會發版的檔案（release_relevant_patterns）的變更時，沒有可發佈的變更，以 0 結束；有就是升版。
 #   4. 升版時請 AI 判斷升級等級，由 next-version.sh 算出新版號。
 #   5. 請 AI 撰寫這次的 Release Notes。
 #   6. dry run 在這裡結束：印出計畫與 Release Notes，以 0 結束，不改任何東西。
 #   7. 正式發版：
-#      - 升版：修改版號、重新建置並以 --show-bin-path 資料夾中的 lkai -v 確認，以 github-actions[bot]
-#        的身分 commit 版號檔，在這個 commit 建立 tag，以一次 atomic push 推上 remote 的 branch 與 tag。
+#      - 升版：修改版號，重新建置並以 lkai -v 確認，commit 版號檔並在這個 commit 建立 tag，以一次 atomic push
+#        推上 remote 的 branch 與 tag。
 #      - 照原樣發佈：在 HEAD 建立 tag，只推 tag。
 #   8. 以 --verify-tag 建立這個版號的 Release。
 #   9. 以 0 結束。
-# 所有會失敗的檢查（AI 的回答、修改版號、重新建置）都在寫入 remote 之前；失敗時 repo 的狀態見 design
-# 的「失敗時的狀態」：補建的 Release 保留，其餘沒有改變；push 之後建立 Release 失敗時，remote 已有 commit
-# 與 tag，下一次執行會補建 Release。
+# AI 的回答、修改版號與重新建置的檢查都在寫入 remote 之前：失敗時除了補建的 Release 保留，其餘沒有改變（見 design 的
+# 「失敗時的狀態」）。push 之後建立 Release 失敗時，remote 已有 commit 與 tag，下一次執行會補建 Release。
 #
 # 報告、AI 請求的 fallback、AI 文字的保護、錯誤處理的慣例與環境變數，都和 Kotlin 版的 kotlin-release.sh 相同，
-# 說明與程式在 release-lib.sh。報告（write_report）中這個 script 用到的行：
-#   模式、供應商、模型、fallback 供應商、fallback 模型、改用 fallback 的請求、計畫、升級等級、上一版、新版號、補建的 Release、失敗的步驟
-# fallback 的三行只在啟用 fallback 時印；改用 fallback 的請求只在有請求改用 fallback 時印
+# 說明與程式在 release-lib.sh。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 
@@ -41,15 +33,14 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/release-lib.sh" || exit 1
 
 version_file="Sources/LKAICore/LKAIKitInfo.swift"
-# 會發版的檔案：組成 Swift Package、lkai 與 setup action 的檔案。目前版號的 tag 之後沒有改到符合這些 pattern 的
-# 檔案時，沒有可發佈的變更；其他檔案（包含 Kotlin 版的 kotlin/）都是不發版的檔案。
-# - 和 .github/workflows/release.yml 的 paths 寫成同樣的清單，順序也相同：paths 決定要不要開 runner，這裡決定
-#   要不要發版，手動觸發（workflow_dispatch）不經過 paths。tests/test-release.sh 檢查兩份清單相同。
-# - 陣列中一行一條，寫成兩個空格加 '<pattern>'，不放註解與空行，測試才讀得到每一條。
-# - 每一條以 :(glob)<pattern> 交給 git diff。只有兩種形狀可以照抄：檔案的完整路徑（不以 / 開頭或結尾，
-#   不含 // 與 . 或 .. 的路徑片段，也不含 * ? + [ ] !），以及以 /** 結尾的資料夾。資料夾要寫成 <資料夾>/**：
-#   git 把資料夾名稱或以 / 結尾的路徑當成整個資料夾，GitHub 只比對名稱相同的檔案。其他形狀在 GitHub 與 git 的
-#   語意不同或沒有查證，要另外換算並擴充測試（見 docs/releasing.md 5.2）。
+# 會發版的檔案：組成 Swift Package、lkai 與 setup action 的檔案。目前版號的 tag 之後只改到其他檔案（包含 Kotlin 版的
+# kotlin/）時，沒有可發佈的變更。
+# - 和 .github/workflows/release.yml 的 paths 是同一份清單，順序也相同，tests/test-release.sh 檢查兩份相同：paths 決定
+#   要不要開 runner，這裡決定要不要發版，手動觸發（workflow_dispatch）不經過 paths。
+# - 一行一條，寫成兩個空格加 '<pattern>'，不放註解與空行，測試才讀得到每一條。
+# - 每一條以 :(glob)<pattern> 交給 git diff。只能用兩種形狀：檔案的完整路徑（不以 / 開頭或結尾，不含 // 與 . 或 ..
+#   的路徑片段，也不含 * ? + [ ] !），以及 <資料夾>/**。只寫資料夾名稱或以 / 結尾時，git 當成整個資料夾，GitHub 卻只
+#   比對名稱相同的檔案。其他形狀在兩邊的語意不同或沒有查證，要另外換算並擴充測試（見 docs/releasing.md 5.2）。
 release_relevant_patterns=(
   'Sources/**'
   'Package.swift'
@@ -180,10 +171,9 @@ restore_version_file() {
     warning_line "無法把 ${version_file} 還原成 HEAD 的內容，請檢查工作目錄"
 }
 
-# 要建立的 tag 就是版號，沒有 v 前綴。先確認本機沒有同名的 tag，有就在建立 commit 之前失敗。
-# 這是測試走不到的防線：第 2、3 步已經擋下所有能造成它的情況（照原樣發佈時，這個版號的 tag 不存在，
-# 否則它在第 3 步被當成目前版號的 tag 處理，指向 tree 的 tag 在那裡就失敗；升版時比目前版號大的 tag
-# 在第 2 步就被擋下）。留著是因為建立 tag 之前先檢查，比 commit 之後才發現便宜
+# 要建立的 tag 就是版號，沒有 v 前綴。本機已經有同名的 tag 時，在建立 commit 之前失敗。
+# 測試走不到這裡，留著是因為先檢查比 commit 之後才發現便宜：照原樣發佈時這個 tag 不存在，否則第 3 步已經處理；
+# 升版時比目前版號大的 tag 在第 2 步就失敗
 current_step="建立 commit 與 tag"
 if git show-ref --verify --quiet "refs/tags/$next_version"; then
   fail "本機已經有 tag ${next_version}，不能再建立"

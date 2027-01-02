@@ -8,20 +8,8 @@
 # 加上 --product kotlin 時是 Kotlin 版的 prompt（kotlin-release-automation「Kotlin bump level and release notes
 # prompts」），測試在後半的「Kotlin 版的 prompt」一節；其他測試都是 Swift 版。
 #
-# 測試的前提（都是 design 的 Implementation Contract 中 make-prompt.sh 那一列的規則）：
-# - 範本原樣輸出在最前面，所以輸出的第一行就是範本的標記；範本是 prompts/<種類>.md，
-#   這裡直接比對 design 規定的標記字串。
-# - bump-level 接「上一版：<previous-version>」，不帶新版號；release-notes 接「要發佈的版號：<version>」，
-#   以及「上一版：<previous-version>」或固定的第一次發版說明。
-# - 變更資料是 <commits>、<stat>、<diff> 三個區塊，每個標記各自獨立一行：
-#   <commits> 是範圍內有改到 kotlin/ 以外檔案的非 merge commit 的標題
-#   （git log --no-merges --full-history --format=%s -- . ':(exclude)kotlin'），
-#   <stat> 是整個範圍不含 kotlin/ 的 git diff --stat=200（寬度 200 才不會把長路徑截斷），
-#   <diff> 是 git diff -- Sources Package.swift Package.resolved action.yml。
-#   git diff 都加 --no-color --no-ext-diff（測試與 script 用同一個指令）。
-#   diff 超過 LKAI_RELEASE_DIFF_LIMIT（預設 200000）bytes 時，<diff> 內不放 diff，改放一句說明。
-# - 範圍的起點是 refs/tags/<previous-version>；沒有上一版（空字串）時是空的 tree，包含第一個 commit。
-# - 失敗時 stdout 為空、stderr 有訊息、退出碼 1。
+# 測試的前提：make-prompt.sh 開頭寫的規則（來源是 design 的 Implementation Contract 中 make-prompt.sh 那一列）。
+# 範本的標記直接比對 design 規定的字串；git diff 都加 --no-color --no-ext-diff，測試與 script 用同一個指令。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 

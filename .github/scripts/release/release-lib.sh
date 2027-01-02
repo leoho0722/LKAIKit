@@ -1,52 +1,43 @@
 #!/usr/bin/env bash
 # release-lib.sh：release.sh（Swift 版）與 kotlin-release.sh（Kotlin 版）共用的發版邏輯，由它們載入，不單獨執行。
 #
-# 放在這裡的是兩版相同的部分：狀態變數、結束時的收尾、訊息與報告、AI 文字的保護、版號的比較與版本 tag、
-# 呼叫 lkai（含 fallback）、模式與供應商的解析、AI 回答的檢查、會發版的檔案的比對。產品不同的部分（版號檔、
-# tag 的前綴、會發版的檔案清單、計畫、推送與發佈）留在各自的 script。changelog.sh 也載入它，只用其中的
-# 訊息、版號格式與暫存資料夾。
+# 這裡放兩版相同的部分；產品不同的部分（版號檔、tag 的前綴、會發版的檔案清單、計畫、推送與發佈）留在各自的 script。
+# changelog.sh 也載入它，只用其中的訊息、版號格式與暫存資料夾。
 #
 # 載入的方式：
 # - 呼叫端先設定 script_dir（這個檔案所在的資料夾）再載入，載入之後才設定 tag_prefix 與 release_relevant_patterns。
 # - 載入時就裝上 EXIT、HUP、INT、TERM 的 trap，呼叫端不可以再裝自己的。
 # - 函式以下面「狀態」的變數交換結果，不以 stdout 回傳：它們會呼叫 fail，放在 $(…) 裡時 fail 只結束那一層的
-#   subshell。以 stdout 回傳的只有 printable、random_token、highest_ancestor_tag 與 lkai_request_description，它們不呼叫 fail。
+#   subshell。例外是 printable、random_token、highest_ancestor_tag 與 lkai_request_description，它們不呼叫 fail。
 #
-# 報告：模式選定之後的每一個結束點（沒有可發佈的變更、dry run、發佈成功、失敗）都由 EXIT trap（finish）
-# 印一次，而且只印一次；模式還沒選定就失敗時不印。fail、fail_with_ai_text 與 nothing-to-release 的分支只設定
-# 狀態與退出碼。報告只產生一份資料：stdout 是每行「名稱：值」；GITHUB_STEP_SUMMARY 指定檔案時，
-# 同一份附加進去，每行前面加「- 」成為 Markdown 的清單，Release Notes 原樣接在後面。退出碼是 0 時，
-# 報告在各行之後依序接補建的 Release Notes（有補建時）與這次的 Release Notes（有的話）。
+# 報告：模式選定之後，不論怎麼結束都由 EXIT trap（finish）印一次；模式還沒選定就失敗時不印。其他地方只設定狀態與
+# 退出碼。stdout 與 job summary 用同一份資料，格式見 emit_report 與 write_summary。
 #
-# fallback：每個 AI 請求（升級等級、Release Notes、Swift 版補建 Release 的 Release Notes）都經 ask_lkai，
-# 都先以主要的供應商與模型送出。啟用 fallback 而且 lkai 以 0、2 以外的退出碼結束（沒有收到回答）時，ask_lkai 先照常寫出那一次的
-# stderr，再寫一行警告，以同一個 prompt 檔與同樣的選項改用 fallback 重送一次；第二次的退出碼與 stdout 就是這個請求的
-# 結果，不再嘗試別的組合。沒有收到回答包括 1（額度不足、速率限制、服務過載、逾時，以及拒答、請求被服務拒絕、金鑰無效）
-# 與 64（例如金鑰沒有設定），所以警告不一定代表額度或服務的問題，原因看警告之前主要供應商的 stderr。
-# 在 GitHub Actions 中換發 Anthropic 的 access token 失敗時（見下一段），lkai 還沒執行，直接失敗，不改用 fallback。
-# 退出碼 2 是模型已經作答、但沒有正常結束，不重送；目前是輸出被截斷與超過上下文上限兩種（cli-chat 規定結束原因不是
-# completed 都以 2 結束，LKAIFinishReason 增加 case 時範圍跟著變）。退出碼 0 但回答不合格、Release Notes 是空的，
-# 是回答內容的問題，也不重送，照原來的規則失敗。
+# fallback：每個 AI 請求都經 ask_lkai，先以主要的供應商與模型送出。啟用 fallback 而且沒有收到回答時，改用 fallback
+# 重送一次，以第二次的結果為準。是否重送看 lkai 的退出碼：
+# - 0：不重送。回答不合格或 Release Notes 是空的，是回答內容的問題，直接失敗。
+# - 2：不重送，模型已經作答但沒有正常結束。目前是輸出被截斷與超過上下文上限兩種（cli-chat 規定結束原因不是
+#   completed 都以 2 結束，LKAIFinishReason 增加 case 時範圍跟著變）。
+# - 其他：沒有收到回答，重送。1 是額度不足、速率限制、服務過載、逾時，以及拒答、請求被服務拒絕、金鑰無效；
+#   64 是輸入錯誤，例如金鑰沒有設定。所以重送的警告不一定代表額度或服務的問題，原因看警告之前主要供應商的 stderr。
+# 換發 Anthropic 的 access token 失敗時 lkai 還沒執行，直接失敗，不改用 fallback（見下一段）。
 # dry run 與正式發版的做法相同，所有失敗都在寫入 remote 之前。
 #
 # Anthropic 的憑證：在 GitHub Actions 中不用 API 金鑰，以 Workload Identity Federation 換取短期的 access token
-# （exchange_anthropic_access_token）。每次以 anthropic 執行 lkai 之前各換一次：access token 最長約 10 分鐘，GitHub 的
-# OIDC token 只能換一次，各換一次就不必計算剩下的時間。換發失敗多半是設定錯誤，改用 fallback 會讓它沒有人發現，
+# （exchange_anthropic_access_token）。access token 最長約 10 分鐘，GitHub 的 OIDC token 只能換一次，所以每次以
+# anthropic 執行 lkai 之前各換一次，不必計算剩下的時間。換發失敗多半是設定錯誤，改用 fallback 會讓它沒有人發現，
 # 所以直接失敗。token 只放在 shell 變數，以 stdin 交給 curl、以環境變數交給 lkai；先以 ::add-mask:: 登記遮蔽再使用。
 # 本機執行（GITHUB_ACTIONS 不是 true）時不換發，由 lkai 自己讀金鑰。設定與失敗的處理見 docs/releasing.md 3.5 與 4.1。
 #
-# AI 的文字（被拒絕的回答、Release Notes、lkai 的 stderr：模型的拒答文字會出現在裡面）：
-# GITHUB_ACTIONS 是 true 時，print_ai_text 在文字前後各寫一行 ::stop-commands::<token> 與 ::<token>::
-# （和文字在同一個流），GitHub 就不會執行文字裡的 workflow command。job summary 不是 job log，不加標記。
+# AI 的文字（被拒絕的回答、Release Notes，以及可能含有拒答文字的 lkai stderr）一律以 print_ai_text 寫到 log，
+# 免得 GitHub 執行裡面的 workflow command。job summary 不是 job log，不加標記。
 #
 # 兩版都讀的環境變數：
 #   LKAI_RELEASE_DRY_RUN                 沒有設定、空字串或 true：dry run；false：正式發版，只在 GitHub Actions 中允許
 #   LKAI_RELEASE_PROVIDER、LKAI_RELEASE_MODEL                本次的供應商與模型
 #   LKAI_RELEASE_DEFAULT_PROVIDER、LKAI_RELEASE_DEFAULT_MODEL  repository 的預設值
-#   LKAI_RELEASE_FALLBACK_PROVIDER、LKAI_RELEASE_FALLBACK_MODEL  主要供應商沒有回答時改用的供應商與模型，值原樣交給 lkai、
-#                                        這個 script 不檢查，也沒有內建的預設值；兩個都設定才啟用，兩個都沒有設定
-#                                        （或空字串）時不啟用，只設一個時失敗；和主要的供應商與模型完全相同時，
-#                                        這次不使用 fallback（寫一行警告）
+#   LKAI_RELEASE_FALLBACK_PROVIDER、LKAI_RELEASE_FALLBACK_MODEL  主要供應商沒有回答時改用的供應商與模型，原樣交給 lkai，
+#                                        沒有內建的預設值；兩個都設定才啟用，其他情況見 resolve_provider_and_model
 #   LKAI_RELEASE_REMOTE、LKAI_RELEASE_BRANCH                 推送的 remote 與 branch，預設 origin 與 main（測試以暫存的 remote 取代）
 #   GITHUB_ACTIONS                       true 時訊息以 ::error:: 開頭
 #   GH_TOKEN                             gh 讀取；這個 script 不讀、不印
@@ -108,8 +99,7 @@ fallback_model=""
 plan=""
 bump_level=""
 previous_version=""
-# 上一版是否已知：升版設定上一版時、照原樣發佈找上一版成功後才是 true。找上一版失敗時，上一版是未知的
-# （不是「沒有上一版」），報告不印「上一版：」那一行
+# 找上一版成功（或升版時設定上一版）之後才是 true。找上一版失敗時是未知，不是「沒有上一版」，報告不印「上一版：」那一行
 previous_version_known="false"
 next_version=""
 # 只有 Kotlin 版設定：計畫依據的 commit，與報告最後的一行說明（例如這次沒有發佈到的變更）
@@ -135,16 +125,13 @@ repaired_tag=""
 repair_notes_for_report=""
 release_notes_for_report=""
 
-# 正在收 lkai 的 stderr 的檔案：run_lkai_attempt 在 lkai 執行前記下，lkai 結束後、印出之前清空（主要供應商與 fallback 的
-# 每一次嘗試都一樣）。lkai 執行途中收到訊號時，trap 要等 lkai 結束才執行，檔案已經寫完但還沒印出，
-# 由 finish 補印，免得 AI 的文字遺失
+# 正在收 lkai 的 stderr 的檔案：run_lkai_attempt 在 lkai 執行前記下、印出之前清空。lkai 執行途中收到訊號時，
+# trap 要等 lkai 結束才執行，這時檔案已經寫完但還沒印出，由 finish 補印，免得 AI 的文字遺失
 pending_lkai_stderr=""
 
 # fallback 的使用狀況，由 ask_lkai 記下：
-# - fallback_steps：改用 fallback 重送的請求的步驟名稱（current_step），依發生順序以「、」串接，例如
-#   「判斷升級等級、撰寫 Release Notes」；沒有請求改用 fallback 時是空的。報告據此印出「改用 fallback 的請求」
-# - last_request_used_fallback：最近一次 ask_lkai 有沒有改用 fallback（每次呼叫開頭先清成 false）；
-#   請求失敗時，呼叫端的錯誤訊息據此多寫 fallback 的供應商與模型
+# - fallback_steps：改用 fallback 的請求的步驟名稱，依發生順序以「、」串接，給報告使用；沒有時是空的
+# - last_request_used_fallback：最近一次 ask_lkai 有沒有改用 fallback，給 lkai_request_description 使用
 fallback_steps=""
 last_request_used_fallback="false"
 
@@ -164,13 +151,12 @@ cleanup() {
   fi
 }
 
-# 每個結束點都在這裡收尾：第一行就存下退出碼；模式選定之後印報告（只印一次）；再清暫存資料夾；
-# 退出碼保持原樣。報告裡的 AI 文字寫不出來（產生不了 token）時，退出碼改成 1。
+# 每個結束點都在這裡收尾。退出碼保持原樣，但報告裡的 AI 文字寫不出來（產生不了 token）時改成 1。
 finish() {
   local exit_code=$?
   trap - EXIT
-  # 報告與清理一定要做完，所以之後收到的 HUP、INT、TERM 都忽略：否則 trap 的 exit 1 會在 finish 的途中結束它
-  # （例如 ::<token>:: 沒有印出來、暫存資料夾沒有清掉）。runner 真的要停止這個 script 時，還有 SIGKILL
+  # 報告與清理一定要做完，所以忽略之後的 HUP、INT、TERM，否則 trap 的 exit 1 會在途中結束 finish
+  # （例如少印 ::<token>::）。runner 真的要停止這個 script 時，還有 SIGKILL
   trap '' HUP INT TERM
   # 不經 fail 的非 0 結束（例如被訊號中止，trap 把它轉成 exit 1）沒有記下失敗的步驟：補上目前的步驟
   if [ "$exit_code" -ne 0 ] && [ -z "$failed_step" ]; then
@@ -312,9 +298,8 @@ write_report() {
   return 0
 }
 
-# write_summary <報告> <退出碼>：GITHUB_STEP_SUMMARY 指定檔案時，把同一份報告以 Markdown 附加進去：
-# 每行前面加「- 」成為清單，沒有可發佈的變更時接一行說明；退出碼是 0 時，補建的 Release Notes 與這次的
-# Release Notes 依序原樣接在後面（不加 stop-commands 的標記）。
+# write_summary <報告> <退出碼>：GITHUB_STEP_SUMMARY 指定檔案時，把 emit_report 的內容以 Markdown 附加進去：
+# 報告的每行前面加「- 」成為清單，AI 的文字不加 stop-commands 的標記。
 # 寫入失敗（例如資料夾不存在）時只在 stderr 印一行警告，不改變退出碼
 write_summary() {
   local report_text="$1" exit_code="$2" summary_text
@@ -331,19 +316,17 @@ write_summary() {
   if [ "$exit_code" -eq 0 ] && [ -n "$release_notes_for_report" ]; then
     summary_text="${summary_text}"$'\n\nRelease Notes：\n\n'"${release_notes_for_report}"
   fi
-  # 一個簡單指令一次寫完。2>/dev/null 放在 >> 之前，開檔失敗時 bash 自己的訊息才不會印出來；
-  # 不用 { …; } 群組來導向：實測（macOS 的 bash 3.2.57）群組的重新導向失敗時，後面的警告印不出來，
-  # 一個簡單指令的警告印得出來
+  # 2>/dev/null 放在 >> 之前，開檔失敗時 bash 自己的訊息才不會印出來。不用 { …; } 群組來導向：
+  # 實測（macOS 的 bash 3.2.57）群組的重新導向失敗時，後面的警告印不出來
   if ! printf '%s\n' "$summary_text" 2>/dev/null >>"$GITHUB_STEP_SUMMARY"; then
     warning_line "無法寫入 GITHUB_STEP_SUMMARY（$(printable "$GITHUB_STEP_SUMMARY")），job summary 沒有這次的報告"
   fi
   return 0
 }
 
-# emit_report <退出碼>：印出報告：stdout 是每行「名稱：值」，沒有可發佈的變更時接一行說明；退出碼是 0 時，
-# 依序接「補建的 Release Notes（<tag>）：」與補建的文字（有補建時）、「Release Notes：」與這次的
-# Release Notes（有的話），兩段 AI 的文字都經過 print_ai_text；再寫入 job summary。stdout 與 summary
-# 用同一份報告資料。AI 的文字因為沒有 token 而印不出來時回傳 1。
+# emit_report <退出碼>：向 stdout 印出報告，每行「名稱：值」，沒有可發佈的變更時接一行說明；退出碼是 0 時，再依序接
+# 補建的 Release Notes 與這次的 Release Notes（有的才印）。同一份報告也寫入 job summary。
+# AI 的文字因為沒有 token 而印不出來時回傳 1。
 emit_report() {
   local exit_code="$1" report_text status=0
   report_text="$(write_report)"
@@ -376,8 +359,8 @@ fail() {
   exit 1
 }
 
-# fail_with_ai_text <訊息> <AI 的文字>：同 fail，但先把 AI 的文字寫在錯誤訊息後面（同一個流，經過 print_ai_text）。
-# 錯誤訊息那一行不含 AI 的文字；沒有 token 而印不出 AI 的文字時，那個 print_ai_text 已經寫了錯誤訊息
+# fail_with_ai_text <訊息> <AI 的文字>：同 fail，但在錯誤訊息的下一行接著寫 AI 的文字（同一個流，經過 print_ai_text）。
+# 沒有 token 而印不出 AI 的文字時，print_ai_text 已經寫了錯誤訊息
 fail_with_ai_text() {
   error_line "$1"
   print_ai_text "$2" >&2 || true
@@ -452,12 +435,10 @@ list_release_relevant_changes() {
   release_relevant_changes="$(git diff --name-only "$1" "$2" -- "${pathspecs[@]}")"
 }
 
-# highest_ancestor_tag <commit> [<版號>]：印出最高的版本 tag 的版號，它要是 <commit> 的祖先；有給 <版號> 時，
-# 還要比 <版號> 小。沒有這樣的 tag 時什麼都不印。讀 load_version_tags 取得的 version_tags。
-# 出錯時以 error_line 寫一行原因（原因本身成為 annotation）並回傳非 0：版本 tag 解析不成 commit
-# （例如指向 tree），或 git merge-base 出錯（退出碼 1 才是「不是祖先」，其他非 0 都是出錯）。
-# 這個函式在 $(…) 中呼叫，裡面不能用 fail（fail 的 exit 只會結束 subshell）；error_line 只印訊息、不 exit，
-# 在 $(…) 中也安全。呼叫端接 || fail，寫簡短的結論
+# highest_ancestor_tag <commit> [<版號>]：在 version_tags 中，印出是 <commit> 祖先的最高版號；有給 <版號> 時，
+# 還要比 <版號> 小。沒有時什麼都不印。
+# 版本 tag 解析不成 commit（例如指向 tree），或 git merge-base 出錯（退出碼 1 是「不是祖先」，不算出錯）時，
+# 以 error_line 寫出原因並回傳非 0，由呼叫端接 || fail 寫簡短的結論：這個函式在 $(…) 中呼叫，裡面用 fail 只會結束 subshell
 highest_ancestor_tag() {
   local commit="$1" below="${2:-}" candidate candidate_commit merge_status highest=""
   for candidate in $version_tags; do
@@ -567,16 +548,13 @@ exchange_anthropic_access_token() {
 # 呼叫 lkai
 # ---------------------------------------------------------------------------
 
-# run_lkai_attempt <供應商> <模型> <prompt 檔> <輸出檔> <stderr 檔> [<額外的 lkai 選項>...]：以指定的供應商與模型
-# 送出 lkai 一次，stdout 寫到輸出檔（已經有內容時蓋掉）。不加 --stream 與 --apiKey，憑證由 lkai 從環境變數讀。
+# run_lkai_attempt <供應商> <模型> <prompt 檔> <輸出檔> <stderr 檔> [<額外的 lkai 選項>...]：送出 lkai 一次，
+# stdout 寫到輸出檔（已經有內容時蓋掉），回傳 lkai 的退出碼。不加 --stream 與 --apiKey，憑證由 lkai 從環境變數讀。
 # 在 GitHub Actions 中以 anthropic 送出時，先換發 access token（失敗時整個 script 結束），只在這一次 lkai 執行的期間匯出。
-# 回傳 lkai 的退出碼（非 0 就是這一次嘗試失敗）。
-# lkai 的 stderr 先收進 stderr 檔，lkai 結束之後，不論成功或失敗，有內容時以 print_ai_text 寫到這個 script 的
-# stderr：模型拒答時，lkai 把模型寫的拒答文字印在 stderr（Details: …），可能含有 workflow command，
-# 所以要和其他 AI 的文字一樣包起來。
-# 以重新導向收 stderr，不用 pipe 或 process substitution：lkai 仍是這個 script 的直接子行程，
-# 被訊號中止時，trap 會等它結束才執行；pending_lkai_stderr 在 lkai 執行前設定，這個 stderr 檔印出之前才清空，
-# 被訊號中止時由 finish 補印。
+# lkai 結束後，不論成功或失敗，都把它的 stderr 以 print_ai_text 寫到這個 script 的 stderr：模型的拒答文字會在裡面
+# （Details: …），可能含有 workflow command。
+# 以重新導向收 stderr，不用 pipe 或 process substitution：lkai 才是這個 script 的直接子行程，被訊號中止時
+# trap 會等它結束才執行，由 finish 依 pending_lkai_stderr 補印。
 run_lkai_attempt() {
   local request_provider="$1" request_model="$2" prompt_file="$3" output_file="$4" stderr_file="$5" status=0
   shift 5
@@ -599,16 +577,11 @@ run_lkai_attempt() {
   return "$status"
 }
 
-# ask_lkai <prompt 檔> <輸出檔> [<額外的 lkai 選項>...]：送出一個請求，先以選定的供應商與模型，stdout 寫到輸出檔。
-# 回傳最後一次嘗試的退出碼（非 0 就是失敗）；lkai 的 stderr 與其他細節見 run_lkai_attempt。
-# 啟用 fallback，而且主要的供應商與模型以 0、2 以外的退出碼結束（沒有收到回答）時，在它的 stderr 之後寫一行警告
-# （步驟、主要的供應商與模型、退出碼、fallback 的供應商與模型；值經 printable），再以同一個 prompt 檔與同樣的選項
-# 改用 fallback 重送一次：stderr 收進 <輸出檔>.fallback.err（主要的收進 <輸出檔>.err），stdout 蓋掉同一個輸出檔，
-# 它的退出碼與 stdout 就是這個請求的結果，不再嘗試別的組合。警告是這個 script 自己寫的一行，
-# 不放進 print_ai_text 的 stop-commands 區塊（否則 GitHub 不會把它當成警告）。
-# 退出碼 0（成功）與 2（模型已經作答，目前是輸出被截斷或超過上下文上限）不重送；拒答、請求被服務拒絕、金鑰無效是 1，
-# 會重送。沒有啟用 fallback 時行為和沒有這個功能時相同。
-# 呼叫端只看退出碼；失敗時用 lkai_request_description 寫出這個請求用過的組合。
+# ask_lkai <prompt 檔> <輸出檔> [<額外的 lkai 選項>...]：以選定的供應商與模型送出一個請求，stdout 寫到輸出檔。
+# 啟用 fallback 而且退出碼不是 0 或 2 時，寫一行警告，再以同一個 prompt 檔與同樣的選項改用 fallback 重送一次
+# （哪些情況會重送見檔案開頭），stdout 蓋掉同一個輸出檔。stderr 收進 <輸出檔>.err，重送的收進 <輸出檔>.fallback.err。
+# 回傳最後一次嘗試的退出碼，非 0 就是失敗；呼叫端用 lkai_request_description 寫出用過的組合。
+# 警告是這個 script 自己寫的，不放進 stop-commands 區塊，否則 GitHub 不會把它當成警告。
 ask_lkai() {
   local prompt_file="$1" output_file="$2" status=0
   shift 2
@@ -625,9 +598,8 @@ ask_lkai() {
   return "$status"
 }
 
-# lkai_request_description：寫在失敗訊息裡，描述最近一次 ask_lkai 用過的組合：「供應商 <p>，模型 <m>」；
-# 那一次改用過 fallback（也就是兩次都失敗）時，再接「；fallback 供應商 <fp>，模型 <fm> 也失敗」。
-# 值都經 printable。沒有重送時的文字，和沒有 fallback 這個功能時的失敗訊息相同
+# lkai_request_description：給失敗訊息用，描述最近一次 ask_lkai 用過的供應商與模型；改用過 fallback（兩次都失敗）時，
+# 也寫出 fallback 的。值都經 printable
 lkai_request_description() {
   printf '供應商 %s，模型 %s' "$(printable "$provider")" "$(printable "$model")"
   if [ "$last_request_used_fallback" = "true" ]; then
@@ -689,10 +661,8 @@ resolve_provider_and_model() {
     fail "沒有可用的模型：請設定 LKAI_RELEASE_MODEL 或 LKAI_RELEASE_DEFAULT_MODEL"
   fi
 
-  # fallback：兩個變數都是空字串或沒有設定時不啟用，和沒有 fallback 時完全相同。只設了其中一個是設定錯誤，
-  # 在送出任何 AI 請求之前失敗（訊息只寫變數的名稱，不含值）。兩個都有值時，值原樣保留，這裡不檢查；
-  # 但和主要的供應商與模型完全相同時，重送同一組沒有意義，這次不啟用 fallback，只寫一行警告（值經 printable，
-  # 免得值裡的 CR、LF 讓警告多出一行）
+  # fallback：兩個變數都沒有設定（或空字串）時不啟用；只設一個是設定錯誤，在送出任何 AI 請求之前失敗，訊息不含值。
+  # 兩個都有值時原樣保留、不檢查；但和主要的供應商與模型完全相同時重送沒有意義，只寫一行警告，這次不啟用
   local requested_fallback_provider="${LKAI_RELEASE_FALLBACK_PROVIDER:-}"
   local requested_fallback_model="${LKAI_RELEASE_FALLBACK_MODEL:-}"
   if [ -n "$requested_fallback_provider" ] || [ -n "$requested_fallback_model" ]; then
