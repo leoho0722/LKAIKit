@@ -22,6 +22,13 @@ FAKES_DIR="$TESTS_DIR/fakes"
 TEST_GIT_NAME="Test User"
 TEST_GIT_EMAIL="test@example.invalid"
 
+# 換發 Anthropic 的 access token 用的假值，以及假的 curl 發出的兩種 token 共同的片段
+TEST_FEDERATION_RULE_ID="fdrl_test-rule"
+TEST_ORGANIZATION_ID="00000000-0000-0000-0000-000000000000"
+TEST_OIDC_REQUEST_TOKEN="test-oidc-request-token"
+TEST_OIDC_TOKEN_PART="test-oidc-token"
+TEST_ACCESS_TOKEN_PART="test-access-token"
+
 # ---------------------------------------------------------------------------
 # 斷言
 # ---------------------------------------------------------------------------
@@ -144,11 +151,14 @@ run_script() {
 # ---------------------------------------------------------------------------
 
 # use_fakes：建立這個測試專用的 FAKE_LOG_DIR（假的 lkai、gh、swift 把引數、prompt 與 Release 紀錄
-# 寫在那裡）。fakes 資料夾本來就由 run-tests.sh 放在每個測試的 PATH 最前面，這裡只在它不在的時候補上。
+# 寫在那裡）與 FAKE_CREDENTIALS_DIR（憑證的記錄，刻意放在 FAKE_LOG_DIR 以外，見 fake-common.sh）。fakes 資料夾本來就由 run-tests.sh 放在每個測試的 PATH 最前面，這裡只在它不在的時候補上。
 use_fakes() {
   FAKE_LOG_DIR="$TEST_TMP/fake-log"
   mkdir -p "$FAKE_LOG_DIR/releases"
   export FAKE_LOG_DIR
+  FAKE_CREDENTIALS_DIR="$TEST_TMP/fake-credentials"
+  mkdir -p "$FAKE_CREDENTIALS_DIR"
+  export FAKE_CREDENTIALS_DIR
   case ":$PATH:" in
     ":$FAKES_DIR:"*) ;;
     *)
@@ -267,9 +277,23 @@ set_fallback_variables() {
   set_var LKAI_RELEASE_FALLBACK_MODEL "$2"
 }
 
+# set_federation_variables：release workflow 換發 Anthropic 的 access token 用的四個變數（都是假值）
+set_federation_variables() {
+  export ANTHROPIC_FEDERATION_RULE_ID="$TEST_FEDERATION_RULE_ID"
+  export ANTHROPIC_ORGANIZATION_ID="$TEST_ORGANIZATION_ID"
+  export ACTIONS_ID_TOKEN_REQUEST_URL="https://oidc.example.invalid/token?api-version=2.0"
+  export ACTIONS_ID_TOKEN_REQUEST_TOKEN="$TEST_OIDC_REQUEST_TOKEN"
+}
+
+# use_github_actions：在 GitHub Actions 中執行，換發要用的變數都有值
+use_github_actions() {
+  export GITHUB_ACTIONS=true
+  set_federation_variables
+}
+
 # release_mode：正式發版
 release_mode() {
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export LKAI_RELEASE_DRY_RUN=false
 }
 
@@ -695,4 +719,33 @@ assert_output() {
     fail "GITHUB_OUTPUT 讀不出 $1" "檔案（cat -v）：$(show_file "$OUTPUT_FILE")"
   fi
   assert_equals "$2" "$value" "輸出 $1 的值"
+}
+
+# ---------------------------------------------------------------------------
+# 換發 Anthropic 的 access token
+# ---------------------------------------------------------------------------
+
+# assert_exchange_count <次數>：取得 GitHub 的 token 與換發各剛好這麼多次
+assert_exchange_count() {
+  assert_equals "$1" "$(call_count "curl github-oidc")" "取得 GitHub 的 OIDC token 的次數"
+  assert_equals "$1" "$(call_count "curl anthropic-token")" "換發 access token 的次數"
+}
+
+# assert_no_token_leaked：stdout、stderr、job summary（有設定時）、job 的輸出（有設定時）與假指令的每個記錄
+# （引數、prompt、Release）都沒有請求用的 token、GitHub 的 token 與 access token。::add-mask:: 的行除外，只准在 stderr
+assert_no_token_leaked() {
+  local part file
+  grep -v '^::add-mask::' "$TEST_STDERR" >"$TEST_TMP/stderr-without-masks.txt"
+  for part in "$TEST_OIDC_REQUEST_TOKEN" "$TEST_OIDC_TOKEN_PART" "$TEST_ACCESS_TOKEN_PART"; do
+    assert_has_no_credential "$TEST_STDOUT" "$part"
+    assert_has_no_credential "$TEST_TMP/stderr-without-masks.txt" "$part"
+    for file in "${SUMMARY_FILE:-}" "${OUTPUT_FILE:-}"; do
+      if [ -n "$file" ]; then
+        assert_has_no_credential "$file" "$part"
+      fi
+    done
+    while IFS= read -r file; do
+      assert_has_no_credential "$file" "$part"
+    done < <(find "$FAKE_LOG_DIR" -type f)
+  done
 }

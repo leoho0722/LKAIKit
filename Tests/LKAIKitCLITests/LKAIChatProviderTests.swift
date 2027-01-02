@@ -46,13 +46,83 @@ struct LKAIChatProviderTests {
         let urlSession = URLSession(configuration: .ephemeral)
 
         // When
-        let client = testCase.provider.makeClient(apiKey: apiKey, urlSession: urlSession)
+        let client = testCase.provider.makeClient(
+            credential: .apiKey(LKAIAPIKey(apiKey)),
+            urlSession: urlSession
+        )
 
         // Then
         let description = String(describing: client)
         #expect(testCase.isExpectedClient(client))
         #expect(description == testCase.expectedDescription)
         #expect(!description.contains(apiKey))
+    }
+
+    // spectra-scenario: cli-chat / Choose the Anthropic credential
+    /// 驗證 Anthropic 的憑證依種類放進對應的請求標頭，另一個標頭沒有值：
+    /// 放錯標頭時服務不接受，而且從 client 的型別與描述看不出來
+    ///
+    /// - Parameter testCase: 一列範例：憑證與預期的兩個標頭
+    @Test(arguments: [
+        CredentialHeaderCase(
+            credential: .apiKey(LKAIAPIKey("sk-env")),
+            expectedAPIKeyHeader: "sk-env",
+            expectedAuthorizationHeader: nil
+        ),
+        CredentialHeaderCase(
+            credential: .accessToken(LKAIAPIKey("token-env")),
+            expectedAPIKeyHeader: nil,
+            expectedAuthorizationHeader: "Bearer token-env"
+        ),
+    ])
+    func makeClient_anthropic的兩種憑證_放進對應的請求標頭(testCase: CredentialHeaderCase) throws {
+        // Given
+        let request = LKAIChatRequest(
+            model: "x",
+            messages: [LKAIMessage(role: .user, text: "hi")],
+            maxOutputTokens: 1
+        )
+
+        // When
+        let client = LKAIChatProvider.anthropic.makeClient(
+            credential: testCase.credential,
+            urlSession: URLSession(configuration: .ephemeral)
+        )
+
+        // Then
+        let anthropicClient = try #require(client as? LKAnthropicClient)
+        let urlRequest = try anthropicClient.makeURLRequest(for: request)
+        #expect(
+            urlRequest.value(forHTTPHeaderField: "x-api-key") == testCase.expectedAPIKeyHeader
+        )
+        #expect(
+            urlRequest.value(forHTTPHeaderField: "Authorization")
+                == testCase.expectedAuthorizationHeader
+        )
+    }
+
+    /// 驗證只有 Anthropic 有 access token 的環境變數，名稱是 `LKAI_ANTHROPIC_ACCESS_TOKEN`
+    ///
+    /// - Parameters:
+    ///   - provider: 供應商
+    ///   - expectedName: 預期的環境變數名稱；沒有時為 nil
+    /// - Note: `run-tests.sh` 的 `clear_test_environment` 以 `LKAI_<名稱>_ACCESS_TOKEN` 的樣式清除它
+    @Test(arguments: [
+        (.anthropic, "LKAI_ANTHROPIC_ACCESS_TOKEN"),
+        (.openai, nil),
+        (.google, nil),
+    ] as [(LKAIChatProvider, String?)])
+    func accessTokenEnvironmentName_各供應商_只有anthropic有值(
+        provider: LKAIChatProvider,
+        expectedName: String?
+    ) {
+        // Given
+
+        // When
+        let actualName = provider.accessTokenEnvironmentName
+
+        // Then
+        #expect(actualName == expectedName)
     }
 
     // spectra-scenario: cli-chat / Read the environment variable of the selected provider
@@ -113,7 +183,7 @@ struct LKAIChatProviderTests {
     /// 驗證行程測試的環境移除每個供應商讀取金鑰的環境變數：移除後不含任何一家的變數，
     /// 其餘的變數保留
     ///
-    /// - Note: 傳入的環境含 `allCases` 每家的 `apiKeyEnvironmentName`，也含三家已知的變數名稱
+    /// - Note: 傳入的環境含 `allCases` 每家的 `credentialEnvironmentNames`，也含已知的變數名稱
     ///   （字面值）和一個無關的 `PATH`；預期的結果寫成字面值，不從 `allCases` 算
     /// - Note: `LKAICommandTestSupport.defaultEnvironment` 以這個規則移除目前行程環境變數裡的金鑰；
     ///   新增供應商時，環境變數名稱不必符合 `LKAI_*_API_KEY`，這個測試仍然會涵蓋它
@@ -122,10 +192,13 @@ struct LKAIChatProviderTests {
         // Given
         var environment = ["PATH": "/usr/bin"]
         for provider in LKAIChatProvider.allCases {
-            environment[provider.apiKeyEnvironmentName] = "sk-should-not-leak"
+            for name in provider.credentialEnvironmentNames {
+                environment[name] = "sk-should-not-leak"
+            }
         }
         for name in [
             "LKAI_ANTHROPIC_API_KEY",
+            "LKAI_ANTHROPIC_ACCESS_TOKEN",
             "LKAI_OPENAI_API_KEY",
             "LKAI_GEMINI_API_KEY",
         ] {
@@ -198,6 +271,19 @@ extension LKAIChatProviderTests {
 
         /// 預期的 `String(describing:)` 結果
         let expectedDescription: String
+    }
+
+    /// Anthropic 請求標頭的一列範例：憑證，以及兩個標頭預期的值
+    struct CredentialHeaderCase: Sendable {
+
+        /// 要交給 client 的憑證
+        let credential: LKAIChatCredential
+
+        /// 預期的 `x-api-key`；不該有時為 nil
+        let expectedAPIKeyHeader: String?
+
+        /// 預期的 `Authorization`；不該有時為 nil
+        let expectedAuthorizationHeader: String?
     }
 
     /// `rawValue` 轉換的一列範例：`--provider` 的值，以及預期的供應商

@@ -90,13 +90,13 @@ extension LKAICommand: AsyncParsableCommand {
     /// 指令的名稱、簡介、補充說明與用法
     ///
     /// - Note: 簡介與補充說明讀 `LKAIOutputLanguage.current`；補充說明的 `%@` 代入各供應商
-    ///   讀取金鑰的環境變數名稱，以逗號連接，所以新增供應商時不必修改字串
+    ///   讀取憑證的環境變數名稱，以逗號連接，所以新增供應商時不必修改字串
     /// - Note: 用法固定兩行、不翻譯：內建的用法把每個選項都包在 `[...]` 裡，看不出哪些是必填
     /// - Note: 不傳版本參數給 `CommandConfiguration`：內建的版本旗標只有 `--version`，沒辦法加上 `-v`，
     ///   版本改由 `version` 旗標與 `validate()` 處理
     static var configuration: CommandConfiguration {
         let environmentNames = LKAIChatProvider.allCases
-            .map(\.apiKeyEnvironmentName)
+            .flatMap(\.credentialEnvironmentNames)
             .joined(separator: ", ")
         let usageLines = [
             "lkai --provider <provider> --model <model> "
@@ -132,7 +132,7 @@ extension LKAICommand: AsyncParsableCommand {
             environment: ProcessInfo.processInfo.environment,
             makeClient: { input in
                 input.provider.makeClient(
-                    apiKey: input.apiKey.unredactedValue,
+                    credential: input.credential,
                     urlSession: URLSession(configuration: input.makeSessionConfiguration())
                 )
             },
@@ -173,7 +173,7 @@ extension LKAICommand {
     /// 檢查輸入、送出請求並寫出結果，再把結果對應成退出碼
     ///
     /// - Parameters:
-    ///   - environment: 目前行程的環境變數，只讀取所選供應商讀取金鑰的那一個
+    ///   - environment: 目前行程的環境變數，只讀取所選供應商讀取憑證的那幾個
     ///   - makeClient: 依檢查過的輸入建立 client；正式執行時建立真正的 client，測試時換成替身
     ///   - output: 回答、警告與錯誤寫到的地方
     /// - Throws: 四個對話選項都沒給時丟出 `CleanExit.helpRequest`；輸入不合法時丟出 `ValidationError`
@@ -213,7 +213,7 @@ extension LKAICommand {
             client: makeClient(input),
             output: output,
             language: outputLanguage,
-            apiKey: input.apiKey
+            credential: input.credential
         )
         let outcome = await runner.run(input.request, mode: stream ? .stream : .invoke)
         switch outcome {

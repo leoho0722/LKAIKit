@@ -120,6 +120,7 @@ assert_mode_accepted() {
   fixture_nothing_to_release
   set_var LKAI_RELEASE_DRY_RUN "$1"
   set_var GITHUB_ACTIONS "$2"
+  set_federation_variables
 
   run_release
 
@@ -137,6 +138,7 @@ assert_mode_rejected() {
   fixture_first_release
   set_var LKAI_RELEASE_DRY_RUN "$1"
   set_var GITHUB_ACTIONS "$2"
+  set_federation_variables
 
   run_release
 
@@ -483,33 +485,35 @@ test_release_workflow_maps_the_dispatch_inputs() {
 }
 
 # repository 變數 LKAI_RELEASE_FALLBACK_PROVIDER 是 openai、LKAI_RELEASE_FALLBACK_MODEL 是 gpt-6-luna：讀出真正的
-# release.yml，release.sh 收到兩個 fallback 的變數，三個 API 金鑰各是同名 secret 的值。每個 secret 給不同的值，
-# 金鑰對到別的 secret 時值就不同。
-# spectra-scenario: release-automation / Map the fallback variables and the API keys
-test_release_workflow_maps_the_fallback_variables_and_the_api_keys() {
+# release.yml，release.sh 收到兩個 fallback 的變數，四個憑證的變數各是同名 secret 的值。每個 secret 給不同的值，
+# 對到別的 secret 時值就不同。
+# spectra-scenario: release-automation / Map the fallback variables and the credentials
+test_release_workflow_maps_the_fallback_variables_and_the_credentials() {
   read_release_step_env "$REPO_ROOT/.github/workflows/release.yml" "$TEST_TMP/step-env.txt"
   set_release_workflow_context inputs
   set_release_workflow_context vars \
     LKAI_RELEASE_FALLBACK_PROVIDER openai \
     LKAI_RELEASE_FALLBACK_MODEL gpt-6-luna
   set_release_workflow_context secrets \
-    LKAI_ANTHROPIC_API_KEY sk-test-anthropic \
+    ANTHROPIC_FEDERATION_RULE_ID fdrl_test-rule \
+    ANTHROPIC_ORGANIZATION_ID test-organization \
     LKAI_OPENAI_API_KEY sk-test-openai \
     LKAI_GEMINI_API_KEY test-gemini-key
 
   assert_release_step_env LKAI_RELEASE_FALLBACK_PROVIDER openai
   assert_release_step_env LKAI_RELEASE_FALLBACK_MODEL gpt-6-luna
-  assert_release_step_env LKAI_ANTHROPIC_API_KEY sk-test-anthropic
+  assert_release_step_env ANTHROPIC_FEDERATION_RULE_ID fdrl_test-rule
+  assert_release_step_env ANTHROPIC_ORGANIZATION_ID test-organization
   assert_release_step_env LKAI_OPENAI_API_KEY sk-test-openai
   assert_release_step_env LKAI_GEMINI_API_KEY test-gemini-key
 }
 
-# AI 的金鑰只傳給「發版」step：release.yml 不是註解的行中，每個金鑰的 secret 只出現一次，
+# AI 的憑證只傳給「發版」step：release.yml 不是註解的行中，每個憑證的 secret 只出現一次，
 # 而且就是「發版」step 的 env 中同名變數的值
-test_release_workflow_passes_the_api_keys_only_to_the_release_step() {
+test_release_workflow_passes_the_credentials_only_to_the_release_step() {
   local workflow="$REPO_ROOT/.github/workflows/release.yml" name count
   read_release_step_env "$workflow" "$TEST_TMP/step-env.txt"
-  for name in LKAI_ANTHROPIC_API_KEY LKAI_OPENAI_API_KEY LKAI_GEMINI_API_KEY; do
+  for name in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID LKAI_OPENAI_API_KEY LKAI_GEMINI_API_KEY; do
     count="$(grep -v '^[[:space:]]*#' "$workflow" | grep -c "secrets[.]${name}")"
     assert_equals "1" "$count" "release.yml 中參照 secrets.${name} 的行數（不算註解）"
     if ! lookup_tab_value "$TEST_TMP/step-env.txt" "$name"; then
@@ -700,7 +704,7 @@ test_release_fallback_model_without_a_provider_is_rejected() {
 # spectra-scenario: release-automation / Resolve the fallback
 test_release_fallback_warning_with_workflow_commands_in_the_values_stays_on_one_line() {
   fixture_nothing_to_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   set_fallback_variables $'openai\r::error::p' $'m\n::warning::x'
   set_provider_variables $'openai\r::error::p' $'m\n::warning::x' "$NOT_SET" "$NOT_SET"
 
@@ -1068,7 +1072,7 @@ test_release_fallback_also_failing_fails_the_repair_request() {
 # 警告是 release.sh 自己寫的一行，在兩個區塊之間、不在任何區塊裡，GitHub 才會把它當成 warning
 test_release_fallback_stderr_is_wrapped_in_stop_commands_and_the_warning_is_not() {
   fixture_first_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   set_fallback_variables "openai" "gpt-6-luna"
   export FAKE_LKAI_FAIL_PROVIDER=anthropic
   export FAKE_LKAI_FAIL_STDERR=$'Error: credit balance is too low\n::error::primary-injected'
@@ -1098,7 +1102,7 @@ test_release_fallback_stderr_is_wrapped_in_stop_commands_and_the_warning_is_not(
 # spectra-scenario: release-automation / A fallback model with a workflow command stays on one line
 test_release_fallback_model_with_a_workflow_command_stays_on_one_line() {
   fixture_first_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export LKAI_RELEASE_FALLBACK_PROVIDER=openai
   export LKAI_RELEASE_FALLBACK_MODEL=$'m\n::error::x'
   export FAKE_LKAI_FAIL_PROVIDER=anthropic
@@ -1136,7 +1140,7 @@ test_release_fallback_model_with_a_workflow_command_stays_on_one_line() {
 test_release_fallback_also_failing_shows_every_value_on_one_line() {
   local primary_provider=$'anthropic\n::error::p' tag
   fixture_version_bump
-  export GITHUB_ACTIONS=true
+  use_github_actions
   set_provider_variables "$primary_provider" $'opus\n::error::m' "$NOT_SET" "$NOT_SET"
   export LKAI_RELEASE_FALLBACK_PROVIDER=$'openai\n::error::fp'
   export LKAI_RELEASE_FALLBACK_MODEL=$'m\n::error::x'
@@ -2081,7 +2085,7 @@ test_release_prints_the_report_once_when_there_is_nothing_to_release() {
 # spectra-scenario: release-automation / Release notes contain a workflow command
 test_release_notes_with_a_workflow_command_are_wrapped_in_stop_commands() {
   fixture_first_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export LKAI_RELEASE_DRY_RUN=true
   export FAKE_LKAI_NOTES=$'前言\n::error::injected\n結尾\n'
 
@@ -2113,7 +2117,7 @@ test_release_notes_are_not_wrapped_outside_github_actions() {
 # spectra-scenario: release-automation / A rejected answer contains a workflow command
 test_release_rejected_answer_with_a_workflow_command_is_wrapped_in_stop_commands() {
   fixture_version_bump
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export FAKE_LKAI_BUMP_REPLY=$'upgrade\n::add-mask::x\n'
 
   run_release
@@ -2159,6 +2163,250 @@ test_release_never_writes_the_api_key_anywhere() {
   done
   assert_file_not_empty "$FAKE_LOG_DIR/lkai-bump-level-1.args" "lkai 的引數檔要在，才有東西可檢查"
   assert_file_not_empty "$FAKE_LOG_DIR/lkai-release-notes-1.prompt" "prompt 檔要在，才有東西可檢查"
+}
+
+# ---------------------------------------------------------------------------
+# Anthropic access token exchange
+# ---------------------------------------------------------------------------
+
+# 正式發版、升版：升級等級與 Release Notes 各在執行 lkai 之前換一次，兩次用不同的 GitHub token，
+# lkai 收到自己那一次換來的 access token；請求的內容剛好是四個欄位
+# spectra-scenario: release-automation / Exchange a token for each attempt
+test_release_exchanges_a_token_before_each_lkai_attempt() {
+  local number
+  fixture_version_bump
+  release_mode
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_exchange_count 2
+  assert_equals $'curl github-oidc\ncurl anthropic-token\nlkai bump-level\ncurl github-oidc\ncurl anthropic-token\nlkai release-notes' \
+    "$(grep -E '^(curl|lkai [br])' "$FAKE_LOG_DIR/calls.log")" "每次換發都緊接在一次 lkai 之前"
+  for number in 1 2; do
+    assert_equals "Authorization: Bearer $TEST_OIDC_REQUEST_TOKEN" "$(cat "$FAKE_CREDENTIALS_DIR/github-oidc-$number.stdin")" \
+      "向 GitHub 要第 ${number} 個 token 的標頭"
+    jq -S . "$FAKE_CREDENTIALS_DIR/anthropic-token-$number.stdin" >"$TEST_TMP/request.json" || fail "第 ${number} 次換發的內容不是 JSON"
+    jq -n -S \
+      --arg assertion "header$number.$TEST_OIDC_TOKEN_PART.signature$number" \
+      --arg rule "$TEST_FEDERATION_RULE_ID" \
+      --arg organization "$TEST_ORGANIZATION_ID" \
+      '{grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: $assertion,
+        federation_rule_id: $rule, organization_id: $organization}' >"$TEST_TMP/expected.json"
+    assert_files_equal "$TEST_TMP/expected.json" "$TEST_TMP/request.json" "第 ${number} 次換發的內容"
+  done
+  assert_equals $'anthropic sk-ant-oat01-test-access-token-1\nanthropic sk-ant-oat01-test-access-token-2' \
+    "$(cat "$FAKE_CREDENTIALS_DIR/lkai-access-tokens.txt")" "每次 lkai 收到自己那一次換來的 access token"
+}
+
+# 兩種 token 只出現在 stderr 的 ::add-mask:: 行，而且登記在 stop-commands 區塊之外；access token 只有 lkai 看得到，
+# 向 GitHub 要 token 用的 token 沒有任何指令看得到
+# spectra-scenario: release-automation / Inspect the commands of a release with an Anthropic access token
+test_release_never_writes_an_exchanged_token_anywhere() {
+  fixture_version_bump
+  use_step_summary
+  release_mode
+  export FAKE_LKAI_BUMP_STDERR="lkai 的訊息"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_has_line "$SUMMARY_FILE" "- 新版號：0.1.1" "確認有跑到最後，才有內容可以檢查"
+  assert_no_token_leaked
+  assert_equals $'::add-mask::header1.test-oidc-token.signature1\n::add-mask::sk-ant-oat01-test-access-token-1\n::add-mask::header2.test-oidc-token.signature2\n::add-mask::sk-ant-oat01-test-access-token-2' \
+    "$(awk '/^::stop-commands::/ { inside = 1; end = substr($0, 18); next } inside && $0 == "::" end "::" { inside = 0 } !inside && /^::add-mask::/' "$TEST_STDERR")" \
+    "四個 token 都登記遮蔽，而且在 stop-commands 區塊之外"
+  assert_equals "lkai LKAI_ANTHROPIC_ACCESS_TOKEN" "$(sort -u "$FAKE_CREDENTIALS_DIR/visible.log")" \
+    "只有 lkai 看得到 access token，沒有指令看得到請求用的 token"
+}
+
+# assert_missing_federation_variables <變數名稱>...：這些變數沒有設定時，在「解析供應商與模型」失敗，
+# 訊息寫出每一個名稱，沒有執行任何假指令
+assert_missing_federation_variables() {
+  local name
+  fixture_version_bump
+  release_mode
+  for name in "$@"; do
+    unset "$name"
+  done
+
+  run_release
+
+  assert_failed_with_step "解析供應商與模型"
+  for name in "$@"; do
+    assert_file_contains "$TEST_STDERR" "$name" "訊息要寫出缺少的 ${name}"
+  done
+  if [ -e "$FAKE_LOG_DIR/calls.log" ]; then
+    fail "缺少變數時不該執行任何指令" "calls.log（cat -v）：$(show_file "$FAKE_LOG_DIR/calls.log")"
+  fi
+}
+
+# spectra-scenario: release-automation / An identifier is missing
+# spectra-scenario: release-automation / An identifier is missing / missing variables
+test_release_without_the_federation_rule_id_fails_before_any_request() {
+  assert_missing_federation_variables ANTHROPIC_FEDERATION_RULE_ID
+  assert_file_not_contains "$TEST_STDERR" "ANTHROPIC_ORGANIZATION_ID" "只寫出缺少的變數"
+}
+
+# spectra-scenario: release-automation / An identifier is missing / missing variables
+test_release_without_the_organization_id_fails_before_any_request() {
+  assert_missing_federation_variables ANTHROPIC_ORGANIZATION_ID
+}
+
+# spectra-scenario: release-automation / An identifier is missing / missing variables
+test_release_without_the_id_token_permission_fails_before_any_request() {
+  assert_missing_federation_variables ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+  assert_file_contains "$TEST_STDERR" "id-token: write" "訊息要寫出 job 缺少的權限"
+}
+
+# spectra-scenario: release-automation / An identifier is missing / missing variables
+test_release_without_both_identifiers_names_both() {
+  assert_missing_federation_variables ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID
+}
+
+# 識別碼放進 JSON，含引號或 LF（例如貼上時多了一行）時拒絕；訊息只寫名稱
+# spectra-scenario: release-automation / An identifier is missing
+test_release_rejects_an_identifier_with_an_unexpected_character() {
+  fixture_version_bump
+  release_mode
+  export ANTHROPIC_FEDERATION_RULE_ID=$'fdrl_bad-value"\n::error::x'
+
+  run_release
+
+  assert_failed_with_step "解析供應商與模型"
+  assert_file_contains "$TEST_STDERR" "ANTHROPIC_FEDERATION_RULE_ID"
+  assert_file_not_contains "$TEST_STDERR" "bad-value" "訊息不含識別碼的值"
+  assert_exchange_count 0
+  assert_no_lkai_request
+}
+
+# assert_exchange_fails <換發的次數> <訊息要有的片段>：正式發版，已啟用 fallback，換發失敗：停在第一個請求，
+# 不執行 lkai、不改用 fallback，什麼都沒有改變，輸出沒有 token
+assert_exchange_fails() {
+  fixture_version_bump
+  use_step_summary
+  release_mode
+  set_fallback_variables "openai" "gpt-6-luna"
+
+  run_release
+
+  assert_failed_with_step "判斷升級等級"
+  assert_file_contains "$TEST_STDERR" "$2" "訊息要說明原因"
+  assert_equals "$1" "$(call_count "curl anthropic-token")" "換發的次數"
+  assert_no_lkai_request
+  assert_equals "0" "$(grep -c '^::warning::' "$TEST_STDERR")" "不改用 fallback"
+  assert_no_token_leaked
+}
+
+# spectra-scenario: release-automation / The exchange fails
+# spectra-scenario: release-automation / The exchange fails / failed exchanges
+test_release_fails_when_github_does_not_answer_the_token_request() {
+  export FAKE_OIDC_EXIT=22
+  assert_exchange_fails 0 "id-token: write"
+}
+
+# spectra-scenario: release-automation / The exchange fails / failed exchanges
+test_release_fails_when_github_returns_no_token() {
+  export FAKE_OIDC_BODY='{"message":"no"}'
+  assert_exchange_fails 0 "id-token: write"
+}
+
+# token 要先檢查格式才登記遮蔽：含 LF 的值會讓 ::add-mask:: 的下一行變成另一個 workflow command
+test_release_rejects_a_github_token_with_an_unexpected_character() {
+  export FAKE_OIDC_BODY='{"value":"a.b.c\n::error::x"}'
+  assert_exchange_fails 0 "id-token: write"
+  assert_lacks_line "$TEST_STDERR" "::error::x"
+  assert_equals "0" "$(grep -c '^::add-mask::' "$TEST_STDERR")" "不登記格式不對的值"
+}
+
+# spectra-scenario: release-automation / The exchange fails / failed exchanges
+test_release_points_to_the_authentication_history_when_the_exchange_is_rejected() {
+  export FAKE_TOKEN_STATUS=401
+  export FAKE_TOKEN_BODY='{"error":"invalid_grant"}'
+  assert_exchange_fails 1 "authentication history"
+}
+
+# 400 的回應直接寫出問題，所以印出來；它以 AI 文字的方式保護，其中的 GitHub token 換成 [REDACTED]
+# spectra-scenario: release-automation / The exchange fails / failed exchanges
+test_release_shows_the_response_when_the_exchange_has_another_status() {
+  export FAKE_TOKEN_STATUS=400
+  export FAKE_TOKEN_BODY=$'bad request: <assertion>\n::error::x'
+  assert_exchange_fails 1 "400"
+  assert_wrapped_in_stop_commands "$TEST_STDERR" "bad request: [REDACTED]"
+  assert_wrapped_in_stop_commands "$TEST_STDERR" "::error::x"
+}
+
+# spectra-scenario: release-automation / The exchange fails / failed exchanges
+test_release_fails_when_the_exchange_cannot_connect() {
+  export FAKE_TOKEN_EXIT=6
+  assert_exchange_fails 1 "curl"
+}
+
+# spectra-scenario: release-automation / The exchange fails / failed exchanges
+test_release_fails_when_the_exchange_returns_no_access_token() {
+  export FAKE_TOKEN_BODY='{"token_type":"Bearer"}'
+  assert_exchange_fails 1 "access_token"
+}
+
+# 主要是 openai，fallback 是 anthropic：只在 anthropic 的嘗試之前換發，openai 的嘗試看不到 access token
+# spectra-scenario: release-automation / Only the fallback is Anthropic
+test_release_exchanges_a_token_only_for_the_attempts_with_anthropic() {
+  fixture_version_bump
+  release_mode
+  set_provider_variables openai gpt-6-luna "$NOT_SET" "$NOT_SET"
+  set_fallback_variables "anthropic" "claude-opus-5-5"
+  export FAKE_LKAI_FAIL_PROVIDER=openai
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_equals $'openai none\nanthropic sk-ant-oat01-test-access-token-1\nopenai none\nanthropic sk-ant-oat01-test-access-token-2' \
+    "$(cat "$FAKE_CREDENTIALS_DIR/lkai-access-tokens.txt")" "只有 anthropic 的嘗試收到 access token"
+  assert_equals $'lkai bump-level\ncurl github-oidc\ncurl anthropic-token\nlkai bump-level\nlkai release-notes\ncurl github-oidc\ncurl anthropic-token\nlkai release-notes' \
+    "$(grep -E '^(curl|lkai [br])' "$FAKE_LOG_DIR/calls.log")" "換發的時機"
+}
+
+# 本機試跑：不換發，lkai 自己讀憑證（自己設定的 access token 原樣留著）
+# spectra-scenario: release-automation / No exchange is needed
+# spectra-scenario: release-automation / No exchange is needed / situations without an exchange
+test_release_outside_github_actions_requests_no_token() {
+  fixture_version_bump
+  export LKAI_ANTHROPIC_ACCESS_TOKEN="local-token"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_exchange_count 0
+  assert_equals $'anthropic local-token\nanthropic local-token' "$(cat "$FAKE_CREDENTIALS_DIR/lkai-access-tokens.txt")" \
+    "本機設定的憑證原樣交給每次 lkai"
+}
+
+# spectra-scenario: release-automation / No exchange is needed / situations without an exchange
+test_release_with_another_provider_needs_no_federation_variables() {
+  fixture_version_bump
+  release_mode
+  unset ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+  set_provider_variables openai gpt-6-luna "$NOT_SET" "$NOT_SET"
+
+  run_release
+
+  assert_exit_code 0 "release.sh 的退出碼"
+  assert_equals "2" "$(lkai_request_count)" "兩個請求照常送出"
+  assert_exchange_count 0
+}
+
+# 能換發 access token 的只有兩個 job：id-token 在全部的 workflow 只出現兩次（不算註解），各在 release.yml 的 release 與
+# kotlin-release.yml 的 prepare（後者由 test-kotlin-release.sh 檢查在哪個 job）；沒有 workflow 引用 Anthropic 的 API 金鑰
+# spectra-scenario: release-automation / Only the two release jobs can request an OIDC token
+test_workflows_grant_the_id_token_permission_only_to_the_two_release_jobs() {
+  local workflows="$REPO_ROOT/.github/workflows"
+  assert_equals $'kotlin-release.yml:      id-token: write\nrelease.yml:      id-token: write' \
+    "$(cd "$workflows" && grep -H 'id-token' ./*.yml | sed 's/^[.][/]//' | grep -v '^[^:]*: *#' | sort)" "id-token 出現的地方"
+  assert_equals "release:" "$(sed -n '/^jobs:/,$p' "$workflows/release.yml" | grep -E '^  [a-z-]+:' | tr -d ' ')" \
+    "release.yml 只有 release 這個 job"
+  assert_equals $'permissions: {}' "$(grep '^permissions:' "$workflows/release.yml")" "release.yml 的權限只在 job 宣告"
+  assert_equals "0" "$(cat "$workflows"/*.yml | grep -c 'write-all')" "沒有一次給全部權限的寫法"
+  assert_equals "0" "$(cat "$workflows"/*.yml | grep -c 'LKAI_ANTHROPIC_API_KEY')" "workflow 不引用 Anthropic 的 API 金鑰"
 }
 
 # ---------------------------------------------------------------------------
@@ -2563,7 +2811,7 @@ test_release_failed_run_report_has_no_release_notes() {
 test_release_repaired_release_notes_with_a_workflow_command_are_wrapped_in_stop_commands() {
   build_repair_repo
   finish_fixture
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export LKAI_RELEASE_DRY_RUN=true
   use_step_summary
   export FAKE_LKAI_NOTES=$'補建的前言\n::error::injected\n補建的結尾\n'
@@ -2683,7 +2931,7 @@ assert_lkai_stderr_is_plain() {
 # 依據 spec「AI text in the job log」的「wherever release.sh writes text that comes from an AI answer to stdout or stderr」
 test_release_stderr_of_the_bump_level_request_is_wrapped_in_stop_commands() {
   fixture_version_bump
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export FAKE_LKAI_BUMP_EXIT=1
   export FAKE_LKAI_BUMP_STDERR="$LKAI_STDERR_TEXT"
 
@@ -2696,7 +2944,7 @@ test_release_stderr_of_the_bump_level_request_is_wrapped_in_stop_commands() {
 # 同上，Release Notes 的請求（照原樣發佈只有這一個請求）：兩個呼叫處都經過同一條路
 test_release_stderr_of_the_release_notes_request_is_wrapped_in_stop_commands() {
   fixture_first_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export FAKE_LKAI_NOTES_EXIT=1
   export FAKE_LKAI_NOTES_STDERR="$LKAI_STDERR_TEXT"
 
@@ -2754,7 +3002,7 @@ test_release_signal_during_a_request_reports_the_failed_step() {
 # 模型含 LF 與 ::warning::y 時，報告的那一行是「模型：x<LF>::warning::y」，stdout 與 stderr 都沒有以 ::warning:: 開頭的行
 test_release_model_with_a_workflow_command_is_shown_on_one_line() {
   fixture_nothing_to_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   set_provider_variables "anthropic" $'x\n::warning::y' "$NOT_SET" "$NOT_SET"
 
   run_release
@@ -2768,7 +3016,7 @@ test_release_model_with_a_workflow_command_is_shown_on_one_line() {
 # 供應商的值也一樣
 test_release_provider_with_a_workflow_command_is_shown_on_one_line() {
   fixture_nothing_to_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   set_provider_variables $'anthropic\n::warning::p' "x" "$NOT_SET" "$NOT_SET"
 
   run_release
@@ -2783,7 +3031,7 @@ test_release_provider_with_a_workflow_command_is_shown_on_one_line() {
 # （含 LF，所以在引數檔裡佔兩行），但錯誤訊息那一行（::error::）裡是 <LF>，stderr 沒有以 ::warning:: 開頭的行
 test_release_model_with_a_workflow_command_is_passed_to_lkai_unchanged_and_shown_on_one_line() {
   fixture_first_release
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export FAKE_LKAI_NOTES_EXIT=1
   set_provider_variables "anthropic" $'x\n::warning::y' "$NOT_SET" "$NOT_SET"
 
@@ -2909,7 +3157,7 @@ test_release_repair_fails_when_a_version_tag_points_to_a_tree() {
 # 以 ::stop-commands::<token> 與 ::<token>:: 包起來印出；報告仍有失敗的步驟
 test_release_signal_during_a_request_keeps_the_stderr_of_lkai() {
   fixture_version_bump
-  export GITHUB_ACTIONS=true
+  use_github_actions
   export FAKE_LKAI_SIGNAL_PARENT=TERM
   export FAKE_LKAI_BUMP_STDERR=$'Error: cancelled\n::add-mask::x'
 
@@ -2934,7 +3182,7 @@ test_release_signal_during_a_request_keeps_the_stderr_of_lkai() {
 test_release_signal_during_the_fallback_attempt_keeps_its_stderr() {
   fixture_version_bump
   use_step_summary
-  export GITHUB_ACTIONS=true
+  use_github_actions
   set_fallback_variables "openai" "gpt-6-luna"
   export FAKE_LKAI_FAIL_PROVIDER=anthropic
   export FAKE_LKAI_FAIL_STDERR="Error: credit balance is too low"

@@ -11,7 +11,7 @@
 #   --provider 等於 FAKE_LKAI_FAIL_PROVIDER 的請求（設定了 FAKE_LKAI_FAIL_KIND 時只限那一種）一樣記錄，但不回答，
 #   以 FAKE_LKAI_FAIL_EXIT 結束。
 #
-# 環境變數（都只由測試設定；假指令不讀、也不記錄其他環境變數，特別是 API 金鑰）：
+# 環境變數（都只由測試設定；除了 fake-common.sh 說明的憑證記錄，假指令不讀、也不記錄其他環境變數，特別是 API 金鑰）：
 #   FAKE_LOG_DIR            必要：記錄的資料夾，見 fake-common.sh（lkai -v 沒有設定時不記錄）
 #   FAKE_LKAI_VERSION       lkai -v 印出的版號；沒有設定時讀目前資料夾的 LKAIKitInfo.swift
 #   FAKE_LKAI_BUMP_REPLY    升級等級請求的 stdout，原樣輸出（不另外加 LF）；沒有設定時是 patch 加 LF
@@ -66,6 +66,7 @@ fi
 
 # ---- 送出請求 ----
 fake_require_log_dir lkai
+fake_log_visible_credentials lkai
 
 # 找出 --prompt-file 與 --provider 的值
 prompt_file=""
@@ -101,6 +102,9 @@ fake_write_args_file "$FAKE_LOG_DIR/lkai-$kind-$index.args" "$@"
 printf '%s\n' "$#" >"$FAKE_LOG_DIR/lkai-$kind-$index.argc"
 cp "$prompt_file" "$FAKE_LOG_DIR/lkai-$kind-$index.prompt"
 fake_log_call "lkai $kind"
+if [ -n "${FAKE_CREDENTIALS_DIR:-}" ]; then
+  printf '%s %s\n' "$provider" "${LKAI_ANTHROPIC_ACCESS_TOKEN:-none}" >>"$FAKE_CREDENTIALS_DIR/lkai-access-tokens.txt"
+fi
 
 # 測試「被訊號結束」：對父行程（呼叫這個假指令的 release.sh）送訊號，再照常回答與結束。
 # release.sh 的 trap 要等這個前景的指令結束之後才會執行

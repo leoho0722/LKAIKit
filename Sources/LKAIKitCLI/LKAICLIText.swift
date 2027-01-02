@@ -12,7 +12,8 @@ import LKAIKit
 ///
 /// - Note: 每個 case 在 `en` 與 `zh-Hant` 都要有值，由 `CaseIterable` 讓測試逐一檢查
 /// - Note: 說明的 key 是 `cli.help.<項目>`，警告是 `warning.cli.<case>`；`error.cli.<case>` 用於輸入錯誤，
-///   也用於寫回答到標準輸出失敗的訊息（`error.cli.answerWriteFailed`）
+///   也用於服務不接受 access token（`error.cli.accessTokenRejected`）與寫回答到標準輸出失敗
+///   （`error.cli.answerWriteFailed`）的訊息
 /// - Note: String Catalog 不寫供應商與環境變數的名稱，需要時以 `%@` 代入
 enum LKAICLIText: String, CaseIterable {
 
@@ -21,7 +22,7 @@ enum LKAICLIText: String, CaseIterable {
 
     /// 指令的補充說明，列出環境變數與四個退出碼
     ///
-    /// - Note: 帶一個 `%@`，代入各供應商讀取金鑰的環境變數名稱清單
+    /// - Note: 帶一個 `%@`，代入各供應商讀取憑證的環境變數名稱清單
     case helpDiscussion = "cli.help.discussion"
 
     /// `--provider` 的說明
@@ -94,10 +95,18 @@ enum LKAICLIText: String, CaseIterable {
     /// `--timeout` 小於 1
     case errorInvalidTimeout = "error.cli.invalidTimeout"
 
+    /// 沒有給 `--apiKey`，而所選供應商的兩個憑證環境變數同時有值，無法判斷要用哪一個
+    ///
+    /// - Note: 帶一個 `%@`，代入那兩個環境變數的名稱，以逗號分隔
+    case errorConflictingCredentials = "error.cli.conflictingCredentials"
+
     /// 沒有給 `--apiKey`，所選供應商的環境變數也沒有值
     ///
-    /// - Note: 帶一個 `%@`，代入所選供應商讀取金鑰的環境變數名稱
+    /// - Note: 帶一個 `%@`，代入所選供應商讀取憑證的環境變數名稱，以逗號分隔
     case errorMissingAPIKey = "error.cli.missingAPIKey"
+
+    /// 服務不接受這次使用的 access token，例如已經過期；取代 `LKAICore` 只提到 API 金鑰的說明
+    case errorAccessTokenRejected = "error.cli.accessTokenRejected"
 
     /// 回答無法寫到標準輸出，例如把輸出導向的檔案已經寫滿
     case errorAnswerWriteFailed = "error.cli.answerWriteFailed"

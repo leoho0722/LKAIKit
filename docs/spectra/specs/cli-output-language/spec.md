@@ -83,7 +83,7 @@ code:
 ---
 ### Requirement: Translated command text
 
-The following text SHALL be looked up in the String Catalog localization that matches the output language, `en` for `en-US` and `zh-Hant` for `zh-TW`, independently of the system's preferred languages: the command's abstract and discussion, the help text of every option that `lkai` declares, including where an error's `Help:` line repeats it, the messages of the input validation failures, the incomplete answer warnings and the answer write failure defined by the cli-chat capability, and the description of an `LKAIError`, which comes from the `LKAICore` String Catalog. The `Error: `, `Warning: `, `Details: ` and `Help:` prefixes and the `Details: ` content SHALL NOT be translated. Every string that `LKAIKitCLI` looks up SHALL have a non-empty `en` and `zh-Hant` value in its String Catalog.
+The following text SHALL be looked up in the String Catalog localization that matches the output language, `en` for `en-US` and `zh-Hant` for `zh-TW`, independently of the system's preferred languages: the command's abstract and discussion, the help text of every option that `lkai` declares, including where an error's `Help:` line repeats it, the messages of the input validation failures, the incomplete answer warnings and the answer write failure defined by the cli-chat capability, and the description of an `LKAIError`, which comes from the `LKAICore` String Catalog. The only exception is `LKAIError.invalidAPIKey` when the credential in use is an access token: its description SHALL come from the `LKAIKitCLI` String Catalog and SHALL name the access token, because the `LKAICore` text names only an API key. The `Error: `, `Warning: `, `Details: ` and `Help:` prefixes and the `Details: ` content SHALL NOT be translated. Every string that `LKAIKitCLI` looks up SHALL have a non-empty `en` and `zh-Hant` value in its String Catalog.
 
 #### Scenario: Use English by default even on a Chinese system
 
@@ -101,8 +101,16 @@ The following text SHALL be looked up in the String Catalog localization that ma
 #### Scenario: Translate an error from the AI service
 
 - **GIVEN** the output language `zh-TW`
+- **AND** the credential in use is an API key
 - **WHEN** the chat call fails with `LKAIError.invalidAPIKey`
 - **THEN** stderr's first line is `Error: ` followed by the `zh-Hant` value of the `LKAICore` String Catalog key `error.lkai.invalidAPIKey`
+- **AND** the process exits with status 1
+
+#### Scenario: Explain a rejected access token
+
+- **GIVEN** the credential in use is an access token from `LKAI_ANTHROPIC_ACCESS_TOKEN`
+- **WHEN** the chat call fails with `LKAIError.invalidAPIKey`
+- **THEN** stderr's first line is `Error: ` followed by the text in the output language that the `LKAIKitCLI` String Catalog defines for a rejected access token
 - **AND** the process exits with status 1
 
 #### Scenario: Translate an incomplete answer warning

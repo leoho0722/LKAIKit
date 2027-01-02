@@ -23,10 +23,17 @@
 # stderr，再寫一行警告，以同一個 prompt 檔與同樣的選項改用 fallback 重送一次；第二次的退出碼與 stdout 就是這個請求的
 # 結果，不再嘗試別的組合。沒有收到回答包括 1（額度不足、速率限制、服務過載、逾時，以及拒答、請求被服務拒絕、金鑰無效）
 # 與 64（例如金鑰沒有設定），所以警告不一定代表額度或服務的問題，原因看警告之前主要供應商的 stderr。
+# 在 GitHub Actions 中換發 Anthropic 的 access token 失敗時（見下一段），lkai 還沒執行，直接失敗，不改用 fallback。
 # 退出碼 2 是模型已經作答、但沒有正常結束，不重送；目前是輸出被截斷與超過上下文上限兩種（cli-chat 規定結束原因不是
 # completed 都以 2 結束，LKAIFinishReason 增加 case 時範圍跟著變）。退出碼 0 但回答不合格、Release Notes 是空的，
 # 是回答內容的問題，也不重送，照原來的規則失敗。
 # dry run 與正式發版的做法相同，所有失敗都在寫入 remote 之前。
+#
+# Anthropic 的憑證：在 GitHub Actions 中不用 API 金鑰，以 Workload Identity Federation 換取短期的 access token
+# （exchange_anthropic_access_token）。每次以 anthropic 執行 lkai 之前各換一次：access token 最長約 10 分鐘，GitHub 的
+# OIDC token 只能換一次，各換一次就不必計算剩下的時間。換發失敗多半是設定錯誤，改用 fallback 會讓它沒有人發現，
+# 所以直接失敗。token 只放在 shell 變數，以 stdin 交給 curl、以環境變數交給 lkai；先以 ::add-mask:: 登記遮蔽再使用。
+# 本機執行（GITHUB_ACTIONS 不是 true）時不換發，由 lkai 自己讀金鑰。設定與失敗的處理見 docs/releasing.md 3.5 與 4.1。
 #
 # AI 的文字（被拒絕的回答、Release Notes、lkai 的 stderr：模型的拒答文字會出現在裡面）：
 # GITHUB_ACTIONS 是 true 時，print_ai_text 在文字前後各寫一行 ::stop-commands::<token> 與 ::<token>::
@@ -44,8 +51,11 @@
 #   GITHUB_ACTIONS                       true 時訊息以 ::error:: 開頭
 #   GH_TOKEN                             gh 讀取；這個 script 不讀、不印
 #   GITHUB_STEP_SUMMARY                  報告附加到這個檔案
-#   API 金鑰（LKAI_*_API_KEY）由 lkai 自己讀取，
-#   這裡不讀、不印、不放進引數。
+#   ANTHROPIC_FEDERATION_RULE_ID、ANTHROPIC_ORGANIZATION_ID  換發用的 federation rule 與組織的識別碼；在 GitHub Actions 中
+#                                        用到 anthropic 時必須設定
+#   ACTIONS_ID_TOKEN_REQUEST_URL、ACTIONS_ID_TOKEN_REQUEST_TOKEN  job 有 id-token: write 時由 GitHub 設定，用來取得 OIDC token；
+#                                        載入時就取消匯出，其他指令看不到
+#   API 金鑰（LKAI_*_API_KEY）與本機設定的 access token 由 lkai 自己讀取，這裡不讀、不印、不放進引數。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 #
@@ -75,6 +85,18 @@ release_relevant_patterns=()
 
 # 寫法的提醒：變數後面緊接著中文或全形標點時一定要寫成 ${名稱}。macOS 的 bash 3.2 會把非 ASCII 的位元組
 # 當成變數名稱的一部分，$provider，模型 會被當成另一個（沒有設定的）變數，訊息就缺了值而且變成亂碼。
+
+# 換發 Anthropic 的 access token：端點、GitHub 的 OIDC token 的 audience（已經過 URL 編碼）與格式。
+# token 與識別碼符合格式才使用：要放進標頭、JSON 與 ::add-mask:: 那一行，不能有引號或換行
+anthropic_token_url="https://api.anthropic.com/v1/oauth/token"
+anthropic_audience="https%3A%2F%2Fapi.anthropic.com"
+federation_identifier_pattern='^[A-Za-z0-9_-]+$'
+github_oidc_token_pattern='^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+access_token_pattern='^[A-Za-z0-9._~+/=-]+$'
+# 換發被拒絕時，回應最多印出幾個字元
+token_response_preview_length=500
+# 能向 GitHub 取得 OIDC token 的兩個變數只有這個 script 使用：取消匯出，git、gh、swift 與 lkai 都看不到，不能自己再換
+export -n ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
 
 # 狀態：報告與失敗時的訊息會用到。current_step 在每一步開始前設定，失敗時就是失敗的步驟
 mode=""
@@ -128,6 +150,9 @@ last_request_used_fallback="false"
 
 # 保護 AI 文字用的 token：GITHUB_ACTIONS 是 true 時，第一次需要時產生，之後重複使用
 ai_text_token=""
+
+# exchange_anthropic_access_token 換來的 access token；run_lkai_attempt 用完就清空
+anthropic_access_token=""
 
 # 暫存資料夾：放 prompt、lkai 的 stdout 與讀出的版號檔；結束時刪除
 work_dir=""
@@ -460,11 +485,91 @@ highest_ancestor_tag() {
 }
 
 # ---------------------------------------------------------------------------
+# 換發 Anthropic 的 access token
+# ---------------------------------------------------------------------------
+
+# uses_token_exchange <供應商>：以這個供應商執行 lkai 之前要換發 access token
+uses_token_exchange() {
+  [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$1" = "anthropic" ]
+}
+
+# check_token_exchange_settings：換發要用的變數都有值、識別碼的格式正確，否則失敗；訊息只寫名稱，不含值
+check_token_exchange_settings() {
+  local name missing="" hint=""
+  for name in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID \
+    ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN; do
+    if [ -n "${!name:-}" ]; then
+      continue
+    fi
+    missing="${missing:+${missing}、}${name}"
+    case "$name" in
+      ACTIONS_*) hint="；ACTIONS_ID_TOKEN_REQUEST_* 由 GitHub 設定，沒有時檢查 job 的權限有沒有 id-token: write" ;;
+    esac
+  done
+  if [ -n "$missing" ]; then
+    fail "換發 Anthropic 的 access token 缺少環境變數：${missing}${hint}。設定方式見 docs/releasing.md 3.5"
+  fi
+  for name in ANTHROPIC_FEDERATION_RULE_ID ANTHROPIC_ORGANIZATION_ID; do
+    if ! [[ "${!name}" =~ $federation_identifier_pattern ]]; then
+      fail "${name} 的格式不對：只能有英文字母、數字、_ 與 -，檢查 secret 有沒有多貼空白、換行或引號"
+    fi
+  done
+}
+
+# mask_token <token>：登記遮蔽，之後的 log 由 GitHub 換成 ***。要先確認格式（沒有換行），而且不可以在 stop-commands 區塊內呼叫
+mask_token() {
+  printf '::add-mask::%s\n' "$1" >&2
+}
+
+# exchange_anthropic_access_token：取得 GitHub 的 OIDC token，換成 Anthropic 的 access token，放進 anthropic_access_token。
+# 任何一步失敗都以 fail 結束。
+# token 以 printf（shell 內建）接管線交給 curl：放在引數會留在程序清單，bash 3.2 的 here-string 會寫暫存檔。
+# 取得 GitHub 的 token 可以重試；換發不重試，第一次可能已經用掉那個 token，再送一次一定被拒絕。
+exchange_anthropic_access_token() {
+  local response assertion status
+  response="$(printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+    curl --silent --show-error --fail --proto '=https' --retry 3 --max-time 30 --header @- \
+      "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${anthropic_audience}")" || response=""
+  assertion="$(printf '%s' "$response" | jq -r '.value // empty' 2>/dev/null)"
+  if ! [[ "$assertion" =~ $github_oidc_token_pattern ]]; then
+    fail "無法取得 GitHub 的 OIDC token：確認 job 的權限有 id-token: write；權限沒有問題時多半是 GitHub 暫時故障，重新執行即可"
+  fi
+  mask_token "$assertion"
+
+  # 值都檢查過格式，可以直接放進 JSON
+  response="$(printf '{"grant_type":"urn:ietf:params:oauth:grant-type:jwt-bearer","assertion":"%s","federation_rule_id":"%s","organization_id":"%s"}' \
+    "$assertion" "$ANTHROPIC_FEDERATION_RULE_ID" "$ANTHROPIC_ORGANIZATION_ID" |
+    curl --silent --show-error --proto '=https' --max-time 60 --header 'content-type: application/json' \
+      --data-binary @- --write-out '\n%{http_code}' "$anthropic_token_url")" ||
+    fail "無法連上 Anthropic 換發 access token（curl 失敗，原因見上面）；main 與 tag 都沒有改變，重新執行即可"
+  status="${response##*$'\n'}"
+  response="${response%$'\n'*}"
+  case "$status" in
+    200) ;;
+    401)
+      fail "Anthropic 拒絕換發 access token（401）。回應不寫原因，要到 Claude Console 的 authentication history 查（https://platform.claude.com/keys/workload-identity?tab=history）；那裡沒有這次的紀錄時，檢查 ANTHROPIC_FEDERATION_RULE_ID 與 ANTHROPIC_ORGANIZATION_ID"
+      ;;
+    *)
+      response="${response//"$assertion"/[REDACTED]}"
+      fail_with_ai_text "換發 Anthropic 的 access token 失敗（狀態碼 $(printable "$status")），回應：" \
+        "${response:0:$token_response_preview_length}"
+      ;;
+  esac
+  anthropic_access_token="$(printf '%s' "$response" | jq -r '.access_token // empty' 2>/dev/null)"
+  if ! [[ "$anthropic_access_token" =~ $access_token_pattern ]]; then
+    anthropic_access_token=""
+    fail "換發 Anthropic 的 access token 的回應沒有可用的 access_token"
+  fi
+  mask_token "$anthropic_access_token"
+}
+
+# ---------------------------------------------------------------------------
 # 呼叫 lkai
 # ---------------------------------------------------------------------------
 
 # run_lkai_attempt <供應商> <模型> <prompt 檔> <輸出檔> <stderr 檔> [<額外的 lkai 選項>...]：以指定的供應商與模型
-# 送出 lkai 一次，stdout 寫到輸出檔（已經有內容時蓋掉）。不加 --stream 與 --apiKey，API 金鑰由 lkai 從環境變數讀。
+# 送出 lkai 一次，stdout 寫到輸出檔（已經有內容時蓋掉）。不加 --stream 與 --apiKey，憑證由 lkai 從環境變數讀。
+# 在 GitHub Actions 中以 anthropic 送出時，先換發 access token（失敗時整個 script 結束），只在這一次 lkai 執行的期間匯出。
 # 回傳 lkai 的退出碼（非 0 就是這一次嘗試失敗）。
 # lkai 的 stderr 先收進 stderr 檔，lkai 結束之後，不論成功或失敗，有內容時以 print_ai_text 寫到這個 script 的
 # stderr：模型拒答時，lkai 把模型寫的拒答文字印在 stderr（Details: …），可能含有 workflow command，
@@ -475,9 +580,17 @@ highest_ancestor_tag() {
 run_lkai_attempt() {
   local request_provider="$1" request_model="$2" prompt_file="$3" output_file="$4" stderr_file="$5" status=0
   shift 5
+  if uses_token_exchange "$request_provider"; then
+    exchange_anthropic_access_token
+    export LKAI_ANTHROPIC_ACCESS_TOKEN="$anthropic_access_token"
+  fi
   pending_lkai_stderr="$stderr_file"
   lkai --provider "$request_provider" --model "$request_model" --prompt-file "$prompt_file" --timeout 180 "$@" \
     >"$output_file" 2>"$stderr_file" || status=$?
+  if uses_token_exchange "$request_provider"; then
+    unset LKAI_ANTHROPIC_ACCESS_TOKEN
+    anthropic_access_token=""
+  fi
   pending_lkai_stderr=""
   if [ -s "$stderr_file" ]; then
     # 印不出來（產生不了 token）時，print_ai_text 已經寫了錯誤訊息；原本的結果照常回傳
@@ -592,6 +705,11 @@ resolve_provider_and_model() {
       fallback_provider="$requested_fallback_provider"
       fallback_model="$requested_fallback_model"
     fi
+  fi
+
+  # 主要或 fallback 會用到 Anthropic 時，換發要用的設定在送出任何請求之前就檢查
+  if uses_token_exchange "$provider" || uses_token_exchange "$fallback_provider"; then
+    check_token_exchange_settings
   fi
 }
 

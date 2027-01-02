@@ -24,6 +24,7 @@
 # shellcheck source=fake-common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fake-common.sh"
 fake_require_log_dir gh
+fake_log_visible_credentials gh
 
 if [ "${1:-}" = "release" ] && [ "${2:-}" = "list" ]; then
   shift 2

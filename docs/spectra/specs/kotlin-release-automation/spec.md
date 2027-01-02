@@ -10,7 +10,7 @@ The kotlin-release-automation capability defines how a merge to `main` becomes a
 
 The repository SHALL provide a GitHub Actions workflow at `.github/workflows/kotlin-release.yml` that runs on a push to `main` that changes at least one Kotlin release-relevant file, as defined in "Kotlin release-relevant files", and on `workflow_dispatch` with the inputs `provider` and `model`, strings that default to empty, and `dry_run`, a boolean that defaults to `false`. The workflow SHALL have exactly two jobs, both on the GitHub-hosted runner labeled `xcode-27`:
 
-1. `prepare` SHALL be granted only the `contents: read` permission, SHALL check out the tip of `main` at the time the job starts with the full history and all tags, SHALL use the setup action with `uses: ./`, and SHALL run `.github/scripts/release/kotlin-release.sh prepare`.
+1. `prepare` SHALL be granted only the `contents: read` and `id-token: write` permissions, SHALL obtain the credential of Anthropic as described in release-automation "Anthropic access token exchange" and not from an API key, SHALL check out the tip of `main` at the time the job starts with the full history and all tags, SHALL use the setup action with `uses: ./`, and SHALL run `.github/scripts/release/kotlin-release.sh prepare`.
 2. `publish` SHALL depend on `prepare`, SHALL run only when `prepare` reports that there is a version to publish and then without waiting for anyone, SHALL use the environment `maven-central`, SHALL be granted only the `contents: write` and `actions: write` permissions, SHALL check out the tip of `main` at the time the job starts with the full history, all tags and the stored credentials, SHALL install JDK 17 and validate the Gradle wrapper, SHALL run `.github/scripts/release/kotlin-release.sh publish`, and SHALL stop after 90 minutes.
 
 Runs that can publish SHALL share one concurrency group for the whole workflow, in which a newer run waits for the run in progress and does not cancel it; dry runs SHALL use a separate group. The workflow SHALL NOT use a concurrency group of the Swift release workflow. Third-party actions SHALL be pinned to full commit SHAs, and values from the `inputs`, `vars`, `secrets`, `needs` and `github` contexts SHALL reach the scripts only through `env`.
@@ -40,42 +40,59 @@ Runs that can publish SHALL share one concurrency group for the whole workflow, 
 - **WHEN** GitHub evaluates the triggers of the Swift and the Kotlin release workflows
 - **THEN** no new run of either workflow starts
 
+#### Scenario: The Kotlin preparation exchanges a token for each attempt
+
+- **GIVEN** a `version-bump` in GitHub Actions with the provider `anthropic`
+- **WHEN** `kotlin-release.sh prepare` runs
+- **THEN** it makes one exchange before each of its two `lkai` runs
+- **AND** neither its stdout, nor its stderr apart from the `::add-mask::` lines, nor a job output contains a token
+
+#### Scenario: The Kotlin preparation cannot exchange a token
+
+- **GIVEN** a `version-bump` in GitHub Actions with the provider `anthropic`, and the exchange answers with status 401
+- **WHEN** `kotlin-release.sh prepare` runs
+- **THEN** it exits with status 1 without running `lkai` and without writing a job output
+
 
 <!-- @trace
-source: automate-kotlin-release
-updated: 2026-12-23
+source: release-workload-identity-federation
+updated: 2027-01-02
 code:
-  - .github/scripts/release/changelog.sh
-  - .github/scripts/release/kotlin-release.sh
-  - .github/scripts/release/make-prompt.sh
-  - .github/scripts/release/package-version.sh
-  - .github/scripts/release/prompts/kotlin-bump-level.md
-  - .github/scripts/release/prompts/kotlin-release-notes.md
   - .github/scripts/release/release-lib.sh
-  - .github/scripts/release/release.sh
   - .github/workflows/ci.yml
   - .github/workflows/kotlin-release.yml
+  - .github/workflows/release.yml
   - AGENTS.md
   - README.md
+  - Sources/LKAIKitCLI/LKAICLIText.swift
+  - Sources/LKAIKitCLI/LKAIChatCredential.swift
+  - Sources/LKAIKitCLI/LKAIChatInput.swift
+  - Sources/LKAIKitCLI/LKAIChatInputError.swift
+  - Sources/LKAIKitCLI/LKAIChatProvider.swift
+  - Sources/LKAIKitCLI/LKAIChatRunner.swift
+  - Sources/LKAIKitCLI/LKAICommand.swift
+  - Sources/LKAIKitCLI/Resources/Localizable.xcstrings
+  - Tests/LKAIKitCLITests/LKAICLITextTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatInputTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatProviderTests.swift
+  - Tests/LKAIKitCLITests/LKAIChatRunnerTests.swift
+  - Tests/LKAIKitCLITests/LKAICommandTestSupport.swift
+  - Tests/LKAIKitCLITests/LKAICommandTests.swift
+  - docs/SECURITY.md
   - docs/adding-a-provider.md
   - docs/releasing.md
-  - kotlin/CHANGELOG.md
   - kotlin/README.md
-  - kotlin/lkaikit/build.gradle.kts
 tests:
   - .github/scripts/release/tests/fakes/curl
   - .github/scripts/release/tests/fakes/fake-common.sh
   - .github/scripts/release/tests/fakes/gh
-  - .github/scripts/release/tests/fakes/gradlew
+  - .github/scripts/release/tests/fakes/lkai
+  - .github/scripts/release/tests/fakes/swift
   - .github/scripts/release/tests/helpers.sh
   - .github/scripts/release/tests/run-tests.sh
-  - .github/scripts/release/tests/test-changelog.sh
   - .github/scripts/release/tests/test-kotlin-release.sh
-  - .github/scripts/release/tests/test-make-prompt.sh
-  - .github/scripts/release/tests/test-package-version.sh
   - .github/scripts/release/tests/test-release.sh
   - .github/scripts/release/tests/test-run-tests.sh
-  - .github/scripts/release/tests/test-script-style.sh
 -->
 
 ---

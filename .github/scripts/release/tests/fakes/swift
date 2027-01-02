@@ -16,6 +16,7 @@
 # shellcheck source=fake-common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fake-common.sh"
 fake_require_log_dir swift
+fake_log_visible_credentials swift
 
 if [ "${1:-}" != "build" ]; then
   echo "測試用的 swift 只支援 build" >&2

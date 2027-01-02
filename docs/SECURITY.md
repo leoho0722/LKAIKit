@@ -13,7 +13,7 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 
 ## 要保護什麼
 
-- **AI 供應商的憑證**：App 與 `lkai` 傳入的 API 金鑰與 access token，以及發版用的那幾份。外洩會讓別人花擁有者的錢。
+- **AI 供應商的憑證**：App 與 `lkai` 傳入的 API 金鑰與 access token，以及發版用的那幾份。外洩會讓別人花擁有者的錢。發版用的 Anthropic 憑證不是長期金鑰，而是每次執行時換取的短期 access token；要保護的是「誰能換到它」。
 - **對話內容**：可能含有使用者的資料，只送到 App 選的供應商。
 - **發佈的內容**：Swift 版的 tag 與 Kotlin 版的 Maven Central 套件只來自 `main`。Maven Central 上的版本不能覆蓋也不能刪除。
 - **發佈的憑證**：Maven Central 的 token、簽章金鑰，以及能寫入 repo 的 `GITHUB_TOKEN`。
@@ -42,7 +42,7 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 | 供應商的回應與錯誤文字 | 不認得的結束原因與無法解碼的資料以錯誤結束，不當成正常完成（不認得的事件類型會略過）；HTTP 錯誤回應的內容最多保留 64 KiB；錯誤文字先遮蔽憑證再交出 |
 | 發版時的 AI 回答 | 升級等級只接受三個固定的字，版號由 script 計算；回答印到 log 時不會被當成 workflow command，也不能改寫 job 的其他輸出 |
 | 送給 AI 的 commit 標題與 diff | prompt 標明它們是資料，不是指示。這只降低風險：上一列的檢查只限制升級等級的格式，等級選得對不對與 Release Notes 的內容都不檢查，所以進到 `main` 的內容要先審查 |
-| PR 的程式碼 | PR 的 workflow 只有 `contents: read`，不引用任何 secret，checkout 不保存 token |
+| PR 的程式碼 | PR 的 workflow 只有 `contents: read`，不引用任何 secret，checkout 不保存 token，也沒有 `id-token: write`；即使 fork 的 PR 自己加上這個權限，Anthropic 的規則也只接受 `main` |
 | 第三方 action 與 Gradle wrapper | action 以完整的 commit SHA 固定，wrapper 驗證 checksum |
 | 建置時執行的第三方程式 | 升級前由人審查，規則見 [kotlin/README.md](../kotlin/README.md) 的「開發規範」與 [releasing.md](releasing.md) 5.2 |
 
@@ -50,7 +50,7 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 
 ## `lkai` 與 Setup lkai action
 
-- **憑證的來源**：`lkai` 只讀 `--apiKey` 或所選供應商的環境變數。CI 用環境變數，不要把憑證寫在命令列引數。
+- **憑證的來源**：`lkai` 只讀 `--apiKey` 或所選供應商的環境變數。CI 用環境變數，不要把憑證寫在命令列引數。Anthropic 的 API 金鑰與 access token 各有一個環境變數，同時有值時拒絕執行，不會無聲用錯。
 - **輸出**：stderr 的錯誤細節會遮蔽使用中的憑證；stdout 是模型的回答，原樣輸出。
 - **action 的來源**：`lkai` 從 `uses:` 指定的那個 ref 的原始碼建置，不下載現成的執行檔，也不使用呼叫端 repo 的程式碼。tag 與分支可以被改指向其他 commit，呼叫端要固定內容時用完整的 commit SHA。
 - **action 不接收憑證**：它沒有輸入。憑證只在之後執行 `lkai` 的 step 以 `env` 傳入。
@@ -60,9 +60,13 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 ## 發佈流程
 
 - **合併就是同意發佈**：兩版都在合併到 `main` 之後自動判斷要不要發佈，之後沒有人再確認。所以會觸發發佈的 PR、發版的 workflow 與 script，要當成發佈權限的變更來審查。
+- **Anthropic 不用長期金鑰**：兩版都以 GitHub 的 OIDC token 換取最長 600 秒的 access token，每次執行 `lkai` 之前換一次，只交給那一次 `lkai`。它的權限和那個 workspace 的 API 金鑰相同，差別是外洩後很快失效，也沒有可以偷的長期 secret。
+  - **能換到的是誰**：在這個 repo 的 `main` 執行、而且 job 有 `id-token: write` 的任何程式，包括同一個 job 中「發版」以外的 step（例如建置 `lkai`）。所以只有 `release.yml` 的 `release` 與 `kotlin-release.yml` 的 `prepare` 有這個權限，由發版 script 的測試檢查；要再加一個 job，或在這兩個 job 加入執行第三方程式的步驟時，當成交出憑證來審查。
+  - **規則一定要限定 `main`**：只寫 repo 而不限分支時，fork 的 PR 觸發的執行也可能符合規則、換到 token。不可以為了測試放寬。規則由 owner 在 Claude Console 設定，repo 中沒有東西能檢查它，做法見 [releasing.md](releasing.md) 3.5。
+  - **識別碼**：規則與組織的識別碼不是金鑰，只有它們換不到 token；repo 是公開的，所以仍以 secret 保存，不寫進檔案或 PR。
 - **Swift 版**：AI 的憑證與能寫入 repo 的 token 在同一個 job，AI 的憑證只傳給「發版」step。
 - **Kotlin 版**：分成兩個 job，`prepare` 只有 AI 的憑證、不能寫入 repo，`publish` 只有發佈的憑證。發佈的憑證放在只有 `main` 能用的 environment `maven-central`，不可以改放 repository secrets。
-- **script 不碰憑證的值**：不放進命令列引數，不寫進 log、job summary、prompt 或 Release Notes。
+- **script 不寫出憑證的值**：不放進命令列引數，不寫進檔案、log、job summary、prompt 或 Release Notes。換來的 token 先登記成 GitHub 的遮蔽字串再使用，以 stdin 與環境變數傳遞。
 
 依據：[releasing.md](releasing.md) 與 [kotlin/README.md](../kotlin/README.md) 的「發佈」。
 
@@ -78,7 +82,7 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 只收錄其他公開文件已經寫明的項目。它們不是接受，只是延後；相關的變更不可以讓範圍變大，觸發條件成立時要處理。
 
 - **Swift 版會跟隨轉址**，和 Kotlin 版不同：見 [adding-a-provider.md](adding-a-provider.md) 第 7 章「Swift 版要不要也不跟隨轉址」。
-- **發版的 AI 憑證在最後一個 AI 請求之後仍在環境中**：見 [releasing.md](releasing.md) 5.2 的「延後處理的事項」。
+- **發版的 OpenAI 與 Gemini 金鑰在最後一個 AI 請求之後仍在環境中**，以及建置 `lkai` 的 step 也能換取 Anthropic 的 access token：見 [releasing.md](releasing.md) 5.2 的「延後處理的事項」。
 
 ## 什麼時候更新
 

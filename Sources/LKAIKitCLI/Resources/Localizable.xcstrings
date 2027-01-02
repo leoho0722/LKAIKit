@@ -38,19 +38,19 @@
       }
     },
     "cli.help.discussion" : {
-      "comment" : "lkai 說明畫面的補充說明，含環境變數與四個退出碼；%@ 代入各供應商讀取金鑰的環境變數名稱，以逗號分隔。",
+      "comment" : "lkai 說明畫面的補充說明，含環境變數與四個退出碼；%@ 代入各供應商讀取憑證的環境變數名稱，以逗號分隔。",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sends the prompt to an AI service as one request and prints the answer to standard output. Errors and warnings go to standard error.\n\nWithout --apiKey, the API key is read from the environment variable of the selected provider, one of: %@\n\nExit codes:\n0: The answer is complete.\n1: The chat did not succeed: the AI service returned an error, the network failed or timed out, the stream stopped before it finished, or the answer could not be written to standard output.\n2: The answer did not finish normally, for example because it reached --max-output-tokens. The answer is still printed.\n64: The input is invalid."
+            "value" : "Sends the prompt to an AI service as one request and prints the answer to standard output. Errors and warnings go to standard error.\n\nWithout --apiKey, the credential is read from the environment variables of the selected provider. All variables: %@\nAn API key and an access token of the same provider cannot both be set.\n\nExit codes:\n0: The answer is complete.\n1: The chat did not succeed: the AI service returned an error, the network failed or timed out, the stream stopped before it finished, or the answer could not be written to standard output.\n2: The answer did not finish normally, for example because it reached --max-output-tokens. The answer is still printed.\n64: The input is invalid."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "將提示詞作為一次請求送給 AI 服務，回答印到標準輸出，錯誤與警告印到標準錯誤。\n\n沒有給 --apiKey 時，從所選供應商的環境變數讀取 API 金鑰，可用的環境變數：%@\n\n退出碼：\n0：回答完整。\n1：對話沒有成功：AI 服務回報錯誤、網路失敗或逾時、串流在結束前停止，或回答無法寫到標準輸出。\n2：回答沒有正常完成，例如達到 --max-output-tokens；回答仍會印出。\n64：輸入有誤。"
+            "value" : "將提示詞作為一次請求送給 AI 服務，回答印到標準輸出，錯誤與警告印到標準錯誤。\n\n沒有給 --apiKey 時，從所選供應商的環境變數讀取憑證。全部的環境變數：%@\n同一家供應商的 API 金鑰與 access token 不能同時設定。\n\n退出碼：\n0：回答完整。\n1：對話沒有成功：AI 服務回報錯誤、網路失敗或逾時、串流在結束前停止，或回答無法寫到標準輸出。\n2：回答沒有正常完成，例如達到 --max-output-tokens；回答仍會印出。\n64：輸入有誤。"
           }
         }
       }
@@ -235,6 +235,24 @@
         }
       }
     },
+    "error.cli.accessTokenRejected" : {
+      "comment" : "服務不接受這次使用的 access token 時，顯示在 Error: 之後；不帶參數，不含環境變數名稱",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI service did not accept the access token. It may have expired or been revoked. Get a new access token and try again."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI 服務不接受這個 access token，可能已經過期或被撤銷。請重新取得 access token 再試一次。"
+          }
+        }
+      }
+    },
     "error.cli.answerWriteFailed" : {
       "comment" : "回答無法寫到標準輸出時，顯示在 Error: 之後；不帶參數，不含環境變數名稱",
       "extractionState" : "manual",
@@ -285,6 +303,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提示詞檔案是空的，或只有空白：%@"
+          }
+        }
+      }
+    },
+    "error.cli.conflictingCredentials" : {
+      "comment" : "沒有給 --apiKey，而所選供應商的 API 金鑰與 access token 環境變數同時有值時顯示；%@ 代入兩個環境變數名稱",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More than one credential is set, and it is not clear which one to use. Keep only one of these environment variables: %@."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同時設定了多個憑證，無法判斷要用哪一個。請只保留其中一個環境變數：%@。"
           }
         }
       }
@@ -350,13 +386,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No API key is available. Pass --apiKey, or set the environment variable %@."
+            "value" : "No credential is available. Pass an API key with --apiKey, or set one of these environment variables: %@."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有可用的 API 金鑰。請以 --apiKey 傳入，或設定環境變數 %@。"
+            "value" : "沒有可用的憑證。請以 --apiKey 傳入 API 金鑰，或設定其中一個環境變數：%@。"
           }
         }
       }

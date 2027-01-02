@@ -651,6 +651,41 @@ test_kotlin_prepare_rejects_the_release_mode_outside_github_actions() {
 }
 
 # ---------------------------------------------------------------------------
+# Anthropic 的 access token（規則與 Swift 版共用，完整的情境見 test-release.sh）
+# ---------------------------------------------------------------------------
+
+# spectra-scenario: kotlin-release-automation / The Kotlin preparation exchanges a token for each attempt
+test_kotlin_prepare_exchanges_a_token_before_each_lkai_attempt() {
+  fixture_kotlin_version_bump
+  use_step_summary
+  use_github_output
+  release_mode
+
+  run_prepare
+
+  assert_prepared version-bump 0.1.1
+  assert_exchange_count 2
+  assert_equals $'anthropic sk-ant-oat01-test-access-token-1\nanthropic sk-ant-oat01-test-access-token-2' \
+    "$(cat "$FAKE_CREDENTIALS_DIR/lkai-access-tokens.txt")" "每次 lkai 收到自己那一次換來的 access token"
+  assert_no_token_leaked
+  assert_equals "lkai LKAI_ANTHROPIC_ACCESS_TOKEN" "$(sort -u "$FAKE_CREDENTIALS_DIR/visible.log")" \
+    "只有 lkai 看得到 access token，沒有指令看得到請求用的 token"
+}
+
+# spectra-scenario: kotlin-release-automation / The Kotlin preparation cannot exchange a token
+test_kotlin_prepare_fails_when_the_exchange_is_rejected() {
+  fixture_kotlin_version_bump
+  use_github_output
+  release_mode
+  export FAKE_TOKEN_STATUS=401
+
+  run_prepare
+
+  assert_prepare_failed "判斷升級等級" "authentication history"
+  assert_no_lkai_request
+}
+
+# ---------------------------------------------------------------------------
 # publish：情境與工具
 # ---------------------------------------------------------------------------
 
@@ -1309,12 +1344,22 @@ test_kotlin_workflow_gives_each_job_only_its_own_credentials() {
   read_workflow_job prepare "$TEST_TMP/prepare.txt"
   read_workflow_job publish "$TEST_TMP/publish.txt"
 
-  assert_equals $'LKAI_ANTHROPIC_API_KEY\nLKAI_GEMINI_API_KEY\nLKAI_OPENAI_API_KEY' \
+  assert_equals $'ANTHROPIC_FEDERATION_RULE_ID\nANTHROPIC_ORGANIZATION_ID\nLKAI_GEMINI_API_KEY\nLKAI_OPENAI_API_KEY' \
     "$(job_secrets "$TEST_TMP/prepare.txt")" "prepare 只有 AI 的憑證"
   assert_equals $'MAVEN_CENTRAL_PASSWORD\nMAVEN_CENTRAL_USERNAME\nSIGNING_IN_MEMORY_KEY\nSIGNING_IN_MEMORY_KEY_PASSWORD' \
     "$(job_secrets "$TEST_TMP/publish.txt")" "publish 只有發佈的憑證"
   # 兩個 job 以外沒有 secrets（workflow 層級的 env 會傳給每個 job），也沒有把全部 secrets 一次交出去的寫法
-  assert_equals "7" "$(grep -v '^ *#' "$KOTLIN_WORKFLOW" | grep -c 'secrets')" "整個檔案用到 secrets 的行數"
+  assert_equals "8" "$(grep -v '^ *#' "$KOTLIN_WORKFLOW" | grep -c 'secrets')" "整個檔案用到 secrets 的行數"
+}
+
+# id-token 只給 prepare：能換發 access token 的 job 沒有寫入 repo 的權限，執行 Gradle plugin 的 job 不能換發
+# spectra-scenario: release-automation / Only the two release jobs can request an OIDC token
+test_kotlin_workflow_grants_the_id_token_permission_only_to_prepare() {
+  read_workflow_job prepare "$TEST_TMP/prepare.txt"
+  read_workflow_job publish "$TEST_TMP/publish.txt"
+
+  assert_equals $'contents: read\nid-token: write' "$(grep -E '^[a-z-]+: (read|write)$' "$TEST_TMP/prepare.txt")" "prepare 的權限"
+  assert_equals "0" "$(grep -c 'id-token' "$TEST_TMP/publish.txt")" "publish 不能取得 OIDC token"
 }
 
 # 發佈的憑證是 environment 的 secrets，只有 main 能用：environment 名稱打錯時，GitHub 會自動建立一個空的
