@@ -6,8 +6,10 @@
 #   讀不到時以 1 結束並保留它的 stderr。設定了 FAKE_LKAI_VERSION 時改印它（測試「重新建置後版號不同」的情境）。
 # - lkai --provider … --model … --prompt-file <檔案> …：依檔案第一行的標記分辨兩種請求
 #   （<!-- lkai-release-prompt: bump-level --> 與 <!-- lkai-release-prompt: release-notes -->），
-#   把引數與 prompt 複製到 FAKE_LOG_DIR，再依下面的環境變數回答。引數另外記下個數（<記錄名稱>.argc，原因見 fake-common.sh）。
+#   把引數與 prompt 複製到 FAKE_LOG_DIR，再依下面的環境變數回答。
+#   引數的個數另外記在 <記錄名稱>.argc，原因見 fake-common.sh。
 #   --provider 等於 FAKE_LKAI_FAIL_PROVIDER 的請求一樣記錄，但不回答，以 FAKE_LKAI_FAIL_EXIT 結束。
+#   設定了 FAKE_LKAI_FAIL_KIND 時，只有那一種請求這樣處理。
 #
 # 環境變數（都只由測試設定；除了 fake-common.sh 說明的憑證記錄，假指令不讀、也不記錄其他環境變數，特別是 API 金鑰）：
 #   FAKE_LOG_DIR            必要：記錄的資料夾，見 fake-common.sh（lkai -v 沒有設定時不記錄）
@@ -30,9 +32,10 @@
 #   FAKE_LKAI_FAIL_KIND     bump-level 或 release-notes：只有這一種請求依 FAKE_LKAI_FAIL_PROVIDER 失敗，另一種照常
 #                           回答；沒有設定時兩種都失敗。測試跨請求的情境，例如前一個請求改用了 fallback、下一個沒有
 #
-# 分辨同一個請求的兩次嘗試，只靠 --provider 與請求的種類。之後要依「供應商加模型」或「第幾個請求」而不同時（例如同一家
-# 供應商、不同模型的 fallback），改成比對 --provider 加 --model，並讓測試的斷言接受起始序號；不要在現在的兩層優先順序
-# （先 FAKE_LKAI_FAIL_*、再依種類）上再疊第三層。
+# 分辨同一個請求的兩次嘗試，只靠 --provider 與請求的種類。
+# 之後要依「供應商加模型」或「第幾個請求」而不同時，例如同一家供應商、不同模型的 fallback：
+# - 改成比對 --provider 加 --model，並讓測試的斷言接受起始序號。
+# - 不要在現在的兩層優先順序上再疊第三層。現在是先看 FAKE_LKAI_FAIL_*，再依種類。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 

@@ -8,8 +8,9 @@
 # 加上 --product kotlin 時是 Kotlin 版的 prompt（kotlin-release-automation「Kotlin bump level and release notes
 # prompts」），測試在後半的「Kotlin 版的 prompt」一節；其他測試都是 Swift 版。
 #
-# 測試的前提：make-prompt.sh 開頭寫的規則（來源是 design 的 Implementation Contract 中 make-prompt.sh 那一列）。
-# 範本的標記直接比對 design 規定的字串；git diff 都加 --no-color --no-ext-diff，測試與 script 用同一個指令。
+# 測試依據 make-prompt.sh 開頭寫的規則，來源是 design 的 Implementation Contract 中 make-prompt.sh 那一列。
+# - 範本的標記：直接比對 design 規定的字串。
+# - git diff：都加 --no-color --no-ext-diff，測試與 script 用同一個指令。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。
 

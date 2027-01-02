@@ -4,12 +4,13 @@
 # 由 run-tests.sh 載入，不單獨執行。
 #
 # - test_provider_credentials_are_not_set_inside_a_test_function：函式開始時，CREDENTIAL_NAMES 的每個變數都沒有設定。
-#   CI 沒有設定它們，所以在 CI 一定通過；要在設定了它們的 shell 執行，才看得出清除規則有沒有作用，例如：
+#   CI 沒有設定這些變數，所以在 CI 一定通過。
+#   要在設定了它們的 shell 執行，才看得出清除規則有沒有作用，例如：
 #     LKAI_OPENAI_API_KEY=stale-value LKAI_ANTHROPIC_ACCESS_TOKEN=stale-value \
 #       ANTHROPIC_FEDERATION_RULE_ID=stale-value ACTIONS_ID_TOKEN_REQUEST_TOKEN=stale-value \
 #       ORG_GRADLE_PROJECT_signingInMemoryKey=stale-value bash .github/scripts/release/tests/run-tests.sh
-# - test_clear_test_environment_unsets_provider_credentials：在函式內設定這些變數，再呼叫 clear_test_environment，
-#   所以在 CI 也看得出來。
+# - test_clear_test_environment_unsets_provider_credentials：在函式內設定這些變數，再呼叫 clear_test_environment。
+#   所以在 CI 也看得出清除規則有沒有作用。
 #
 # 斷言失敗的說明只寫出變數的名稱，不印出變數的值。
 #

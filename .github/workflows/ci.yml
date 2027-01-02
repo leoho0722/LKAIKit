@@ -32,7 +32,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # 記錄這台 runner 的工具鏈。不用 head 取第一行：head 先結束時 bash 可能收到 SIGPIPE，在 pipefail 下會讓這個 step 失敗。
+      # 記錄這台 runner 的工具鏈。
+      # 不用 head 取第一行：head 先結束時 bash 可能收到 SIGPIPE，在 pipefail 下會讓這個 step 失敗。
       - name: 記錄 runner 的工具鏈
         shell: bash
         run: |
@@ -109,10 +110,11 @@ jobs:
         shell: bash
         run: swift test
 
-      # continuous-integration「Release script tests in CI」：在和 release workflow 相同的 runner 標籤上，以 runner 預設的
-      # bash 執行，測的就是發版實際用的 shell 與工具。run-tests.sh 自己清掉 GitHub Actions、gh、供應商憑證與發版的變數，
-      # 測試用的假金鑰也在自己的行程內設定，所以這個 step 不設 env。
-      # 不設定讓失敗被忽略的選項，也不吞掉退出碼：run-tests.sh 以非 0 結束時，這個 step 與 job 都要失敗。
+      # 依據 continuous-integration「Release script tests in CI」。
+      # - runner 標籤和 release workflow 相同，也用 runner 預設的 bash，測的就是發版實際用的 shell 與工具。
+      # - 這個 step 不設 env：run-tests.sh 自己清掉 GitHub Actions、gh、供應商憑證與發版的變數，
+      #   測試用的假金鑰也在自己的行程內設定。
+      # - 不設定讓失敗被忽略的選項，也不吞掉退出碼：run-tests.sh 以非 0 結束時，這個 step 與 job 都要失敗。
       - name: 執行發版 script 的測試
         shell: bash
         run: bash .github/scripts/release/tests/run-tests.sh

@@ -3,12 +3,14 @@
 #
 # - 每個函式在自己的 subshell 與暫存資料夾中執行，互不影響。
 # - 執行前設定 GIT_CONFIG_GLOBAL=/dev/null 與 GIT_CONFIG_NOSYSTEM=1，測試不受本機的 git 設定影響。
-# - 每個測試開始前，以 clear_test_environment 清掉 GitHub Actions、gh、供應商憑證與發版的變數，在 GitHub Actions 內外的
-#   結果才相同；需要的值由測試自己設定。供應商的變數不符合那裡的樣式時，要加進去。
+# - 每個測試開始前，以 clear_test_environment 清掉 GitHub Actions、gh、供應商憑證與發版的變數。
+#   這樣在 GitHub Actions 內外的結果才相同。需要的值由測試自己設定。
+#   新供應商的變數不符合 clear_test_environment 的樣式時，要加進去。
 # - 每個測試的輸出（stdout 與 stderr）都收進檔案，失敗時才印出，而且每一行前面加兩個空格，
 #   不讓任何一行以 :: 開頭而成為 job log 的 workflow command。
-# - 每個測試的 PATH 最前面都是 fakes 資料夾（假的 lkai、gh、swift、gradlew、curl）：忘了呼叫 use_fakes 的測試
-#   也不會碰到真的指令。沒有 FAKE_LOG_DIR 時，除了 lkai -v，假指令都失敗。
+# - 每個測試的 PATH 最前面都是 fakes 資料夾，裡面是假的 lkai、gh、swift、gradlew、curl。
+#   忘了呼叫 use_fakes 的測試也不會碰到真的指令。
+#   沒有 FAKE_LOG_DIR 時，除了 lkai -v，假指令都失敗。
 # - 全部通過時以 0 結束；有任何失敗，或找不到任何測試時，以 1 結束。
 #
 # 用法：bash .github/scripts/release/tests/run-tests.sh

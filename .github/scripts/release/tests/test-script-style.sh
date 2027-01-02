@@ -6,15 +6,18 @@
 
 # 變數名稱後面緊接著中文或全形標點時，要把變數寫成 ${名稱}。
 #
-# 原因：macOS 的 bash 3.2 在 UTF-8 語系（GitHub 的 macOS runner 預設就是）下，會把緊接著的非 ASCII 位元組當成變數名稱
-# 的一部分。例如 v=abc 時，"$v，後" 的 abc 會不見，輸出也變成亂碼；寫成 "${v}，後" 才正確。語系是 C 或 bash 4 以上時
-# 看不出來，本機與 CI 的結果可能不同，所以只能檢查寫法。
+# 原因：macOS 的 bash 3.2 在 UTF-8 語系下，會把緊接在後面的非 ASCII 位元組當成變數名稱的一部分。
+# 例如 v=abc 時，"$v，後" 的 abc 會不見，輸出也變成亂碼。寫成 "${v}，後" 才正確。
+# GitHub 的 macOS runner 預設就是 UTF-8 語系。語系是 C，或用 bash 4 以上時，看不出這個問題。
+# 本機與 CI 的結果可能不同，所以只能檢查寫法。
 #
 # 掃描的檔案：.github/scripts/release/ 底下所有的 script（*.sh 與 tests/fakes/ 的檔案，不含 prompts/*.md），
 # 以及 .github/workflows/*.yml 與 action.yml。之後新增的 workflow 也會被掃到。
 #
-# 規則（以 LC_ALL=C 掃描，一個字元一個 byte）：「$ 加上變數名稱」後面緊接著一個不是可見 ASCII、空格或 Tab 的 byte
-# 就違規；第一個非空白字元是 # 的行（註解）不算。$1、$#、${名稱}、$(…) 都不受影響。
+# 規則：變數名稱後面緊接著一個不是可見 ASCII、空格或 Tab 的 byte，就違規。
+# - 以 LC_ALL=C 掃描，一個字元一個 byte。
+# - 註解不算，也就是第一個非空白字元是 # 的行。
+# - $1、$#、${名稱}、$(…) 都不受影響。
 test_scripts_brace_variable_names_before_non_ascii_text() {
   local pattern=$'\\$[A-Za-z_][A-Za-z0-9_]*[^ -~\t]'
   local violations="$TEST_TMP/style-violations.txt"
@@ -50,9 +53,10 @@ test_scripts_brace_variable_names_before_non_ascii_text() {
   fi
 }
 
-# 版號的格式（MAJOR.MINOR.PATCH，每一段是沒有前導 0 的非負整數）在 next-version.sh、package-version.sh、
-# make-prompt.sh 與 release-lib.sh 各寫了一份 version_pattern=。四份要完全相同，各 script 對「什麼是合格的版號」的判斷
-# 才一致。每個檔案剛好要有一行 version_pattern=（行首）；不同時，列出各檔的那一行
+# 版號的格式是 MAJOR.MINOR.PATCH，每一段是沒有前導 0 的非負整數。
+# next-version.sh、package-version.sh、make-prompt.sh 與 release-lib.sh 各寫了一份 version_pattern=。
+# 四份要完全相同，各 script 對「什麼是合格的版號」的判斷才一致。
+# 每個檔案剛好要有一行以 version_pattern= 開頭。不同時，列出各檔的那一行
 test_scripts_share_the_same_version_pattern() {
   local report="$TEST_TMP/version-pattern-lines.txt" file line count first_line="" mismatch="no"
   : >"$report"

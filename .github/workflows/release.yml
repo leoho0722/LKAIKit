@@ -2,15 +2,18 @@
 # 發版的邏輯都在 .github/scripts/release/release.sh，這個 workflow 只負責觸發、權限、排隊與傳入設定。
 #
 # - 觸發：
-#   - push 到 main：改到至少一個會發版的檔案（下面的 paths：組成 Swift Package、lkai 與 setup action 的檔案）時才執行，
-#     只改 Kotlin 版、文件、測試或 .github/ 時不執行。
-#   - paths 和 release.sh 的 release_relevant_patterns 是同一份清單（順序也相同），
-#     .github/scripts/release/tests/test-release.sh 檢查兩份相同。清單中不放註解與空行，每一條寫成 - '<pattern>'，
-#     資料夾寫成 '<資料夾>/**'。要再加路徑時改哪些地方，見 docs/releasing.md 3.1 與 5.2。
-#   - workflow_dispatch：在失敗之後重跑，或以 dry_run 試跑。GitHub 只在這個檔案已經在預設分支上時才收到這個事件。
-# - 模式：dry_run 輸入是 true 時，release.sh 只印出計畫與 Release Notes，不改任何東西；其他情況（包含 push）正式發版。
-# - 不會循環：release.sh 以 GITHUB_TOKEN 推送版號 commit 與 tag，而 GITHUB_TOKEN 觸發的事件不會再開新的
-#   workflow run（workflow_dispatch 與 repository_dispatch 除外）。
+#   - push 到 main：改到至少一個會發版的檔案時才執行，只改 Kotlin 版、文件、測試或 .github/ 時不執行。
+#     會發版的檔案就是下面的 paths：組成 Swift Package、lkai 與 setup action 的檔案。
+#   - paths 和 release.sh 的 release_relevant_patterns 是同一份清單，順序也相同。
+#     .github/scripts/release/tests/test-release.sh 檢查兩份相同。
+#     清單中不放註解與空行，每一條寫成 - '<pattern>'，資料夾寫成 '<資料夾>/**'。
+#     要再加路徑時改哪些地方，見 docs/releasing.md 3.1 與 5.2。
+#   - workflow_dispatch：在失敗之後重跑，或以 dry_run 試跑。
+#     GitHub 只在這個檔案已經在預設分支上時才收到這個事件。
+# - 模式：dry_run 輸入是 true 時，release.sh 只印出計畫與 Release Notes，不改任何東西。
+#   其他情況都正式發版，包含 push。
+# - 不會循環：release.sh 以 GITHUB_TOKEN 推送版號 commit 與 tag，這次 push 不會再開新的 workflow run。
+#   GITHUB_TOKEN 觸發的事件中，只有 workflow_dispatch 與 repository_dispatch 會開新的 run。
 # - 第三方 action 以完整的 commit SHA 固定，tag 可以被改指向其他 commit，SHA 不行。
 # - 操作說明（觸發方式、repository 變數與機密的設定、失敗時怎麼接手）寫在 docs/releasing.md。
 name: Release
@@ -41,10 +44,12 @@ on:
 # 權限只在 job 宣告。
 permissions: {}
 
-# 能發版的 run（push，以及不是 dry run 的手動觸發）共用 release 這個 group：一次只執行一個，新的 run 不取消執行中的 run。
-# 等待中的 run 會被更新的 run 取代（GitHub 的預設行為），沒有關係：每個 run 都處理 job 開始時 main 最新的 commit。
-# push 觸發時 inputs.dry_run 沒有值（空的，視為 false），所以是 release。
-# dry run 用另一個 group：共用的話，等待中的正式 run 會被之後的 dry run 取代，那次合併的變更就要等下一次觸發。
+# 能發版的 run 共用 release 這個 group：push，以及不是 dry run 的手動觸發。
+# - 一次只執行一個，新的 run 不取消執行中的 run。
+# - 等待中的 run 會被更新的 run 取代，這是 GitHub 的預設行為。
+#   沒有關係：每個 run 都處理 job 開始時 main 最新的 commit。
+# - push 觸發時 inputs.dry_run 沒有值，視為 false，所以是 release。
+# dry run 用另一個 group。共用的話，等待中的正式 run 會被之後的 dry run 取代，那次合併的變更就要等下一次觸發。
 concurrency:
   group: ${{ inputs.dry_run && 'release-dry-run' || 'release' }}
   cancel-in-progress: false
@@ -59,11 +64,11 @@ jobs:
       contents: write
       id-token: write
     steps:
-      # ref: main 取的是 job 開始時 main 最新的 commit，不是觸發這次 run 的那個 commit：
+      # ref: main 取的是 job 開始時 main 最新的 commit，不是觸發這次 run 的那個 commit。
       # 排隊的 run 輪到時，觸發它的 commit 可能已經發佈過。
       # fetch-depth: 0 取得完整的歷史與所有 tag，release.sh 要用它們判斷版號與變更的範圍。
-      # 不可以為了和 ci.yml 一致而設定 persist-credentials: false：release.sh 的 git push 依靠 checkout 保存的憑證，
-      # 設了的話升版的 push 會失敗，而且只有實際發版時才會發現。
+      # 不可以設定 persist-credentials: false，和 ci.yml 不同是刻意的。
+      # release.sh 的 git push 依靠 checkout 保存的憑證，設了的話升版的 push 會失敗，而且只有實際發版時才會發現。
       - name: 取得原始碼
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,8 +82,9 @@ jobs:
       # inputs、vars 與 secrets 一律以 env 傳入，run 裡不直接展開 ${{ }}。
       # - LKAI_RELEASE_DRY_RUN：true 或 false。不寫成 github.event.inputs.dry_run == true：
       #   那個比較兩邊都會轉成數字，永遠是 false。
-      # - 供應商與模型的四個變數與 fallback 的兩個變數都原樣傳入，不在這裡組合或給預設值：預設值，以及要不要啟用
-      #   fallback，由 release.sh 決定。push 觸發時 provider 與 model 兩個輸入是空的。
+      # - 供應商與模型的四個變數、fallback 的兩個變數：都原樣傳入，不在這裡組合或給預設值。
+      #   預設值，以及要不要啟用 fallback，由 release.sh 決定。
+      #   push 觸發時 provider 與 model 兩個輸入是空的。
       # - 兩個 ANTHROPIC_* 是換取 Anthropic 的 access token 用的識別碼，不是金鑰；repo 是公開的，所以以 secret 保存。
       #   release.sh 在每次以 anthropic 執行 lkai 之前換一次，access token 不放進 step 的輸出或 GITHUB_ENV。
       # - 兩個 LKAI_*_API_KEY 由 lkai 自己讀取；release.sh 不讀、不印。

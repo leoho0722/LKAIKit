@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # helpers.sh：發版 script 的測試共用的函式，由 run-tests.sh 在每個測試的 subshell 內載入，不單獨執行。
 #
-# - 斷言失敗時，fail 把說明印到 stderr 並以 1 結束目前的 subshell，run-tests.sh 據此判斷測試失敗。所以斷言要直接
-#   寫在測試函式裡，不要放在 $(...) 或管線中（那樣只會結束那一層的 subshell）。
+# - 斷言失敗時，fail 把說明印到 stderr，並以 1 結束目前的 subshell。run-tests.sh 據此判斷測試失敗。
+#   所以斷言要直接寫在測試函式裡。放在 $(...) 或管線中時，只會結束那一層的 subshell。
 # - 測試函式最後一個指令的退出碼就是測試的結果，結尾不要留會失敗的指令（例如結果為 false 的 [ ]）。
 # - 這裡的函式不以 test_ 開頭，才不會被 run-tests.sh 當成測試。
 # - 不印出任何環境變數的值。
@@ -149,8 +149,10 @@ run_script() {
 # 假的指令
 # ---------------------------------------------------------------------------
 
-# use_fakes：建立這個測試專用的 FAKE_LOG_DIR（假指令的記錄）與 FAKE_CREDENTIALS_DIR（憑證的記錄，刻意放在
-# FAKE_LOG_DIR 以外，見 fake-common.sh）。fakes 資料夾本來就由 run-tests.sh 放在 PATH 最前面，這裡只在它不在的時候補上。
+# use_fakes：建立這個測試專用的兩個記錄資料夾，內容見 fake-common.sh：
+# - FAKE_LOG_DIR：假指令的記錄
+# - FAKE_CREDENTIALS_DIR：憑證的記錄，刻意放在 FAKE_LOG_DIR 以外
+# run-tests.sh 已經把 fakes 資料夾放在 PATH 最前面，這裡只在它不在的時候補上。
 use_fakes() {
   FAKE_LOG_DIR="$TEST_TMP/fake-log"
   mkdir -p "$FAKE_LOG_DIR/releases"
@@ -217,9 +219,9 @@ commit_change() {
   repo_git commit -q -m "$1" || fail "git commit 失敗：$1"
 }
 
-# commit_version <版號>：把暫存 repo 的 LKAIKitInfo.swift 的版號改成 <版號> 並 commit，訊息是
-# 「chore: 版本號更新為 <版號>」。不推到 origin。版號本來就相同時什麼都不做：複製來的檔案會隨發版升版，
-# 測試不能假設它是哪一版。
+# commit_version <版號>：把暫存 repo 的 LKAIKitInfo.swift 改成 <版號> 並 commit，不推到 origin。
+# commit 的訊息是「chore: 版本號更新為 <版號>」。
+# 版號本來就相同時什麼都不做。複製來的檔案會隨發版升版，測試不能假設它是哪一版。
 commit_version() {
   local version_file="Sources/LKAICore/LKAIKitInfo.swift"
   "$BASH" "$RELEASE_DIR/package-version.sh" set "$TEST_REPO/$version_file" "$1" ||
@@ -462,9 +464,9 @@ args_without_provider_and_model() {
   awk '{ if (skip) { skip = 0; next } print; if ($0 == "--provider" || $0 == "--model") { skip = 1 } }' "$1"
 }
 
-# assert_retried_with_the_fallback <種類>：<種類>（bump-level 或 release-notes）的請求剛好送了兩次：第一次是
-# anthropic / claude-opus-5-5，第二次是 openai / gpt-6-luna；其他引數（--timeout 180，Release Notes 另有
-# --max-output-tokens 8192）與收到的 prompt 都相同
+# assert_retried_with_the_fallback <種類>：這一種請求剛好送了兩次。<種類> 是 bump-level 或 release-notes。
+# - 第一次是 anthropic / claude-opus-5-5，第二次是 openai / gpt-6-luna。
+# - 其他引數與收到的 prompt 都相同：都有 --timeout 180，Release Notes 另有 --max-output-tokens 8192。
 assert_retried_with_the_fallback() {
   local first_args="$FAKE_LOG_DIR/lkai-$1-1.args" second_args="$FAKE_LOG_DIR/lkai-$1-2.args"
   assert_equals "2" "$(call_count "lkai $1")" "$1 的請求要送兩次，不多也不少"
@@ -551,15 +553,16 @@ is_plain_path() {
   return 0
 }
 
-# read_workflow_release_patterns <workflow 檔案> <輸出檔> [<repo 根目錄>]：讀出 workflow 的 paths，每一條
-# pattern 在輸出檔寫一行，順序和 workflow 相同。下列規則不符合，或一條都讀不到時失敗，免得默默少檢查幾條：
-# - 起點：整行只有 paths:（前面只有空白）的那一行，剛好一行；不接受寫成同一行的清單（paths: [...]）。
-# - 區塊：到第一個縮排不比起點深、而且不是註解的非空白行為止。YAML 的註解可以是任何縮排，不會結束清單，所以找結尾時
-#   略過註解行；區塊結尾的空白行與註解行（例如下一個 key 上方的說明）也略過。
-# - 區塊內其餘每一行都是 - '<pattern>'：不接受任何縮排的註解、空行、雙引號或沒有引號的寫法。
-# - pattern 是檔案的完整路徑（is_plain_path，而且不含 * ? + [ ] !），或這樣的路徑加上 /**。
-# - 有給 repo 根目錄時，檔案路徑的 pattern 在根目錄中不可以是資料夾：資料夾要寫成 <資料夾>/**。
-# 以 fail 結束，所以要直接在測試函式中呼叫，不放在 $(...) 或管線中（見檔案開頭）。
+# read_workflow_release_patterns <workflow 檔案> <輸出檔> [<repo 根目錄>]：讀出 workflow 的 paths。
+# 每一條 pattern 在輸出檔寫一行，順序和 workflow 相同。
+# 不符合下列規則，或一條都讀不到時失敗，免得默默少檢查幾條：
+# - 起點是整行只有 paths: 的那一行，前面只能有空白，而且剛好一行。不接受寫成同一行的清單（paths: [...]）。
+# - 區塊到第一個縮排不比起點深的行為止，空白行與註解行不算。
+#   YAML 的註解可以是任何縮排，不會結束清單。區塊結尾的空白行與註解行也略過，例如下一個 key 上方的說明。
+# - 區塊內其餘每一行都是 - '<pattern>'。不接受任何縮排的註解、空行、雙引號或沒有引號的寫法。
+# - pattern 是檔案的完整路徑，或這樣的路徑加上 /**。路徑要符合 is_plain_path，而且不含 * ? + [ ] !。
+# - 有給 repo 根目錄時，檔案路徑的 pattern 在根目錄中不可以是資料夾。資料夾要寫成 <資料夾>/**。
+# 失敗時以 fail 結束，所以要直接在測試函式中呼叫，不放在 $(...) 或管線中。
 # 迴圈只用 bash 的內建指令，以 < 重導檔案餵入。
 read_workflow_release_patterns() {
   local workflow="$1" output="$2" root="${3:-}"
