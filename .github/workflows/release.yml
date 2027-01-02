@@ -83,8 +83,7 @@ jobs:
       #   預設值，以及要不要啟用 fallback，由 release.sh 決定。兩個 fallback 的變數都設定、
       #   而且和主要的供應商與模型不同時才啟用，主要供應商沒有回答時改用它重送。
       #   push 觸發時 provider 與 model 兩個輸入是空的。
-      # - 三個 LKAI_*_API_KEY 與 LKAI_CODEX_ACCESS_TOKEN（供應商是 codex 時 lkai 使用的 access token）
-      #   由 lkai 自己讀取；release.sh 不讀、不印。
+      # - 三個 LKAI_*_API_KEY 由 lkai 自己讀取；release.sh 不讀、不印。
       # - GH_TOKEN 給 gh（列出與建立 Release）使用。
       - name: 發版
         shell: bash
@@ -99,6 +98,5 @@ jobs:
           LKAI_ANTHROPIC_API_KEY: ${{ secrets.LKAI_ANTHROPIC_API_KEY }}
           LKAI_OPENAI_API_KEY: ${{ secrets.LKAI_OPENAI_API_KEY }}
           LKAI_GEMINI_API_KEY: ${{ secrets.LKAI_GEMINI_API_KEY }}
-          LKAI_CODEX_ACCESS_TOKEN: ${{ secrets.LKAI_CODEX_ACCESS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release/release.sh

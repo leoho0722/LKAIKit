@@ -44,7 +44,7 @@
 #   GITHUB_ACTIONS                       true 時訊息以 ::error:: 開頭
 #   GH_TOKEN                             gh 讀取；這個 script 不讀、不印
 #   GITHUB_STEP_SUMMARY                  報告附加到這個檔案
-#   API 金鑰（LKAI_*_API_KEY）與 Codex 的 access token（LKAI_CODEX_ACCESS_TOKEN）由 lkai 自己讀取，
+#   API 金鑰（LKAI_*_API_KEY）由 lkai 自己讀取，
 #   這裡不讀、不印、不放進引數。
 #
 # 寫法的限制：相容 bash 3.2，只用 BSD 與 GNU 都有的寫法。

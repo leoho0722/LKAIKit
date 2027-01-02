@@ -99,7 +99,6 @@ jobs:
           LKAI_ANTHROPIC_API_KEY: ${{ secrets.LKAI_ANTHROPIC_API_KEY }}
           LKAI_OPENAI_API_KEY: ${{ secrets.LKAI_OPENAI_API_KEY }}
           LKAI_GEMINI_API_KEY: ${{ secrets.LKAI_GEMINI_API_KEY }}
-          LKAI_CODEX_ACCESS_TOKEN: ${{ secrets.LKAI_CODEX_ACCESS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/release/kotlin-release.sh prepare
 
