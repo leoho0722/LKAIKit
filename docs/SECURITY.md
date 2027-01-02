@@ -39,9 +39,9 @@ repo 是公開的，這裡只寫原則，以及其他公開文件已經寫明的
 
 | 來源 | 現有保護 |
 | --- | --- |
-| 供應商的回應與錯誤文字 | 不認得的結束原因與無法解碼的資料以錯誤結束，不當成正常完成（不認得的事件類型依 spec 略過）；HTTP 錯誤回應的內容最多保留 64 KiB；錯誤文字先遮蔽憑證再交出 |
+| 供應商的回應與錯誤文字 | 不認得的結束原因與無法解碼的資料以錯誤結束，不當成正常完成（不認得的事件類型會略過）；HTTP 錯誤回應的內容最多保留 64 KiB；錯誤文字先遮蔽憑證再交出 |
 | 發版時的 AI 回答 | 升級等級只接受三個固定的字，版號由 script 計算；回答印到 log 時不會被當成 workflow command，也不能改寫 job 的其他輸出 |
-| 送給 AI 的 commit 標題與 diff | prompt 標明它們是資料，不是指示。這只降低風險：升級等級與版號另有上一列的檢查，Release Notes 則不檢查內容是否正確，所以進到 `main` 的內容要先審查 |
+| 送給 AI 的 commit 標題與 diff | prompt 標明它們是資料，不是指示。這只降低風險：上一列的檢查只限制升級等級的格式，等級選得對不對與 Release Notes 的內容都不檢查，所以進到 `main` 的內容要先審查 |
 | PR 的程式碼 | PR 的 workflow 只有 `contents: read`，不引用任何 secret，checkout 不保存 token |
 | 第三方 action 與 Gradle wrapper | action 以完整的 commit SHA 固定，wrapper 驗證 checksum |
 | 建置時執行的第三方程式 | 升級前由人審查，規則見 [kotlin/README.md](../kotlin/README.md) 的「開發規範」與 [releasing.md](releasing.md) 5.2 |
